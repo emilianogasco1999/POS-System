@@ -2,6 +2,13 @@ packages:
   - 'apps/*'
   - 'packages/*'
 
+allowBuilds:
+  '@prisma/client': true
+  '@prisma/engines': true
+  prisma: true
+  esbuild: true
+  '@scarf/scarf': false
+
 onlyBuiltDependencies:
   - '@prisma/engines'
   - 'prisma'

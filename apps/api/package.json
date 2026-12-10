@@ -11,11 +11,14 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
-    "@tano/shared": "workspace:*",
     "@prisma/client": "^6.5.0",
+    "@tano/shared": "workspace:*",
     "bcryptjs": "^3.0.3",
     "better-auth": "^1.2.5",
     "cors": "^2.8.5",
@@ -34,10 +37,13 @@
     "@types/express": "^5.0.1",
     "@types/morgan": "^1.9.10",
     "@types/node": "^22.13.10",
+    "@types/supertest": "^7.2.1",
     "@types/swagger-jsdoc": "^6.0.4",
     "@types/swagger-ui-express": "^4.1.8",
     "prisma": "^6.5.0",
+    "supertest": "^7.3.2",
     "tsx": "^4.19.3",
-    "typescript": "^5.8.2"
+    "typescript": "^5.8.2",
+    "vitest": "^5.1.2"
   }
 }

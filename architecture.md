@@ -172,13 +172,13 @@ erDiagram
 | 1 | `resolveTenant` toma el negocio de la cabecera `x-tenant-id` y, si falta, usa el negocio `1`. No hay sesión ni token. | **Crítico de seguridad:** cualquier cliente puede leer y escribir datos de cualquier negocio. | MVP0 |
 | 2 | better-auth está montado en `/api/auth/*`, pero el esquema no tiene sus tablas (`user`, `session`, `account`, `verification`). | Ese camino de autenticación no funciona. | MVP0 |
 | 3 | Dos logins sin sesión: negocio (email y contraseña) y usuario operativo (PIN). Ninguno emite sesión. | Sin control de acceso por rol en la API. | MVP0 |
-| 4 | No existe `prisma/migrations`; el esquema se aplica con `db push`. | No hay historial de cambios de esquema; riesgo al tener datos reales. | MVP0 |
+| 4 | ~~No existe `prisma/migrations`~~ ✅ Resuelto: migración inicial versionada. | — | MVP0 (T1) |
 | 5 | `domain/` y `application/` están vacíos; la lógica de negocio vive en las rutas y llama a Prisma directamente. | Lógica difícil de testear y de reutilizar. | MVP0 en adelante |
 | 6 | `OrderStatus` solo tiene `completed` y `cancelled`; la venta nace cerrada. | Impide pedidos web pendientes, mesas y comandas. | MVP0 |
 | 7 | El catálogo es solo `Drink`: sin categorías ni estación. | No soporta comidas ni ruteo a cocina. | MVP0 |
 | 8 | Roles fijos (`admin`, `barra`) en un enum. | No permite permisos editables. | MVP1 |
-| 9 | No hay tests. | Sin red de seguridad para refactors. | MVP0 en adelante |
-| 10 | Bajo pnpm 11, `pnpm install` falla hasta aprobar los scripts de compilación (`pnpm approve-builds`) de Prisma y esbuild. | Instalación limpia rota; el cliente de Prisma requiere `prisma generate` manual. | MVP0 |
+| 9 | ~~No hay tests~~ ✅ Vitest + supertest configurados en la API; cobertura en crecimiento. | — | MVP0 en adelante |
+| 10 | ~~`pnpm install` fallaba bajo pnpm 11~~ ✅ Resuelto: `allowBuilds` en `pnpm-workspace.yaml`. | — | MVP0 (T1) |
 
 ## 5. Arquitectura objetivo
 
@@ -414,7 +414,7 @@ stateDiagram-v2
 
 ## 7. Calidad
 
-- **Tests:** unitarios de dominio y casos de uso; integración de rutas contra una base de prueba. Runner a definir en MVP0 (propuesta: Vitest).
+- **Tests:** Vitest + supertest en `apps/api` (`test/**/*.test.ts`). Unitarios de dominio y casos de uso; integración de rutas contra la base `tano_test`.
 - **Verificación de tipos:** `tsc --noEmit` en `shared`, `api` y `web`.
 - **Lint y formato:** ESLint en web y Prettier en el monorepo.
 
@@ -429,11 +429,27 @@ Destino previsto: **Vercel**. Decisiones abiertas:
 
 ## 9. Desarrollo local
 
+Crear un archivo `.env` en la raíz del repositorio (lo leen la API, el seed y Prisma vía `apps/api/prisma.config.ts`):
+
 ```bash
-pnpm install            # bajo pnpm 11 requiere aprobar builds: pnpm approve-builds
-pnpm dev:db             # Postgres + pgAdmin en Docker
-pnpm db:generate        # cliente de Prisma
-pnpm db:push            # aplica el esquema (hasta tener migraciones)
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=tano
+POSTGRES_PORT=5433          # 5433 si ya hay un Postgres local en 5432
+DATABASE_URL=postgresql://postgres:postgres@localhost:5433/tano?schema=public
+PORT=4000
+CORS_ORIGIN=http://localhost:3000
+BETTER_AUTH_SECRET=<cadena aleatoria de 32+ caracteres>
+BETTER_AUTH_URL=http://localhost:4000
+```
+
+```bash
+pnpm install            # los builds de Prisma y esbuild están aprobados en pnpm-workspace.yaml
+pnpm dev:db             # Postgres + pgAdmin en Docker (usa POSTGRES_PORT del .env)
+pnpm db:migrate         # aplica las migraciones de apps/api/prisma/migrations
 pnpm db:seed            # datos demo (login: demo@tano.local)
+pnpm test               # tests de la API (Vitest)
 pnpm dev                # api :4000 y web :3000
 ```
+
+Los tests de integración usan la base `tano_test` (configurable con `TEST_DATABASE_URL`).

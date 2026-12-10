@@ -13,9 +13,11 @@
     "dev:web": "pnpm --filter @tano/web dev",
     "build": "pnpm --filter @tano/shared build && pnpm --filter @tano/api build && pnpm --filter @tano/web build",
     "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @tano/api test",
     "db:generate": "pnpm --filter @tano/api db:generate",
     "db:push": "pnpm --filter @tano/api db:push",
     "db:migrate": "pnpm --filter @tano/api db:migrate",
+    "db:migrate:deploy": "pnpm --filter @tano/api db:migrate:deploy",
     "db:seed": "pnpm --filter @tano/api db:seed"
   }
 }

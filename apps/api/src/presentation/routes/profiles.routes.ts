@@ -15,24 +15,37 @@ const MAX_PIN_ATTEMPTS = 5;
 const PIN_LOCK_MS = 5 * 60 * 1000;
 
 /**
- * Counts a failed PIN in one atomic UPDATE so concurrent attempts cannot
- * overwrite each other; on the MAX_PIN_ATTEMPTS-th failure it locks the profile.
+ * Reserves one PIN attempt in a single atomic UPDATE, before the PIN is compared,
+ * so a burst of concurrent requests cannot get more than MAX_PIN_ATTEMPTS compares.
+ * An expired lock is cleared here. Returns the reserved attempt number, or null
+ * when the profile is locked or has no attempts left.
  */
-async function registerFailedPin(profileId: number): Promise<void> {
+async function reservePinAttempt(profileId: number): Promise<number | null> {
   // The column is TIMESTAMP without zone and Prisma stores UTC: convert explicitly
   // so the result does not depend on the database session time zone.
+  const nowUtc = new Date().toISOString();
+  const rows = await prisma.$queryRaw<Array<{ failed_pin_attempts: number }>>`
+    UPDATE "profiles"
+    SET "failed_pin_attempts" = CASE
+          WHEN "locked_until" IS NOT NULL THEN 1
+          ELSE "failed_pin_attempts" + 1
+        END,
+        "locked_until" = NULL
+    WHERE "id" = ${profileId}
+      AND ("locked_until" IS NULL OR "locked_until" <= (${nowUtc}::timestamptz AT TIME ZONE 'UTC'))
+      AND "failed_pin_attempts" < ${MAX_PIN_ATTEMPTS}
+    RETURNING "failed_pin_attempts"`;
+  return rows[0]?.failed_pin_attempts ?? null;
+}
+
+/** Locks the profile once the reserved attempt was the last one allowed. */
+async function lockIfExhausted(profileId: number, reserved: number): Promise<void> {
+  if (reserved < MAX_PIN_ATTEMPTS) return;
   const lockUntil = new Date(Date.now() + PIN_LOCK_MS);
   await prisma.$executeRaw`
     UPDATE "profiles"
-    SET "failed_pin_attempts" = CASE
-          WHEN "failed_pin_attempts" + 1 >= ${MAX_PIN_ATTEMPTS} THEN 0
-          ELSE "failed_pin_attempts" + 1
-        END,
-        "locked_until" = CASE
-          WHEN "failed_pin_attempts" + 1 >= ${MAX_PIN_ATTEMPTS}
-            THEN (${lockUntil.toISOString()}::timestamptz AT TIME ZONE 'UTC')
-          ELSE "locked_until"
-        END
+    SET "failed_pin_attempts" = 0,
+        "locked_until" = (${lockUntil.toISOString()}::timestamptz AT TIME ZONE 'UTC')
     WHERE "id" = ${profileId}`;
 }
 
@@ -91,13 +104,14 @@ profilesRouter.post(
       throw new AppError(401, INVALID_PIN);
     }
 
-    if (profile.lockedUntil && profile.lockedUntil.getTime() > Date.now()) {
+    const reserved = await reservePinAttempt(profile.id);
+    if (reserved === null) {
       throw new AppError(423, 'Too many failed attempts. Try again in a few minutes.');
     }
 
     const valid = await bcrypt.compare(pin, profile.pinHash);
     if (!valid) {
-      await registerFailedPin(profile.id);
+      await lockIfExhausted(profile.id, reserved);
       throw new AppError(401, INVALID_PIN);
     }
 

@@ -44,10 +44,21 @@ export function PosShell({
 
   // The plan can change at any time (HU-0.5): read it fresh on every page load.
   useEffect(() => {
+    let ignore = false;
+    const requestedTenantId = usePosStore.getState().tenant?.id ?? null;
     apiClient
       .get<{ data: ActiveTenant }>('/api/tenants/me')
-      .then((res) => refreshTenant(res.data.data))
+      .then((res) => {
+        // Drop a late response when the business changed or was disconnected meanwhile.
+        const currentId = usePosStore.getState().tenant?.id ?? null;
+        if (ignore || currentId === null || currentId !== requestedTenantId) return;
+        if (res.data.data.id !== currentId) return;
+        refreshTenant(res.data.data);
+      })
       .catch(() => undefined);
+    return () => {
+      ignore = true;
+    };
   }, [refreshTenant]);
 
   const handleLogout = async () => {

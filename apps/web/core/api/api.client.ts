@@ -19,9 +19,9 @@ apiClient.interceptors.response.use(
     const url: string = error?.config?.url ?? '';
     if (typeof window !== 'undefined' && status === 401 && !LOGIN_ENDPOINTS.includes(url)) {
       const store = usePosStore.getState();
-      const message: string = error.response?.data?.error ?? '';
+      const code: string = error.response?.data?.code ?? '';
       // Business session gone: forget the tenant. Only the operator is missing: back to the PIN screen.
-      if (message === 'Authentication required') store.disconnectTenant();
+      if (code === 'SESSION_REQUIRED') store.disconnectTenant();
       else store.logout();
       if (window.location.pathname !== '/login') window.location.assign('/login');
     }

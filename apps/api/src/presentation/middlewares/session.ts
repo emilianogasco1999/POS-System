@@ -50,15 +50,16 @@ export function clearSessionCookie(res: Response): void {
 export async function requireSession(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const token = readSessionToken(req);
   const session = token ? await findSession(token) : null;
-  if (!session) throw new AppError(401, 'Authentication required');
+  if (!session || session.tenantCancelled) throw new AppError(401, 'Authentication required', 'SESSION_REQUIRED');
   req.tenantId = session.tenantId;
   req.sessionId = session.id;
-  req.profileId = session.profileId;
+  // An operator that was deactivated or locked after logging in no longer counts.
+  req.profileId = session.operatorUsable ? session.profileId : null;
   next();
 }
 
 /** Requires an operator logged in with PIN on top of the business session. */
 export function requireOperator(req: Request, _res: Response, next: NextFunction): void {
-  if (req.profileId === null) throw new AppError(401, 'Operator PIN login required');
+  if (req.profileId === null) throw new AppError(401, 'Operator PIN login required', 'OPERATOR_REQUIRED');
   next();
 }

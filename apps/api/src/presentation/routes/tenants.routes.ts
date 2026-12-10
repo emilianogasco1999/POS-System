@@ -104,7 +104,7 @@ tenantsRouter.post('/logout', async (req, res) => {
  */
 tenantsRouter.get('/me', requireSession, async (req, res) => {
   const tenant = await prisma.tenant.findUnique({ where: { id: req.tenantId } });
-  if (!tenant) throw new AppError(401, 'Authentication required');
+  if (!tenant) throw new AppError(401, 'Authentication required', 'SESSION_REQUIRED');
   res.json({
     data: {
       id: tenant.id,

@@ -8,6 +8,10 @@ export interface ActiveSession {
   id: number;
   tenantId: number;
   profileId: number | null;
+  /** The business of the session was cancelled after it was created. */
+  tenantCancelled: boolean;
+  /** The operator is attached, active and not locked right now. */
+  operatorUsable: boolean;
 }
 
 /** Only the SHA-256 of the token is stored, so a database leak does not expose live sessions. */
@@ -27,14 +31,29 @@ export async function createSession(tenantId: number): Promise<string> {
 export async function findSession(token: string): Promise<ActiveSession | null> {
   const session = await prisma.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    select: { id: true, tenantId: true, profileId: true, expiresAt: true },
+    select: {
+      id: true,
+      tenantId: true,
+      profileId: true,
+      expiresAt: true,
+      tenant: { select: { subscriptionStatus: true } },
+      profile: { select: { isActive: true, lockedUntil: true } },
+    },
   });
   if (!session) return null;
   if (session.expiresAt.getTime() <= Date.now()) {
     await prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
     return null;
   }
-  return { id: session.id, tenantId: session.tenantId, profileId: session.profileId };
+  const { profile } = session;
+  const locked = profile?.lockedUntil != null && profile.lockedUntil.getTime() > Date.now();
+  return {
+    id: session.id,
+    tenantId: session.tenantId,
+    profileId: session.profileId,
+    tenantCancelled: session.tenant.subscriptionStatus === 'cancelled',
+    operatorUsable: profile != null && profile.isActive && !locked,
+  };
 }
 
 export async function setSessionProfile(sessionId: number, profileId: number | null): Promise<void> {

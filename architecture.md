@@ -32,12 +32,12 @@ POS-System/
 │   │       │   └── database/ prisma.client.ts
 │   │       └── presentation/
 │   │           ├── middlewares/  session, validate-request, rate-limiter, error-handler
-│   │           └── routes/       tenants, profiles, bars, categories, products, cash-shifts, orders, health
+│   │           └── routes/       tenants, profiles, cash-registers, categories, products, cash-shifts, orders, health
 │   └── web/                  @tano/web — Next.js (App Router)
-│       ├── app/              login, pos, bars, products (páginas)
+│       ├── app/              login, pos, cash-registers, products (páginas)
 │       ├── components/       ui/ (shadcn), layout/pos-shell
 │       ├── core/             api/api.client.ts, store/ (zustand)
-│       ├── features/         auth, bars, products, orders → presentation/ (casi vacío)
+│       ├── features/         auth, cash-registers, products, orders → presentation/ (casi vacío)
 │       └── .design/          tokens y mapa de componentes de Penpot
 ├── packages/
 │   ├── shared/               @tano/shared — schemas zod y enums compartidos
@@ -89,7 +89,7 @@ flowchart LR
 | GET | `/api/profiles` | Usuarios operativos del negocio |
 | POST | `/api/profiles/pin-login` | Login del operador con PIN; bloqueo de 5 min tras 5 fallos (`423`) |
 | POST | `/api/profiles/logout` | Quita el operador y conserva la sesión del negocio |
-| GET · POST · PATCH | `/api/bars`, `/api/bars/:id` | Cajas / puntos de venta |
+| GET · POST · PATCH | `/api/cash-registers`, `/api/cash-registers/:id` | Cajas / puntos de venta |
 | GET · POST · PATCH | `/api/categories`, `/api/categories/:id` | Categorías del catálogo (nombre único por negocio; 409 si se repite) |
 | GET · POST · PATCH | `/api/products`, `/api/products/:id` | Productos (bebidas y comidas) con categoría y estación `bar`/`kitchen`; `?available=true` para la caja |
 | GET · POST | `/api/cash-shifts/open` | Consultar y abrir turno de caja |
@@ -107,14 +107,14 @@ erDiagram
     string passwordHash
   }
   Tenant ||--o{ Profile : tiene
-  Tenant ||--o{ Bar : tiene
+  Tenant ||--o{ CashRegister : tiene
   Tenant ||--o{ Category : tiene
   Tenant ||--o{ Product : tiene
   Category ||--o{ Product : agrupa
   Tenant ||--o{ CashShift : tiene
   Tenant ||--o{ Order : tiene
-  Bar ||--o{ CashShift : abre
-  Bar ||--o{ Order : registra
+  CashRegister ||--o{ CashShift : abre
+  CashRegister ||--o{ Order : registra
   CashShift ||--o{ Order : agrupa
   Profile ||--o{ CashShift : "abre/cierra"
   Profile ||--o{ Order : crea
@@ -126,7 +126,7 @@ erDiagram
     string email UK
     enum subscriptionStatus "trial|active|past_due|cancelled"
     enum plan "standard|premium"
-    int maxBars
+    int maxCashRegisters
     datetime trialEndsAt
   }
   Profile {
@@ -136,7 +136,7 @@ erDiagram
     enum role "admin|barra"
     string pinHash
   }
-  Bar {
+  CashRegister {
     int id PK
     int tenantId FK
     string name
@@ -158,7 +158,7 @@ erDiagram
   }
   CashShift {
     int id PK
-    int barId FK
+    int cashRegisterId FK
     decimal openingCash
     decimal expectedCash
     decimal declaredCash
@@ -167,6 +167,7 @@ erDiagram
   }
   Order {
     int id PK
+    int cashRegisterId FK
     int ticketNumber "único por negocio"
     enum paymentMethod "cash|transfer|card|qr"
     decimal totalAmount
@@ -268,7 +269,7 @@ sequenceDiagram
 Cambios principales sobre el actual:
 
 - `Drink` → `Product` con `Category` y `station` (`bar` | `kitchen`).
-- `Bar` → `CashRegister` (propuesta; ver decisión abierta en `product.md`).
+- ~~`Bar` → `CashRegister`~~ ✅ Resuelto.
 - Roles y permisos como datos (`Role`, `RolePermission`) en lugar de enum.
 - `Order` con estados y canal de origen; `OrderItem` con nota y estado de preparación.
 - `CashMovement` para ingresos y egresos.

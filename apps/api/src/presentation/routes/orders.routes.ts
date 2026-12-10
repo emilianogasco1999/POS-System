@@ -8,7 +8,7 @@ import { validateRequest } from '../middlewares/validate-request.js';
 export const ordersRouter: ExpressRouter = Router();
 
 const orderInclude = {
-  bar: { select: { id: true, name: true } },
+  cashRegister: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
   items: true,
 } as const;
@@ -65,7 +65,7 @@ ordersRouter.get('/', async (req, res) => {
   const orders = await prisma.order.findMany({
     where: { tenantId: req.tenantId },
     include: {
-      bar: { select: { id: true, name: true } },
+      cashRegister: { select: { id: true, name: true } },
       createdBy: { select: { id: true, name: true } },
       items: true,
     },
@@ -88,9 +88,9 @@ ordersRouter.get('/', async (req, res) => {
  *         application/json:
  *           schema:
  *             type: object
- *             required: [barId, cashShiftId, paymentMethod, items]
+ *             required: [cashRegisterId, cashShiftId, paymentMethod, items]
  *             properties:
- *               barId: { type: integer, example: 1 }
+ *               cashRegisterId: { type: integer, example: 1 }
  *               cashShiftId: { type: integer, example: 1 }
  *               paymentMethod: { type: string, enum: [cash, transfer, card, qr], example: "cash" }
  *               items:
@@ -105,8 +105,8 @@ ordersRouter.get('/', async (req, res) => {
  *         description: Order created with frozen item snapshots and ticket number
  */
 ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
-  const { barId, cashShiftId, paymentMethod, items } = req.body as {
-    barId: number;
+  const { cashRegisterId, cashShiftId, paymentMethod, items } = req.body as {
+    cashRegisterId: number;
     cashShiftId: number;
     paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
     items: Array<{ productId: number; quantity: number }>;
@@ -114,10 +114,10 @@ ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
 
   const createdOrder = await prisma.$transaction(async (tx) => {
     const shift = await tx.cashShift.findFirst({
-      where: { id: cashShiftId, tenantId: req.tenantId, barId, status: 'open' },
+      where: { id: cashShiftId, tenantId: req.tenantId, cashRegisterId, status: 'open' },
     });
     if (!shift) {
-      throw new AppError(400, 'An open cash shift is required for this bar');
+      throw new AppError(400, 'An open cash shift is required for this cash register');
     }
 
     const { data: orderItemsData, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
@@ -132,7 +132,7 @@ ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
     return tx.order.create({
       data: {
         tenantId: req.tenantId,
-        barId,
+        cashRegisterId,
         cashShiftId,
         createdById: req.profileId!,
         ticketNumber: nextTicketNumber,

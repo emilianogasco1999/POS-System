@@ -106,10 +106,10 @@ describe('HU-0.3 products', () => {
 describe('HU-0.3 sales with products', () => {
   it('snapshots the product name and price in the order item', async () => {
     const agent = await loginOperator(app, a);
-    const shift = await agent.post('/api/cash-shifts/open').send({ barId: a.barId, openingCash: 0 });
+    const shift = await agent.post('/api/cash-shifts/open').send({ cashRegisterId: a.cashRegisterId, openingCash: 0 });
     const order = await agent
       .post('/api/orders')
-      .send({ barId: a.barId, cashShiftId: shift.body.data.id, paymentMethod: 'cash', items: [{ productId: a.productId, quantity: 2 }] });
+      .send({ cashRegisterId: a.cashRegisterId, cashShiftId: shift.body.data.id, paymentMethod: 'cash', items: [{ productId: a.productId, quantity: 2 }] });
     expect(order.status).toBe(201);
     expect(order.body.data.items[0]).toMatchObject({ productId: a.productId, productNameSnapshot: 'Cerveza a', quantity: 2 });
   });

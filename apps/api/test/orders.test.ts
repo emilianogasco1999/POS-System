@@ -18,14 +18,14 @@ afterAll(async () => {
 });
 
 async function openShift(agent: Awaited<ReturnType<typeof loginOperator>>, fixture: TenantFixture) {
-  const shift = await agent.post('/api/cash-shifts/open').send({ barId: fixture.barId, openingCash: 0 });
+  const shift = await agent.post('/api/cash-shifts/open').send({ cashRegisterId: fixture.cashRegisterId, openingCash: 0 });
   return shift.body.data.id as number;
 }
 
 async function counterSale(agent: Awaited<ReturnType<typeof loginOperator>>, fixture: TenantFixture) {
   const cashShiftId = await openShift(agent, fixture);
   const res = await agent.post('/api/orders').send({
-    barId: fixture.barId,
+    cashRegisterId: fixture.cashRegisterId,
     cashShiftId,
     paymentMethod: 'cash',
     items: [{ productId: fixture.productId, quantity: 1 }],
@@ -59,7 +59,7 @@ describe('HU-0.4 order states', () => {
     const order = await prisma.order.create({
       data: {
         tenantId: a.tenantId,
-        barId: a.barId,
+        cashRegisterId: a.cashRegisterId,
         cashShiftId,
         createdById: a.profileId,
         ticketNumber: 1,
@@ -83,7 +83,7 @@ describe('HU-0.4 order states', () => {
     const orderB = await prisma.order.create({
       data: {
         tenantId: b.tenantId,
-        barId: b.barId,
+        cashRegisterId: b.cashRegisterId,
         cashShiftId: shiftB,
         createdById: b.profileId,
         ticketNumber: 1,
@@ -117,7 +117,7 @@ describe('HU-0.4 order states', () => {
     return prisma.order.create({
       data: {
         tenantId: fixture.tenantId,
-        barId: fixture.barId,
+        cashRegisterId: fixture.cashRegisterId,
         cashShiftId,
         createdById: fixture.profileId,
         ticketNumber,

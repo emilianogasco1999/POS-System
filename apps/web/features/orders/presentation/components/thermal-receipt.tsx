@@ -9,7 +9,7 @@ export interface PrintableOrder {
   paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
   totalAmount: string | number;
   createdAt: string;
-  bar?: { name: string };
+  cashRegister?: { name: string };
   createdBy?: { name: string };
   items: Array<{
     id: number;
@@ -67,8 +67,8 @@ export function ThermalReceipt({
           <span>{format(new Date(order.createdAt), 'dd/MM/yyyy HH:mm')}</span>
         </div>
         <div className="flex justify-between text-zinc-600">
-          <span>Barra:</span>
-          <span>{order.bar?.name ?? 'Barra'}</span>
+          <span>Caja:</span>
+          <span>{order.cashRegister?.name ?? 'Caja'}</span>
         </div>
         <div className="flex justify-between text-zinc-600">
           <span>Cajero:</span>

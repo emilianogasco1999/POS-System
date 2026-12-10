@@ -19,12 +19,12 @@ export interface TenantFixture {
   tenantId: number;
   email: string;
   profileId: number;
-  barId: number;
+  cashRegisterId: number;
   categoryId: number;
   productId: number;
 }
 
-/** Creates a tenant with one profile, one bar, one category and one product. */
+/** Creates a tenant with one profile, one cash register, one category and one product. */
 export async function createTenant(slug: string): Promise<TenantFixture> {
   const email = `${slug}@tano.test`;
   const tenant = await prisma.tenant.create({
@@ -37,7 +37,7 @@ export async function createTenant(slug: string): Promise<TenantFixture> {
   const profile = await prisma.profile.create({
     data: { tenantId: tenant.id, name: `Cajero ${slug}`, role: 'admin', pinHash: await bcrypt.hash(PIN, 4) },
   });
-  const bar = await prisma.bar.create({ data: { tenantId: tenant.id, name: `Barra ${slug}` } });
+  const cashRegister = await prisma.cashRegister.create({ data: { tenantId: tenant.id, name: `Caja ${slug}` } });
   const category = await prisma.category.create({ data: { tenantId: tenant.id, name: 'Bebidas' } });
   const product = await prisma.product.create({
     data: { tenantId: tenant.id, categoryId: category.id, name: `Cerveza ${slug}`, price: 1000, station: 'bar' },
@@ -46,7 +46,7 @@ export async function createTenant(slug: string): Promise<TenantFixture> {
     tenantId: tenant.id,
     email,
     profileId: profile.id,
-    barId: bar.id,
+    cashRegisterId: cashRegister.id,
     categoryId: category.id,
     productId: product.id,
   };

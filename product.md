@@ -31,15 +31,13 @@ Tano es un sistema de punto de venta (POS) web, multi-negocio (SaaS), para **bar
 | **Plataforma** | — | Tano como servicio. La administra el superadministrador. |
 | **Superadministrador** | `SuperAdmin` | Persona del equipo de Tano que da de alta y gestiona negocios. |
 | **Negocio** | `Tenant` | Cliente de Tano: un bar con su cuenta, plan y suscripción. |
-| **Caja / punto de venta** | `Bar` | Lugar físico donde se cobra y que tiene su propio turno de caja (ej. "Barra principal", "Barra patio"). |
+| **Caja / punto de venta** | `CashRegister` | Lugar físico donde se cobra y que tiene su propio turno de caja (ej. "Barra principal", "Barra patio"). |
 | **Estación** | — (a crear) | Destino de preparación de un producto: `bar` (barra) o `kitchen` (cocina). |
 | **Usuario operativo** | `Profile` | Persona que opera el POS dentro de un negocio. Ingresa con PIN. |
 | **Producto** | `Product` | Ítem vendible: bebida o comida, dentro de una `Category` y con estación `bar` o `kitchen`. |
 | **Pedido / venta** | `Order` + `OrderItem` | Conjunto de ítems vendidos con su cobro. |
 | **Turno de caja** | `CashShift` | Período entre la apertura y el cierre de una caja. |
 | **Mesa / cuenta abierta** | — (a crear) | Consumo que se acumula antes de cobrarse (Premium). |
-
-> **Punto abierto — colisión de nombres:** el modelo `Bar` representa una caja o punto de venta, no el negocio. Con el producto llamado "Sistemas para bar" esto confunde. Propuesta: renombrar `Bar` → `CashRegister` ("Caja") en el MVP0. Requiere decisión.
 
 ## 3. Segmento y propuesta de valor
 
@@ -213,7 +211,7 @@ Emisión de comprobantes por los servicios web de ARCA, asociados a cada venta. 
 
 ## 8. Decisiones abiertas
 
-1. Renombrar `Bar` → `CashRegister` (ver glosario).
+1. ~~Renombrar `Bar` → `CashRegister`~~ ✅ Resuelto: renombrado a `CashRegister`.
 2. Precios de los planes Estándar y Premium.
 3. Duración del período de prueba.
 4. Si la cuenta abierta simple (sin mapa de mesas) entra en Estándar.

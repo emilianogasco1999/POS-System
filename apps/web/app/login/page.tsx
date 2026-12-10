@@ -98,7 +98,7 @@ export default function LoginPage() {
       });
       setProfile(res.data.data);
       toast.success(`Bienvenido, ${res.data.data.name}`);
-      router.push('/bars');
+      router.push('/cash-registers');
     } catch {
       toast.error('PIN incorrecto. Intenta nuevamente.');
       setPin('');

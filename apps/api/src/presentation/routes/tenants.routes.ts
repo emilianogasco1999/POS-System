@@ -65,7 +65,7 @@ tenantsRouter.post(
         email: tenant.email,
         subscriptionStatus: tenant.subscriptionStatus,
         plan: tenant.plan,
-        maxBars: tenant.maxBars,
+        maxCashRegisters: tenant.maxCashRegisters,
       },
     });
   },
@@ -112,7 +112,7 @@ tenantsRouter.get('/me', requireSession, async (req, res) => {
       email: tenant.email,
       subscriptionStatus: tenant.subscriptionStatus,
       plan: tenant.plan,
-      maxBars: tenant.maxBars,
+      maxCashRegisters: tenant.maxCashRegisters,
     },
   });
 });

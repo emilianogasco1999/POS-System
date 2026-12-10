@@ -95,13 +95,13 @@ describe('HU-0.2 operator session with PIN', () => {
 
   it('records the logged-in operator as the creator of a sale', async () => {
     const agent = await loginOperator(app, a);
-    const shift = await agent.post('/api/cash-shifts/open').send({ barId: a.barId, openingCash: 0 });
+    const shift = await agent.post('/api/cash-shifts/open').send({ cashRegisterId: a.cashRegisterId, openingCash: 0 });
     expect(shift.status).toBe(201);
     expect(shift.body.data.openedById).toBe(a.profileId);
 
     const order = await agent
       .post('/api/orders')
-      .send({ barId: a.barId, cashShiftId: shift.body.data.id, paymentMethod: 'cash', items: [{ productId: a.productId, quantity: 1 }] });
+      .send({ cashRegisterId: a.cashRegisterId, cashShiftId: shift.body.data.id, paymentMethod: 'cash', items: [{ productId: a.productId, quantity: 1 }] });
     expect(order.status).toBe(201);
 
     const saved = await prisma.order.findUniqueOrThrow({ where: { id: order.body.data.id } });

@@ -7,7 +7,7 @@ import { swaggerSpec } from './config/swagger.js';
 import { errorHandler } from './presentation/middlewares/error-handler.js';
 import { apiLimiter } from './presentation/middlewares/rate-limiter.js';
 import { requireOperator, requireSession } from './presentation/middlewares/session.js';
-import { barsRouter } from './presentation/routes/bars.routes.js';
+import { cashRegistersRouter } from './presentation/routes/cash-registers.routes.js';
 import { cashShiftsRouter } from './presentation/routes/cash-shifts.routes.js';
 import { categoriesRouter } from './presentation/routes/categories.routes.js';
 import { productsRouter } from './presentation/routes/products.routes.js';
@@ -42,7 +42,7 @@ export function createApp(): Express {
   app.use('/api/profiles', profilesRouter);
 
   // Operating the POS also needs an operator logged in with PIN.
-  app.use('/api/bars', requireOperator, barsRouter);
+  app.use('/api/cash-registers', requireOperator, cashRegistersRouter);
   app.use('/api/categories', requireOperator, categoriesRouter);
   app.use('/api/products', requireOperator, productsRouter);
   app.use('/api/cash-shifts', requireOperator, cashShiftsRouter);

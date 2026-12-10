@@ -132,7 +132,7 @@ export default function PosPage() {
     setSubmitting(true);
     try {
       const res = await apiClient.post<{ data: PrintableOrder }>('/api/orders', {
-        barId: shift.barId,
+        cashRegisterId: shift.cashRegisterId,
         cashShiftId: shift.id,
         paymentMethod,
         items: cart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
@@ -342,15 +342,15 @@ export default function PosPage() {
       title="Caja"
       rightSlot={
         !shift ? (
-          <Link href="/bars">
+          <Link href="/cash-registers">
             <Button size="sm" className="rounded-xl">
               Abrir Turno
             </Button>
           </Link>
         ) : (
-          <Link href="/bars">
+          <Link href="/cash-registers">
             <Button variant="outline" size="sm" className="rounded-xl">
-              Cambiar Barra
+              Cambiar Caja
             </Button>
           </Link>
         )
@@ -364,12 +364,12 @@ export default function PosPage() {
               <div>
                 <p className="text-sm font-bold">No tenés un turno de caja abierto</p>
                 <p className="text-xs text-amber-800">
-                  Seleccioná una barra en Mesas y Barra para abrir caja y poder emitir tickets.
+                  Seleccioná una caja en Cajas para abrir turno y poder emitir tickets.
                 </p>
               </div>
-              <Link href="/bars">
+              <Link href="/cash-registers">
                 <Button size="sm" className="rounded-xl">
-                  Ir a Mesas y Barra
+                  Ir a Cajas
                 </Button>
               </Link>
             </div>
@@ -456,7 +456,7 @@ export default function PosPage() {
               <div>
                 <h2 className="text-base font-bold">Orden Actual</h2>
                 <p className="text-xs text-muted-foreground">
-                  {shift ? `${shift.barName} · Turno #${shift.id}` : 'Sin turno abierto'}
+                  {shift ? `${shift.cashRegisterName} · Turno #${shift.id}` : 'Sin turno abierto'}
                 </p>
               </div>
               {cart.length > 0 && (
@@ -551,7 +551,7 @@ export default function PosPage() {
         open={payOpen}
         onOpenChange={setPayOpen}
         title="Cobrar Orden"
-        description={`${shift?.barName ?? ''} · Turno #${shift?.id ?? ''} · ${totalQty} ítems`}
+        description={`${shift?.cashRegisterName ?? ''} · Turno #${shift?.id ?? ''} · ${totalQty} ítems`}
         className="sm:max-w-lg"
       >
         <div className="space-y-4">

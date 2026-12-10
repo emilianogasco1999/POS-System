@@ -20,7 +20,7 @@ cashShiftsRouter.get('/open', async (req, res) => {
   const shifts = await prisma.cashShift.findMany({
     where: { tenantId: req.tenantId, status: 'open' },
     include: {
-      bar: { select: { id: true, name: true } },
+      cashRegister: { select: { id: true, name: true } },
       openedBy: { select: { id: true, name: true } },
     },
     orderBy: { openedAt: 'desc' },
@@ -34,38 +34,40 @@ cashShiftsRouter.get('/open', async (req, res) => {
  * /api/cash-shifts/open:
  *   post:
  *     tags: [CashShifts]
- *     summary: Open a new cash shift on a bar
+ *     summary: Open a new cash shift on a cash register
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [barId]
+ *             required: [cashRegisterId]
  *             properties:
- *               barId: { type: integer, example: 1 }
+ *               cashRegisterId: { type: integer, example: 1 }
  *               openingCash: { type: number, example: 25000 }
  *     responses:
  *       201:
  *         description: Cash shift opened
  */
 cashShiftsRouter.post('/open', validateRequest(openCashShiftSchema), async (req, res) => {
-  const { barId, openingCash, notes } = req.body;
+  const { cashRegisterId, openingCash, notes } = req.body;
 
-  const bar = await prisma.bar.findFirst({ where: { id: barId, tenantId: req.tenantId, isActive: true } });
-  if (!bar) throw new AppError(404, 'Bar not found');
+  const cashRegister = await prisma.cashRegister.findFirst({
+    where: { id: cashRegisterId, tenantId: req.tenantId, isActive: true },
+  });
+  if (!cashRegister) throw new AppError(404, 'Cash register not found');
 
   const existingOpen = await prisma.cashShift.findFirst({
-    where: { tenantId: req.tenantId, barId, status: 'open' },
+    where: { tenantId: req.tenantId, cashRegisterId, status: 'open' },
   });
   if (existingOpen) {
-    throw new AppError(409, 'This bar already has an open cash shift');
+    throw new AppError(409, 'This cash register already has an open cash shift');
   }
 
   const shift = await prisma.cashShift.create({
     data: {
       tenantId: req.tenantId,
-      barId,
+      cashRegisterId,
       openedById: req.profileId!,
       openingCash,
       notes: notes ?? null,

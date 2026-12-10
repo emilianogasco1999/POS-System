@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 
 const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premium?: boolean }> = [
   { href: '/pos', label: 'Caja', icon: Store },
-  { href: '/bars', label: 'Barras', icon: Armchair },
+  { href: '/cash-registers', label: 'Cajas', icon: Armchair },
   { href: '/products', label: 'Productos', icon: CupSoda },
   { href: '/tables', label: 'Mesas', icon: LayoutGrid, premium: true },
 ];
@@ -88,7 +88,7 @@ export function PosShell({
                 variant="secondary"
                 className="hidden border border-emerald-200 bg-emerald-50 text-emerald-700 sm:inline-flex"
               >
-                ● {shift.barName} · Turno #{shift.id}
+                ● {shift.cashRegisterName} · Turno #{shift.id}
               </Badge>
             )}
           </div>

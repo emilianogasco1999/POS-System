@@ -70,15 +70,15 @@ model Tenant {
   passwordHash       String             @map("password_hash") @db.VarChar(255)
   subscriptionStatus SubscriptionStatus @default(trial) @map("subscription_status")
   plan               TenantPlan         @default(standard)
-  maxBars            Int                @default(2) @map("max_bars")
+  maxCashRegisters   Int                @default(2) @map("max_cash_registers")
   trialEndsAt        DateTime?          @map("trial_ends_at")
   internalNotes      String?            @map("internal_notes")
   createdAt          DateTime           @default(now()) @map("created_at")
 
-  profiles   Profile[]
-  sessions   Session[]
-  bars       Bar[]
-  categories Category[]
+  profiles      Profile[]
+  sessions      Session[]
+  cashRegisters CashRegister[]
+  categories    Category[]
   products   Product[]
   cashShifts CashShift[]
   orders     Order[]
@@ -125,7 +125,7 @@ model Session {
   @@map("sessions")
 }
 
-model Bar {
+model CashRegister {
   id        Int      @id @default(autoincrement())
   tenantId  Int      @map("tenant_id")
   name      String   @db.VarChar(80)
@@ -137,7 +137,7 @@ model Bar {
   orders     Order[]
 
   @@unique([tenantId, name])
-  @@map("bars")
+  @@map("cash_registers")
 }
 
 /// Groups products in the catalog and the POS (e.g. "Bebidas", "Hamburguesas").
@@ -181,7 +181,7 @@ model Product {
 model CashShift {
   id             Int         @id @default(autoincrement())
   tenantId       Int         @map("tenant_id")
-  barId          Int         @map("bar_id")
+  cashRegisterId Int         @map("cash_register_id")
   openedById     Int         @map("opened_by")
   closedById     Int?        @map("closed_by")
   openingCash    Decimal     @default(0) @map("opening_cash") @db.Decimal(12, 2)
@@ -193,20 +193,20 @@ model CashShift {
   openedAt       DateTime    @default(now()) @map("opened_at")
   closedAt       DateTime?   @map("closed_at")
 
-  tenant   Tenant   @relation(fields: [tenantId], references: [id])
-  bar      Bar      @relation(fields: [barId], references: [id])
-  openedBy Profile  @relation("OpenedBy", fields: [openedById], references: [id])
-  closedBy Profile? @relation("ClosedBy", fields: [closedById], references: [id])
-  orders   Order[]
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  cashRegister CashRegister @relation(fields: [cashRegisterId], references: [id])
+  openedBy     Profile      @relation("OpenedBy", fields: [openedById], references: [id])
+  closedBy     Profile?     @relation("ClosedBy", fields: [closedById], references: [id])
+  orders       Order[]
 
-  @@index([tenantId, barId, status])
+  @@index([tenantId, cashRegisterId, status])
   @@map("cash_shifts")
 }
 
 model Order {
   id            Int           @id @default(autoincrement())
   tenantId      Int           @map("tenant_id")
-  barId         Int           @map("bar_id")
+  cashRegisterId Int          @map("cash_register_id")
   cashShiftId   Int           @map("cash_shift_id")
   createdById   Int           @map("created_by")
   ticketNumber  Int           @map("ticket_number")
@@ -215,15 +215,15 @@ model Order {
   status        OrderStatus   @default(paid)
   createdAt     DateTime      @default(now()) @map("created_at")
 
-  tenant    Tenant      @relation(fields: [tenantId], references: [id])
-  bar       Bar         @relation(fields: [barId], references: [id])
-  cashShift CashShift   @relation(fields: [cashShiftId], references: [id])
-  createdBy Profile     @relation(fields: [createdById], references: [id])
-  items     OrderItem[]
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  cashRegister CashRegister @relation(fields: [cashRegisterId], references: [id])
+  cashShift    CashShift    @relation(fields: [cashShiftId], references: [id])
+  createdBy    Profile      @relation(fields: [createdById], references: [id])
+  items        OrderItem[]
 
   @@unique([tenantId, ticketNumber])
   @@index([tenantId, cashShiftId, status])
-  @@index([tenantId, barId, createdAt])
+  @@index([tenantId, cashRegisterId, createdAt])
   @@map("orders")
 }
 

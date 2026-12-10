@@ -23,7 +23,7 @@ La guía completa (marca, criterios de uso, pantallas, brechas y diferencias con
 | Paso | Módulo | Pantallas de Penpot (`Design`) | Ruta Next.js (`apps/web/app/`) | Endpoints (`apps/api`) |
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | **Login con PIN** | `Login / Desktop 01–04`, `Login / Mobile 01–04` | `/login` | `GET /api/profiles`, `POST /api/profiles/pin-login` |
-| 2 | **Cajas, mesas y turno** | `Mesas / Desktop 01–03`, `Mesas / Mobile 01–02` | `/bars` | `GET /api/bars`, `POST /api/bars`, `POST /api/cash-shifts/open` |
+| 2 | **Cajas, mesas y turno** | `Mesas / Desktop 01–03`, `Mesas / Mobile 01–02` | `/cash-registers` | `GET /api/cash-registers`, `POST /api/cash-registers`, `POST /api/cash-shifts/open` |
 | 3 | **Catálogo** | `Bebidas / Desktop 01–02`, `Bebidas / Mobile 01` | `/drinks` | `GET /api/drinks`, `POST /api/drinks`, `PATCH /api/drinks/:id` |
 | 4 | **POS y carrito** | `Cashier / Desktop 01–02`, `Cashier / Mobile 01–02` | `/pos` | `GET /api/drinks?available=true`, `GET /api/orders` |
 | 5 | **Cobro y ticket** | `Pagos / Desktop 01–02`, `Pagos / Mobile 01`, `Thermal Print Ticket 80mm` | `/pos` (modal + vista de impresión) | `POST /api/orders` |

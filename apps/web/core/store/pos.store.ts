@@ -9,7 +9,7 @@ export interface ActiveTenant {
   email: string;
   subscriptionStatus: 'trial' | 'active' | 'past_due' | 'cancelled';
   plan: 'standard' | 'premium';
-  maxBars: number;
+  maxCashRegisters: number;
 }
 
 export interface ActiveProfile {
@@ -21,8 +21,8 @@ export interface ActiveProfile {
 
 export interface ActiveShift {
   id: number;
-  barId: number;
-  barName: string;
+  cashRegisterId: number;
+  cashRegisterName: string;
   openingCash: number;
   openedAt: string;
 }
@@ -91,6 +91,23 @@ export const usePosStore = create<PosState>()(
     }),
     {
       name: 'tano-session',
+      version: 1,
+      migrate: (persisted) => {
+        const state = (persisted ?? {}) as {
+          tenant?: ActiveTenant | null;
+          profile?: ActiveProfile | null;
+          shift?: Partial<ActiveShift> | null;
+        };
+        const validShift =
+          state.shift && typeof state.shift.cashRegisterId === 'number'
+            ? (state.shift as ActiveShift)
+            : null;
+        return {
+          tenant: state.tenant ?? null,
+          profile: state.profile ?? null,
+          shift: validShift,
+        };
+      },
       partialize: (state) => ({
         tenant: state.tenant,
         profile: state.profile,

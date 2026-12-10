@@ -20,7 +20,7 @@ async function main() {
       email: 'demo@tano.local',
       passwordHash,
       subscriptionStatus: 'active',
-      maxBars: 6,
+      maxCashRegisters: 6,
     },
   });
 
@@ -36,7 +36,7 @@ async function main() {
   }
 
   for (const name of ['Barra Principal', 'Barra VIP', 'Barra Terraza']) {
-    await prisma.bar.upsert({
+    await prisma.cashRegister.upsert({
       where: { tenantId_name: { tenantId: tenant.id, name } },
       update: {},
       create: { tenantId: tenant.id, name, isActive: true },

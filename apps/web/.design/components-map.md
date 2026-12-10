@@ -33,7 +33,7 @@ Instalación: `pnpm --filter @tano/web exec shadcn add <componente>`.
 | `Login/PIN Input Empty / Filled`, `Login/Numeric Keypad` | `features/auth/presentation/components/pin-keypad.tsx` | `pinLoginSchema` (4–6 dígitos). |
 | `Login/Primary CTA` | `button` (variante `primary`, ancho completo) | — |
 | `Mesas/Card Mesa (Disponible / Ocupada)` | `features/tables/presentation/components/table-card.tsx` | Mesas (Premium, HU-4.1). |
-| `Mesas/Card Barra (Disponible / Ocupada)` | `features/bars/presentation/components/bar-card.tsx` | `GET /api/bars` (turno abierto). |
+| `Mesas/Card Barra (Disponible / Ocupada)` | `features/cash-registers/presentation/components/cash-register-card.tsx` | `GET /api/cash-registers` (turno abierto). |
 | `Mesas/Paginación` | `components/ui/pagination.tsx` | — |
 | `Bebidas/Card Bebida (Admin)` | `features/drinks/presentation/components/drink-admin-card.tsx` | `PATCH /api/drinks/:id` (`isAvailable`). |
 
@@ -41,13 +41,13 @@ Instalación: `pnpm --filter @tano/web exec shadcn add <componente>`.
 
 | Componente / vista de Penpot | Archivo destino (`apps/web/`) | Estado / integración |
 | :--- | :--- | :--- |
-| `Organism/Top Header Desktop` | `components/layout/pos-shell.tsx` | Compartido por `/bars`, `/drinks`, `/pos`. |
+| `Organism/Top Header Desktop` | `components/layout/pos-shell.tsx` | Compartido por `/cash-registers`, `/products`, `/pos`. |
 | `Organism/Mobile Bottom Nav` | `components/layout/mobile-bottom-nav.tsx` | Navegación móvil. |
 | `Organism/Checkout Cart Panel` | `features/orders/presentation/components/checkout-panel.tsx` | Store del carrito (zustand). |
 | `Pagos/Modal Cobro (4 Métodos)` | `features/orders/presentation/components/payment-modal.tsx` | `createOrderSchema` (`cash`, `transfer`, `card`, `qr`) + cálculo de vuelto. |
 | `Pagos/Modal Venta Exitosa` | `features/orders/presentation/components/payment-success-modal.tsx` | Muestra `ticketNumber` y dispara la impresión. |
-| `Mesas/Modal Crear Barra` | `features/bars/presentation/components/create-bar-dialog.tsx` | `createBarSchema` + límite `maxBars`. |
+| `Mesas/Modal Crear Barra` | `features/cash-registers/presentation/components/create-cash-register-dialog.tsx` | `createCashRegisterSchema` + límite `maxCashRegisters`. |
 | `Bebidas/Modal Nueva Bebida` | `features/drinks/presentation/components/create-drink-dialog.tsx` | `createDrinkSchema`. |
 | `Template/Thermal Print Ticket 80mm` | `features/orders/presentation/components/thermal-receipt.tsx` | `window.print()` con layout `@media print` de `80mm`. |
 
-> Los nombres `drinks` y `bars` cambian cuando se ejecute el MVP0 (`Product` y la propuesta `CashRegister`). Ver [`../../../planning.md`](../../../planning.md).
+> Los nombres `drinks` y `bars` ya migraron a `Product` y `CashRegister`. Ver [`../../../planning.md`](../../../planning.md).

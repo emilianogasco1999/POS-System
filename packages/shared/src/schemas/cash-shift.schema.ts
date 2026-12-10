@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const openCashShiftSchema = z.object({
-  barId: z.number().int().positive(),
+  cashRegisterId: z.number().int().positive(),
   openingCash: z.number().nonnegative('Opening cash must be >= 0').default(0),
   notes: z.string().trim().max(500).optional().nullable(),
 });

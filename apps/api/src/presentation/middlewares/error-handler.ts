@@ -4,6 +4,8 @@ export class AppError extends Error {
   constructor(
     public readonly statusCode: number,
     message: string,
+    /** Optional machine-readable code the web client can branch on. */
+    public readonly code?: string,
   ) {
     super(message);
     this.name = 'AppError';
@@ -17,7 +19,7 @@ export function errorHandler(
   _next: NextFunction,
 ): void {
   if (err instanceof AppError) {
-    res.status(err.statusCode).json({ error: err.message });
+    res.status(err.statusCode).json(err.code ? { error: err.message, code: err.code } : { error: err.message });
     return;
   }
 

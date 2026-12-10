@@ -84,6 +84,8 @@ flowchart LR
 | GET | `/healthz` | Salud del servicio |
 | POST | `/api/tenants/login` | Login del negocio; crea la sesión y la cookie `tano_session` |
 | POST | `/api/tenants/logout` | Cierra la sesión del dispositivo |
+| GET | `/api/tenants/me` | Negocio de la sesión con su plan actual (la web lo lee en cada carga) |
+| GET | `/api/tables` | Mesas (Premium; `403` con `code: PLAN_REQUIRED` en Estándar). Vacío hasta MVP4 |
 | GET | `/api/profiles` | Usuarios operativos del negocio |
 | POST | `/api/profiles/pin-login` | Login del operador con PIN; bloqueo de 5 min tras 5 fallos (`423`) |
 | POST | `/api/profiles/logout` | Quita el operador y conserva la sesión del negocio |
@@ -123,6 +125,7 @@ erDiagram
     string businessName
     string email UK
     enum subscriptionStatus "trial|active|past_due|cancelled"
+    enum plan "standard|premium"
     int maxBars
     datetime trialEndsAt
   }
@@ -269,7 +272,7 @@ Cambios principales sobre el actual:
 - Roles y permisos como datos (`Role`, `RolePermission`) en lugar de enum.
 - `Order` con estados y canal de origen; `OrderItem` con nota y estado de preparación.
 - `CashMovement` para ingresos y egresos.
-- `Plan` en el negocio y `WebOrder` / datos del cliente para el pedido web.
+- ~~`Plan` en el negocio~~ ✅ (T5) y `WebOrder` / datos del cliente para el pedido web.
 - `Payment` para registrar intentos de cobro (por ejemplo, QR de Mercado Pago).
 - `DiningTable` para mesas y cuentas abiertas (Premium).
 

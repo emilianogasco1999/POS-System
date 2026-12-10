@@ -31,6 +31,12 @@ enum PaymentMethod {
   qr
 }
 
+/// Contracted plan; Premium unlocks tables (Mesas) and other advanced features.
+enum TenantPlan {
+  standard
+  premium
+}
+
 enum ProductStation {
   bar
   kitchen
@@ -63,6 +69,7 @@ model Tenant {
   email              String             @unique @db.VarChar(150)
   passwordHash       String             @map("password_hash") @db.VarChar(255)
   subscriptionStatus SubscriptionStatus @default(trial) @map("subscription_status")
+  plan               TenantPlan         @default(standard)
   maxBars            Int                @default(2) @map("max_bars")
   trialEndsAt        DateTime?          @map("trial_ends_at")
   internalNotes      String?            @map("internal_notes")

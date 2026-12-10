@@ -4,7 +4,7 @@ import { tenantLoginSchema } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { createSession, deleteSession } from '../../infrastructure/auth/session-store.js';
 import { AppError } from '../middlewares/error-handler.js';
-import { clearSessionCookie, readSessionToken, setSessionCookie } from '../middlewares/session.js';
+import { clearSessionCookie, readSessionToken, requireSession, setSessionCookie } from '../middlewares/session.js';
 import { authLimiter } from '../middlewares/rate-limiter.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
@@ -64,6 +64,7 @@ tenantsRouter.post(
         businessName: tenant.businessName,
         email: tenant.email,
         subscriptionStatus: tenant.subscriptionStatus,
+        plan: tenant.plan,
         maxBars: tenant.maxBars,
       },
     });
@@ -86,4 +87,32 @@ tenantsRouter.post('/logout', async (req, res) => {
   if (token) await deleteSession(token);
   clearSessionCookie(res);
   res.status(204).end();
+});
+
+/**
+ * @openapi
+ * /api/tenants/me:
+ *   get:
+ *     tags:
+ *       - Tenants
+ *     summary: Returns the session business, including its current plan
+ *     responses:
+ *       200:
+ *         description: Session business
+ *       401:
+ *         description: No business session
+ */
+tenantsRouter.get('/me', requireSession, async (req, res) => {
+  const tenant = await prisma.tenant.findUnique({ where: { id: req.tenantId } });
+  if (!tenant) throw new AppError(401, 'Authentication required');
+  res.json({
+    data: {
+      id: tenant.id,
+      businessName: tenant.businessName,
+      email: tenant.email,
+      subscriptionStatus: tenant.subscriptionStatus,
+      plan: tenant.plan,
+      maxBars: tenant.maxBars,
+    },
+  });
 });

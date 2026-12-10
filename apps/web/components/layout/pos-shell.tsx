@@ -1,11 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Armchair,
   CupSoda,
+  LayoutGrid,
+  Lock,
   LogOut,
   PanelLeft,
   Store,
@@ -15,13 +17,14 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
-import { usePosStore } from '@/core/store/pos.store';
+import { usePosStore, type ActiveTenant } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
 
-const NAV_ITEMS = [
+const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premium?: boolean }> = [
   { href: '/pos', label: 'Caja', icon: Store },
-  { href: '/bars', label: 'Mesas y Barra', icon: Armchair },
+  { href: '/bars', label: 'Barras', icon: Armchair },
   { href: '/products', label: 'Productos', icon: CupSoda },
+  { href: '/tables', label: 'Mesas', icon: LayoutGrid, premium: true },
 ];
 
 export function PosShell({
@@ -36,7 +39,16 @@ export function PosShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
-  const { profile, shift, logout } = usePosStore();
+  const { tenant, profile, shift, logout, refreshTenant } = usePosStore();
+  const isPremium = tenant?.plan === 'premium';
+
+  // The plan can change at any time (HU-0.5): read it fresh on every page load.
+  useEffect(() => {
+    apiClient
+      .get<{ data: ActiveTenant }>('/api/tenants/me')
+      .then((res) => refreshTenant(res.data.data))
+      .catch(() => undefined);
+  }, [refreshTenant]);
 
   const handleLogout = async () => {
     await apiClient.post('/api/profiles/logout').catch(() => undefined);
@@ -92,7 +104,7 @@ export function PosShell({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-lg font-extrabold text-primary-foreground">
-                    P
+                    T
                   </div>
                   <span className="text-xl font-bold tracking-tight">Tano</span>
                 </div>
@@ -141,6 +153,12 @@ export function PosShell({
                     >
                       <Icon className="h-4 w-4" />
                       {item.label}
+                      {item.premium && !isPremium && (
+                        <span className="ml-auto flex items-center gap-1 text-[10px] font-semibold uppercase">
+                          <Lock className="h-3 w-3" />
+                          Premium
+                        </span>
+                      )}
                     </Link>
                   );
                 })}

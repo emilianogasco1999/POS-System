@@ -8,6 +8,7 @@ export interface ActiveTenant {
   businessName: string;
   email: string;
   subscriptionStatus: 'trial' | 'active' | 'past_due' | 'cancelled';
+  plan: 'standard' | 'premium';
   maxBars: number;
 }
 
@@ -39,6 +40,8 @@ interface PosState {
   shift: ActiveShift | null;
   cart: CartItem[];
   setTenant: (tenant: ActiveTenant | null) => void;
+  /** Updates the tenant data (e.g. its plan) without ending the operator session. */
+  refreshTenant: (tenant: ActiveTenant) => void;
   setProfile: (profile: ActiveProfile | null) => void;
   setShift: (shift: ActiveShift | null) => void;
   addToCart: (item: { productId: number; name: string; unitPrice: number }) => void;
@@ -57,6 +60,7 @@ export const usePosStore = create<PosState>()(
       shift: null,
       cart: [],
       setTenant: (tenant) => set({ tenant, profile: null, shift: null, cart: [] }),
+      refreshTenant: (tenant) => set({ tenant }),
       setProfile: (profile) => set({ profile }),
       setShift: (shift) => set({ shift }),
       addToCart: (item) =>

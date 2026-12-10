@@ -11,6 +11,7 @@ import { cashRegistersRouter } from './presentation/routes/cash-registers.routes
 import { cashShiftsRouter } from './presentation/routes/cash-shifts.routes.js';
 import { categoriesRouter } from './presentation/routes/categories.routes.js';
 import { productsRouter } from './presentation/routes/products.routes.js';
+import { reportsRouter } from './presentation/routes/reports.routes.js';
 import { rolesRouter } from './presentation/routes/roles.routes.js';
 import { tablesRouter } from './presentation/routes/tables.routes.js';
 import { requirePlan } from './presentation/middlewares/plan.js';
@@ -49,6 +50,7 @@ export function createApp(): Express {
   app.use('/api/products', requireOperator, productsRouter);
   app.use('/api/cash-shifts', requireOperator, cashShiftsRouter);
   app.use('/api/orders', requireOperator, ordersRouter);
+  app.use('/api/reports', requireOperator, reportsRouter);
 
   // Premium features.
   app.use('/api/tables', requireOperator, requirePlan('premium'), tablesRouter);

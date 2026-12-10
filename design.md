@@ -161,6 +161,6 @@ Pantallas que el alcance de [`planning.md`](./planning.md) necesita y que Penpot
 |---|---|---|---|
 | Color primario | `#F94E18` | `#F94E18` en `app/globals.css` | ✅ Alineado |
 | Radio base | 10 px | `--radius: 0.625rem` (10 px) | ✅ Alineado |
-| Hover del primario | `#EA580C` | No definido (`--primary-hover` no existe en `globals.css`) | Agregarlo desde `tokens.css` (MVP1) |
-| Tipografía | Inter Tight | `Inter` (`next/font/google`) en `app/layout.tsx` | Cambiar a `Inter_Tight` (MVP1) |
+| Hover del primario | `#EA580C` | `--primary-hover: #ea580c` (`:root`) y `#fb923c` (`.dark`) en `app/globals.css` | ✅ Alineado |
+| Tipografía | Inter Tight | `Inter_Tight` (`next/font/google`) en `app/layout.tsx` | ✅ Alineado |
 | Monoespaciada | No definida | `Geist_Mono` | Decidir una para el ticket |

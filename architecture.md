@@ -12,7 +12,7 @@
 | Frontend | Next.js 16 + React 19 | Igual |
 | Backend | Express 5, lógica en las rutas | Express 5 con capas hexagonales reales |
 | Base de datos | PostgreSQL 16 + Prisma 6, sin migraciones | PostgreSQL gestionado + migraciones de Prisma versionadas |
-| Autenticación | ✅ Sesión del negocio + operador por PIN (MVP0) | Igual, más permisos por rol (MVP1) |
+| Autenticación | ✅ Sesión del negocio + operador por PIN + permisos por rol (MVP1) | Igual |
 | Multi-negocio | `tenant_id` en todas las tablas, negocio tomado de la sesión | Igual |
 | Despliegue | Solo local con Docker (Postgres) | Vercel (a definir, ver §8) |
 
@@ -25,16 +25,16 @@ POS-System/
 │   │   ├── prisma/           schema.prisma, seed.ts
 │   │   └── src/
 │   │       ├── config/       env.ts (zod), swagger.ts
-│   │       ├── domain/       (vacío)
-│   │       ├── application/  (vacío)
+│   │       ├── domain/       permissions, order, cash-shift, daily-report
+│   │       ├── application/  roles/seed-base-roles
 │   │       ├── infrastructure/
-│   │       │   ├── auth/     session-store.ts (sesiones con token hasheado)
+│   │       │   ├── auth/     session-store.ts, pin-verifier.ts
 │   │       │   └── database/ prisma.client.ts
 │   │       └── presentation/
-│   │           ├── middlewares/  session, validate-request, rate-limiter, error-handler
-│   │           └── routes/       tenants, profiles, cash-registers, categories, products, cash-shifts, orders, health
+│   │           ├── middlewares/  session, permissions, validate-request, rate-limiter, error-handler
+│   │           └── routes/       tenants, profiles, roles, cash-registers, categories, products, cash-shifts, orders, reports, health
 │   └── web/                  @tano/web — Next.js (App Router)
-│       ├── app/              login, pos, cash-registers, products (páginas)
+│       ├── app/              login, pos, cash-registers, products, roles, reports (páginas)
 │       ├── components/       ui/ (shadcn), layout/pos-shell
 │       ├── core/             api/api.client.ts, store/ (zustand)
 │       ├── features/         auth, cash-registers, products, orders → presentation/ (casi vacío)
@@ -86,16 +86,23 @@ flowchart LR
 | POST | `/api/tenants/logout` | Cierra la sesión del dispositivo |
 | GET | `/api/tenants/me` | Negocio de la sesión con su plan actual (la web lo lee en cada carga) |
 | GET | `/api/tables` | Mesas (Premium; `403` con `code: PLAN_REQUIRED` en Estándar). Vacío hasta MVP4 |
-| GET | `/api/profiles` | Usuarios operativos del negocio |
+| GET · POST · PATCH | `/api/profiles`, `/api/profiles/:id` | Usuarios operativos del negocio |
+| GET | `/api/profiles/me` | Perfil y permisos efectivos del operador actual |
 | POST | `/api/profiles/pin-login` | Login del operador con PIN; bloqueo de 5 min tras 5 fallos (`423`) |
+| POST | `/api/profiles/authorize-pin` | Valida PIN de supervisor con permiso |
 | POST | `/api/profiles/logout` | Quita el operador y conserva la sesión del negocio |
+| GET · POST · PATCH | `/api/roles`, `/api/roles/:id` | Roles y permisos editables del negocio |
 | GET · POST · PATCH | `/api/cash-registers`, `/api/cash-registers/:id` | Cajas / puntos de venta |
 | GET · POST · PATCH | `/api/categories`, `/api/categories/:id` | Categorías del catálogo (nombre único por negocio; 409 si se repite) |
 | GET · POST · PATCH | `/api/products`, `/api/products/:id` | Productos (bebidas y comidas) con categoría y estación `bar`/`kitchen`; `?available=true` para la caja |
 | GET · POST | `/api/cash-shifts/open` | Consultar y abrir turno de caja |
+| GET | `/api/cash-shifts/:id/summary` | Resumen del turno (respeta arqueo ciego sin `cash.view_expected`) |
+| GET · POST | `/api/cash-shifts/:id/movements` | Ingresos y egresos de efectivo del turno |
 | POST | `/api/cash-shifts/:id/close` | Cerrar turno |
 | GET · POST | `/api/orders` | Listar ventas y crear una venta de mostrador (nace `paid`) |
 | POST | `/api/orders/:id/items` | Agregar ítems a un pedido `open` o `pending`; `409` si está `paid` o `cancelled` |
+| POST | `/api/orders/:id/void` | Anular una venta (`orders.void` o PIN supervisor) |
+| GET | `/api/reports/daily` | Reporte del día por medio de pago y top 10 productos |
 
 ### 4.3 Esquema de datos actual
 
@@ -106,12 +113,16 @@ erDiagram
     string email UK
     string passwordHash
   }
+  Tenant ||--o{ Role : define
+  Role ||--o{ RolePermission : otorga
+  Role ||--o{ Profile : asignado_a
   Tenant ||--o{ Profile : tiene
   Tenant ||--o{ CashRegister : tiene
   Tenant ||--o{ Category : tiene
   Tenant ||--o{ Product : tiene
   Category ||--o{ Product : agrupa
   Tenant ||--o{ CashShift : tiene
+  CashShift ||--o{ CashMovement : registra
   Tenant ||--o{ Order : tiene
   CashRegister ||--o{ CashShift : abre
   CashRegister ||--o{ Order : registra
@@ -129,11 +140,21 @@ erDiagram
     int maxCashRegisters
     datetime trialEndsAt
   }
-  Profile {
+  Role {
     int id PK
     int tenantId FK
     string name
-    enum role "admin|barra"
+    bool isSystem
+  }
+  RolePermission {
+    int roleId FK
+    string permission
+  }
+  Profile {
+    int id PK
+    int tenantId FK
+    int roleId FK
+    string name
     string pinHash
   }
   CashRegister {
@@ -165,6 +186,13 @@ erDiagram
     decimal cashDifference
     enum status "open|closed"
   }
+  CashMovement {
+    int id PK
+    int cashShiftId FK
+    enum type "in|out"
+    decimal amount
+    string reason
+  }
   Order {
     int id PK
     int cashRegisterId FK
@@ -172,6 +200,10 @@ erDiagram
     enum paymentMethod "cash|transfer|card|qr"
     decimal totalAmount
     enum status "open|pending|paid|cancelled"
+    datetime cancelledAt
+    int cancelledById FK
+    int authorizedById FK
+    string cancelReason
   }
   OrderItem {
     int id PK
@@ -179,6 +211,7 @@ erDiagram
     decimal unitPrice
     int quantity
     decimal subtotal
+    string note
   }
 ```
 
@@ -193,7 +226,7 @@ erDiagram
 | 5 | `domain/` y `application/` están vacíos; la lógica de negocio vive en las rutas y llama a Prisma directamente. | Lógica difícil de testear y de reutilizar. | MVP0 en adelante |
 | 6 | ~~`OrderStatus` solo tiene `completed` y `cancelled`~~ ✅ Resuelto: `open`, `pending`, `paid`, `cancelled`; las ventas `completed` pasaron a `paid`. | — | MVP0 (T4) |
 | 7 | ~~El catálogo es solo `Drink`~~ ✅ Resuelto: `Product` + `Category` + `station`; las bebidas existentes migraron a la categoría "Bebidas" con estación `bar`. | — | MVP0 (T3) |
-| 8 | Roles fijos (`admin`, `barra`) en un enum. | No permite permisos editables. | MVP1 |
+| 8 | ~~Roles fijos (`admin`, `barra`) en un enum.~~ ✅ Resuelto: `Role` y `RolePermission` editables + autorización por PIN. | — | MVP1 (T1) |
 | 9 | ~~No hay tests~~ ✅ Vitest + supertest configurados en la API; cobertura en crecimiento. | — | MVP0 en adelante |
 | 10 | ~~`pnpm install` fallaba bajo pnpm 11~~ ✅ Resuelto: `allowBuilds` en `pnpm-workspace.yaml`. | — | MVP0 (T1) |
 

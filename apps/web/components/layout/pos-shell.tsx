@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Armchair,
+  BarChart3,
   CupSoda,
   LayoutGrid,
   Lock,
@@ -25,6 +26,7 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premiu
   { href: '/pos', label: 'Caja', icon: Store },
   { href: '/cash-registers', label: 'Cajas', icon: Armchair },
   { href: '/products', label: 'Productos', icon: CupSoda },
+  { href: '/reports', label: 'Reportes', icon: BarChart3 },
   { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck },
   { href: '/tables', label: 'Mesas', icon: LayoutGrid, premium: true },
 ];

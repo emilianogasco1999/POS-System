@@ -1,0 +1,109 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { prisma } from '../src/infrastructure/database/prisma.client.js';
+import {
+  createOperatorProfile,
+  createTenant,
+  loginOperator,
+  loginTenant,
+  resetDatabase,
+  type TenantFixture,
+} from './helpers.js';
+
+const app = createApp();
+let a: TenantFixture;
+let b: TenantFixture;
+
+beforeEach(async () => {
+  await resetDatabase();
+  a = await createTenant('a');
+  b = await createTenant('b');
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+describe('HU-1.7 daily sales report', () => {
+  it('computes daily totals by payment method and top products while excluding voided orders and enforcing permissions', async () => {
+    const adminAgent = await loginOperator(app, a);
+    const cashier = await createOperatorProfile(a.tenantId, a.roles['Cajero']!.id, 'Cajero Rep', '2468');
+
+    // Cajero does not have reports.daily
+    const cashierAgent = await loginTenant(app, a.email);
+    await cashierAgent.post('/api/profiles/pin-login').send({ profileId: cashier.id, pin: '2468' });
+    const denied = await cashierAgent.get('/api/reports/daily');
+    expect(denied.status).toBe(403);
+    expect(denied.body.code).toBe('PERMISSION_REQUIRED');
+
+    const burger = await adminAgent.post('/api/products').send({
+      name: 'Burger',
+      price: 2500,
+      categoryId: a.categoryId,
+      station: 'kitchen',
+    });
+    const burgerId = burger.body.data.id as number;
+
+    const shift = await adminAgent
+      .post('/api/cash-shifts/open')
+      .send({ cashRegisterId: a.cashRegisterId, openingCash: 0 });
+    const cashShiftId = shift.body.data.id as number;
+
+    // Sale 1: cash 2000
+    await adminAgent.post('/api/orders').send({
+      cashRegisterId: a.cashRegisterId,
+      cashShiftId,
+      paymentMethod: 'cash',
+      items: [{ productId: a.productId, quantity: 2 }],
+    });
+
+    // Sale 2: qr 2500
+    await adminAgent.post('/api/orders').send({
+      cashRegisterId: a.cashRegisterId,
+      cashShiftId,
+      paymentMethod: 'qr',
+      items: [{ productId: burgerId, quantity: 1 }],
+    });
+
+    // Sale 3: cash 3000 -> voided (must be excluded)
+    const toVoid = await adminAgent.post('/api/orders').send({
+      cashRegisterId: a.cashRegisterId,
+      cashShiftId,
+      paymentMethod: 'cash',
+      items: [{ productId: a.productId, quantity: 3 }],
+    });
+    await adminAgent.post(`/api/orders/${toVoid.body.data.id}/void`).send({});
+
+    // Other tenant sale (must be isolated)
+    const bAgent = await loginOperator(app, b);
+    const bShift = await bAgent
+      .post('/api/cash-shifts/open')
+      .send({ cashRegisterId: b.cashRegisterId, openingCash: 0 });
+    await bAgent.post('/api/orders').send({
+      cashRegisterId: b.cashRegisterId,
+      cashShiftId: bShift.body.data.id,
+      paymentMethod: 'card',
+      items: [{ productId: b.productId, quantity: 10 }],
+    });
+
+    const today = new Date().toISOString().slice(0, 10);
+    const report = await adminAgent.get(`/api/reports/daily?date=${today}&tzOffsetMinutes=0`);
+    expect(report.status).toBe(200);
+    expect(report.body.data).toMatchObject({
+      date: today,
+      totalSales: 4500,
+      ordersCount: 2,
+      averageTicket: 2250,
+      byPaymentMethod: {
+        cash: 2000,
+        transfer: 0,
+        card: 0,
+        qr: 2500,
+      },
+    });
+    expect(report.body.data.topProducts).toEqual([
+      { productId: a.productId, productName: 'Cerveza a', quantity: 2, revenue: 2000 },
+      { productId: burgerId, productName: 'Burger', quantity: 1, revenue: 2500 },
+    ]);
+  });
+});

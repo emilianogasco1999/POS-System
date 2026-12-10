@@ -165,7 +165,7 @@ ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
  *       404:
  *         description: Order not found
  *       409:
- *         description: The order is paid or cancelled and no longer accepts items
+ *         description: The order is paid or cancelled, or its cash shift is closed
  */
 ordersRouter.post('/:id/items', validateRequest(addOrderItemsSchema), async (req, res) => {
   const id = Number.parseInt(String(req.params.id), 10);
@@ -173,18 +173,34 @@ ordersRouter.post('/:id/items', validateRequest(addOrderItemsSchema), async (req
   const { items } = req.body as { items: Array<{ productId: number; quantity: number }> };
 
   const updated = await prisma.$transaction(async (tx) => {
+    // Resolve the order first so a missing or foreign order is a 404 regardless of the products sent.
+    const order = await tx.order.findFirst({
+      where: { id, tenantId: req.tenantId },
+      select: { status: true, cashShift: { select: { status: true } } },
+    });
+    if (!order) throw new AppError(404, 'Order not found');
+    if (!(EDITABLE_ORDER_STATUS as readonly string[]).includes(order.status)) {
+      throw new AppError(409, `Order is ${order.status} and no longer accepts items`);
+    }
+    if (order.cashShift.status !== 'open') {
+      throw new AppError(409, 'The cash shift of this order is closed');
+    }
+
     const { data, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
 
-    // Conditional update: the status check and the total change happen in one statement,
-    // so an order paid by a concurrent request cannot receive items afterwards.
+    // Conditional update: the status and shift checks and the total change happen in one statement,
+    // so an order paid, cancelled or whose shift is closed by a concurrent request cannot receive items.
     const { count } = await tx.order.updateMany({
-      where: { id, tenantId: req.tenantId, status: { in: [...EDITABLE_ORDER_STATUS] } },
+      where: {
+        id,
+        tenantId: req.tenantId,
+        status: { in: [...EDITABLE_ORDER_STATUS] },
+        cashShift: { status: 'open' },
+      },
       data: { totalAmount: { increment: totalAmount } },
     });
     if (count === 0) {
-      const exists = await tx.order.findFirst({ where: { id, tenantId: req.tenantId }, select: { status: true } });
-      if (!exists) throw new AppError(404, 'Order not found');
-      throw new AppError(409, `Order is ${exists.status} and no longer accepts items`);
+      throw new AppError(409, 'Order can no longer accept items (its status or cash shift changed)');
     }
 
     await tx.orderItem.createMany({ data: data.map((item) => ({ ...item, orderId: id })) });

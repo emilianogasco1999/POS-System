@@ -51,4 +51,12 @@ describe('HU-0.5 business plan', () => {
     const res = await request(app).get('/api/tenants/me');
     expect(res.status).toBe(401);
   });
+
+  it('answers 401 SESSION_REQUIRED when the session business no longer exists', async () => {
+    const agent = await loginOperator(app, a);
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "public"."tenants" RESTART IDENTITY CASCADE');
+    const res = await agent.get('/api/tables');
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBe('SESSION_REQUIRED');
+  });
 });

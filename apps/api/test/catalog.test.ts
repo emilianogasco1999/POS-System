@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
-import { createTenant, loginOperator, resetDatabase, type TenantFixture } from './helpers.js';
+import { createTenant, loginOperator, loginTenant, resetDatabase, type TenantFixture } from './helpers.js';
 
 const app = createApp();
 let a: TenantFixture;
@@ -32,6 +32,29 @@ describe('HU-0.3 categories', () => {
     const agent = await loginOperator(app, a);
     const res = await agent.post('/api/categories').send({ name: 'Bebidas' });
     expect(res.status).toBe(409);
+  });
+
+  it('answers 404 when patching a category of another tenant', async () => {
+    const agent = await loginOperator(app, a);
+    const catB = await prisma.category.create({ data: { tenantId: b.tenantId, name: 'Ajena' } });
+    const res = await agent.patch(`/api/categories/${catB.id}`).send({ name: 'Robada' });
+    expect(res.status).toBe(404);
+    expect((await prisma.category.findUniqueOrThrow({ where: { id: catB.id } })).name).toBe('Ajena');
+  });
+
+  it('answers 409 when renaming a category onto an existing name', async () => {
+    const agent = await loginOperator(app, a);
+    const other = await prisma.category.create({ data: { tenantId: a.tenantId, name: 'Postres' } });
+    const res = await agent.patch(`/api/categories/${other.id}`).send({ name: 'Bebidas' });
+    expect(res.status).toBe(409);
+  });
+
+  it('keeps sortOrder on a partial category update', async () => {
+    const agent = await loginOperator(app, a);
+    const cat = await prisma.category.create({ data: { tenantId: a.tenantId, name: 'Postres', sortOrder: 7 } });
+    const res = await agent.patch(`/api/categories/${cat.id}`).send({ name: 'Dulces' });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ name: 'Dulces', sortOrder: 7 });
   });
 });
 
@@ -89,5 +112,13 @@ describe('HU-0.3 sales with products', () => {
       .send({ barId: a.barId, cashShiftId: shift.body.data.id, paymentMethod: 'cash', items: [{ productId: a.productId, quantity: 2 }] });
     expect(order.status).toBe(201);
     expect(order.body.data.items[0]).toMatchObject({ productId: a.productId, productNameSnapshot: 'Cerveza a', quantity: 2 });
+  });
+});
+
+describe('HU-0.5 tables guard', () => {
+  it('answers 401 on /api/tables with a business session but no operator', async () => {
+    const agent = await loginTenant(app, a.email);
+    const res = await agent.get('/api/tables');
+    expect(res.status).toBe(401);
   });
 });

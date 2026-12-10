@@ -100,6 +100,17 @@ cashShiftsRouter.post('/:id/close', validateRequest(closeCashShiftSchema), async
   });
   if (!shift) throw new AppError(404, 'Open cash shift not found');
 
+  const pendingOrders = await prisma.order.count({
+    where: { tenantId: req.tenantId, cashShiftId: id, status: { in: ['open', 'pending'] } },
+  });
+  if (pendingOrders > 0) {
+    throw new AppError(
+      409,
+      `Cannot close the shift: ${pendingOrders} ${pendingOrders === 1 ? 'order is' : 'orders are'} still open or pending`,
+      'OPEN_ORDERS',
+    );
+  }
+
   const cashSales = await prisma.order.aggregate({
     where: {
       tenantId: req.tenantId,

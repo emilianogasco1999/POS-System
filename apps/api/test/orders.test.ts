@@ -107,4 +107,104 @@ describe('HU-0.4 order states', () => {
     expect(Number(close.body.data.expectedCash)).toBe(1000);
     expect(Number(close.body.data.cashDifference)).toBe(0);
   });
+
+  async function seedOrder(
+    fixture: TenantFixture,
+    cashShiftId: number,
+    status: 'open' | 'pending' | 'cancelled',
+    ticketNumber = 1,
+  ) {
+    return prisma.order.create({
+      data: {
+        tenantId: fixture.tenantId,
+        barId: fixture.barId,
+        cashShiftId,
+        createdById: fixture.profileId,
+        ticketNumber,
+        totalAmount: 0,
+        status,
+      },
+    });
+  }
+
+  it('adds items to a pending order', async () => {
+    const agent = await loginOperator(app, a);
+    const order = await seedOrder(a, await openShift(agent, a), 'pending');
+    const add = await agent
+      .post(`/api/orders/${order.id}/items`)
+      .send({ items: [{ productId: a.productId, quantity: 1 }] });
+    expect(add.status).toBe(201);
+    expect(add.body.data.status).toBe('pending');
+    expect(Number(add.body.data.totalAmount)).toBe(1000);
+  });
+
+  it('rejects adding an item to a cancelled order with 409', async () => {
+    const agent = await loginOperator(app, a);
+    const order = await seedOrder(a, await openShift(agent, a), 'cancelled');
+    const add = await agent
+      .post(`/api/orders/${order.id}/items`)
+      .send({ items: [{ productId: a.productId, quantity: 1 }] });
+    expect(add.status).toBe(409);
+    expect(await prisma.orderItem.count({ where: { orderId: order.id } })).toBe(0);
+  });
+
+  it('rejects adding items to an open order whose cash shift is closed with 409', async () => {
+    const agent = await loginOperator(app, a);
+    const cashShiftId = await openShift(agent, a);
+    const order = await seedOrder(a, cashShiftId, 'open');
+    await prisma.cashShift.update({ where: { id: cashShiftId }, data: { status: 'closed', closedAt: new Date() } });
+
+    const add = await agent
+      .post(`/api/orders/${order.id}/items`)
+      .send({ items: [{ productId: a.productId, quantity: 1 }] });
+    expect(add.status).toBe(409);
+    expect(await prisma.orderItem.count({ where: { orderId: order.id } })).toBe(0);
+    expect(Number((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).totalAmount)).toBe(0);
+  });
+
+  it('answers 400 for an unavailable product and leaves the order untouched', async () => {
+    const agent = await loginOperator(app, a);
+    const order = await seedOrder(a, await openShift(agent, a), 'open');
+    await prisma.product.update({ where: { id: a.productId }, data: { isAvailable: false } });
+
+    const add = await agent
+      .post(`/api/orders/${order.id}/items`)
+      .send({ items: [{ productId: a.productId, quantity: 1 }] });
+    expect(add.status).toBe(400);
+    expect(await prisma.orderItem.count({ where: { orderId: order.id } })).toBe(0);
+    expect(Number((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).totalAmount)).toBe(0);
+  });
+
+  it('answers 404 (not 400) for a missing order even with an unavailable product', async () => {
+    const agent = await loginOperator(app, a);
+    await prisma.product.update({ where: { id: a.productId }, data: { isAvailable: false } });
+    const add = await agent
+      .post('/api/orders/999999/items')
+      .send({ items: [{ productId: a.productId, quantity: 1 }] });
+    expect(add.status).toBe(404);
+  });
+
+  it('answers 404 (not 400) for another tenant order even with an unavailable product', async () => {
+    const agentB = await loginOperator(app, b);
+    const orderB = await seedOrder(b, await openShift(agentB, b), 'open');
+    const agentA = await loginOperator(app, a);
+    await prisma.product.update({ where: { id: a.productId }, data: { isAvailable: false } });
+    const add = await agentA
+      .post(`/api/orders/${orderB.id}/items`)
+      .send({ items: [{ productId: a.productId, quantity: 1 }] });
+    expect(add.status).toBe(404);
+  });
+
+  it('refuses to close a shift that still has an open order', async () => {
+    const agent = await loginOperator(app, a);
+    const cashShiftId = await openShift(agent, a);
+    await seedOrder(a, cashShiftId, 'open');
+
+    const close = await agent.post(`/api/cash-shifts/${cashShiftId}/close`).send({ declaredCash: 0 });
+    expect(close.status).toBe(409);
+    expect(close.body.code).toBe('OPEN_ORDERS');
+    expect(close.body.error).toContain('1 order');
+    const shift = await prisma.cashShift.findUniqueOrThrow({ where: { id: cashShiftId } });
+    expect(shift.status).toBe('open');
+  });
 });

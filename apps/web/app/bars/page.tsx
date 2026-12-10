@@ -1,0 +1,340 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { createBarSchema, type CreateBarInput } from '@pos/shared';
+import { CupSoda, Info, Plus, Search } from 'lucide-react';
+import { toast } from 'sonner';
+import { PosShell } from '@/components/layout/pos-shell';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { apiClient } from '@/core/api/api.client';
+import { formatARS, usePosStore } from '@/core/store/pos.store';
+import { cn } from '@/lib/utils';
+
+interface BarItem {
+  id: number;
+  name: string;
+  isActive: boolean;
+  openShift: {
+    id: number;
+    openedAt: string;
+    openedById: number;
+    openingCash: string | number;
+  } | null;
+}
+
+export default function BarsPage() {
+  const router = useRouter();
+  const { profile, setShift } = usePosStore();
+
+  const [bars, setBars] = useState<BarItem[]>([]);
+  const [maxBars, setMaxBars] = useState(6);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<'all' | 'open' | 'idle'>('all');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [shiftBar, setShiftBar] = useState<BarItem | null>(null);
+  const [openingCash, setOpeningCash] = useState('25000');
+  const [openingLoading, setOpeningLoading] = useState(false);
+
+  const form = useForm<z.input<typeof createBarSchema>, unknown, CreateBarInput>({
+    resolver: zodResolver(createBarSchema),
+    defaultValues: { name: '', isActive: true },
+  });
+
+  const loadBars = useCallback(async () => {
+    try {
+      const res = await apiClient.get<{
+        data: BarItem[];
+        meta: { maxBars: number; total: number };
+      }>('/api/bars');
+      setBars(res.data.data);
+      setMaxBars(res.data.meta.maxBars);
+    } catch {
+      toast.error('Error al cargar barras');
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBars();
+  }, [loadBars]);
+
+  const onCreateBar = async (values: CreateBarInput) => {
+    try {
+      await apiClient.post('/api/bars', values);
+      toast.success(`Barra "${values.name}" creada`);
+      form.reset({ name: '', isActive: true });
+      setCreateOpen(false);
+      await loadBars();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'No se pudo crear la barra';
+      toast.error(msg);
+    }
+  };
+
+  const handleSelectBar = (bar: BarItem) => {
+    if (!bar.isActive) {
+      toast.error('Esta barra está inactiva');
+      return;
+    }
+    if (bar.openShift) {
+      setShift({
+        id: bar.openShift.id,
+        barId: bar.id,
+        barName: bar.name,
+        openingCash: Number(bar.openShift.openingCash),
+        openedAt: bar.openShift.openedAt,
+      });
+      router.push('/pos');
+      return;
+    }
+    setShiftBar(bar);
+  };
+
+  const handleOpenShift = async () => {
+    if (!shiftBar) return;
+    setOpeningLoading(true);
+    try {
+      const cashNum = Number.parseFloat(openingCash) || 0;
+      const res = await apiClient.post<{
+        data: { id: number; barId: number; openingCash: string | number; openedAt: string };
+      }>('/api/cash-shifts/open', {
+        barId: shiftBar.id,
+        openedById: profile?.id ?? 1,
+        openingCash: cashNum,
+      });
+      setShift({
+        id: res.data.data.id,
+        barId: shiftBar.id,
+        barName: shiftBar.name,
+        openingCash: Number(res.data.data.openingCash),
+        openedAt: res.data.data.openedAt,
+      });
+      toast.success(`Turno #${res.data.data.id} abierto en ${shiftBar.name}`);
+      setShiftBar(null);
+      router.push('/pos');
+    } catch {
+      toast.error('No se pudo abrir el turno de caja');
+    } finally {
+      setOpeningLoading(false);
+    }
+  };
+
+  const filtered = bars.filter((b) => {
+    const matchesSearch = b.name.toLowerCase().includes(search.toLowerCase());
+    if (!matchesSearch) return false;
+    if (filter === 'open') return Boolean(b.openShift);
+    if (filter === 'idle') return !b.openShift;
+    return true;
+  });
+
+  const nameValue = form.watch('name') ?? '';
+
+  return (
+    <PosShell
+      title="Mesas y Barra"
+      rightSlot={
+        <Button onClick={() => setCreateOpen(true)} className="h-9 rounded-xl gap-1.5">
+          <Plus className="h-4 w-4" />
+          <span className="hidden sm:inline">Nueva Barra</span>
+          <span className="sm:hidden">Nueva</span>
+        </Button>
+      }
+    >
+      <div className="mx-auto max-w-7xl space-y-6 p-4 lg:p-6">
+        {/* Header & Filters */}
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight">Seleccioná tu Barra</h2>
+            <p className="text-sm text-muted-foreground">
+              Abrí un turno de caja o ingresá a una barra activa para tomar pedidos.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex rounded-xl bg-secondary p-1">
+              {(
+                [
+                  ['all', `Todas (${bars.length})`],
+                  ['open', 'Turno Abierto'],
+                  ['idle', 'Disponibles'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilter(key)}
+                  className={cn(
+                    'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
+                    filter === key
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-56">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar barra..."
+                className="h-9 rounded-xl pl-9"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Bars Grid */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {filtered.map((bar) => {
+            const isOpen = Boolean(bar.openShift);
+            return (
+              <div
+                key={bar.id}
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs transition-shadow hover:shadow-md"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <CupSoda className="h-4 w-4 text-primary" />
+                      <h3 className="text-sm font-bold">{bar.name}</h3>
+                    </div>
+                    <Badge
+                      variant="secondary"
+                      className={cn(
+                        'text-[10px]',
+                        isOpen
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-accent text-accent-foreground',
+                      )}
+                    >
+                      {isOpen ? `Turno #${bar.openShift?.id}` : 'Barra'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {isOpen
+                      ? `Caja inicial: ${formatARS(Number(bar.openShift?.openingCash ?? 0))}`
+                      : bar.isActive
+                        ? 'Lista para abrir turno de caja'
+                        : 'Deshabilitada'}
+                  </p>
+                </div>
+
+                <Button
+                  onClick={() => handleSelectBar(bar)}
+                  disabled={!bar.isActive}
+                  variant={isOpen ? 'default' : 'secondary'}
+                  className={cn(
+                    'h-9 w-full rounded-lg font-semibold',
+                    !isOpen && 'bg-primary text-primary-foreground hover:bg-primary/90',
+                  )}
+                >
+                  {isOpen ? 'Entrar a Caja' : 'Abrir Turno'}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Modal/Drawer: Nueva Barra (mapped strictly to diagram.md `bars` + `tenants.max_bars`) */}
+      <ResponsiveDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="Nueva Mesa / Barra"
+        description="Crea una barra física para operar caja y ventas por separado."
+      >
+        <form onSubmit={form.handleSubmit(onCreateBar)} className="space-y-4">
+          <div className="flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs font-medium text-blue-700">
+            <Info className="h-4 w-4 shrink-0" />
+            <span>
+              Límite de tu plan: {bars.length} de {maxBars} barras creadas.
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="bar-name">Nombre *</Label>
+              <span className="text-[11px] text-muted-foreground">{nameValue.length} / 80</span>
+            </div>
+            <Input
+              id="bar-name"
+              maxLength={80}
+              placeholder="Ej: Barra 1, Barra VIP, Terraza"
+              {...form.register('name')}
+            />
+            {form.formState.errors.name && (
+              <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-border bg-background p-3.5">
+            <div>
+              <p className="text-sm font-semibold">Estado activo</p>
+              <p className="text-xs text-muted-foreground">
+                Habilitar para abrir turnos y registrar ventas.
+              </p>
+            </div>
+            <Switch
+              checked={form.watch('isActive')}
+              onCheckedChange={(v) => form.setValue('isActive', Boolean(v))}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={form.formState.isSubmitting}>
+              <Plus className="mr-1 h-4 w-4" />
+              Crear Barra
+            </Button>
+          </div>
+        </form>
+      </ResponsiveDialog>
+
+      {/* Modal/Drawer: Apertura de Caja (cash_shifts.opening_cash) */}
+      <ResponsiveDialog
+        open={Boolean(shiftBar)}
+        onOpenChange={(o) => !o && setShiftBar(null)}
+        title={`Abrir Turno — ${shiftBar?.name ?? ''}`}
+        description="Ingresá el efectivo inicial en caja para comenzar a vender."
+        className="sm:max-w-sm"
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="opening-cash">Efectivo inicial (ARS)</Label>
+            <Input
+              id="opening-cash"
+              type="number"
+              min={0}
+              value={openingCash}
+              onChange={(e) => setOpeningCash(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setShiftBar(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleOpenShift} disabled={openingLoading}>
+              {openingLoading ? 'Abriendo...' : 'Abrir Caja e Ingresar'}
+            </Button>
+          </div>
+        </div>
+      </ResponsiveDialog>
+    </PosShell>
+  );
+}

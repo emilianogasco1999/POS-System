@@ -1,0 +1,161 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  Armchair,
+  CupSoda,
+  LogOut,
+  PanelLeft,
+  Store,
+  X,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { usePosStore } from '@/core/store/pos.store';
+import { cn } from '@/lib/utils';
+
+const NAV_ITEMS = [
+  { href: '/pos', label: 'Caja', icon: Store },
+  { href: '/bars', label: 'Mesas y Barra', icon: Armchair },
+  { href: '/drinks', label: 'Bebidas', icon: CupSoda },
+];
+
+export function PosShell({
+  title,
+  rightSlot,
+  children,
+}: {
+  title: string;
+  rightSlot?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const pathname = usePathname();
+  const router = useRouter();
+  const { profile, shift, logout } = usePosStore();
+
+  const handleLogout = () => {
+    logout();
+    router.push('/login');
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-card px-4 lg:px-6 print:hidden">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Abrir menú"
+            className="h-10 w-10 rounded-xl"
+          >
+            <PanelLeft className="h-4 w-4" />
+          </Button>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-base font-bold tracking-tight lg:text-lg">{title}</h1>
+            {shift && (
+              <Badge
+                variant="secondary"
+                className="hidden border border-emerald-200 bg-emerald-50 text-emerald-700 sm:inline-flex"
+              >
+                ● {shift.barName} · Turno #{shift.id}
+              </Badge>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          {rightSlot}
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1">{children}</main>
+
+      {/* Sidebar Drawer Overlay */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex print:hidden">
+          <div
+            className="fixed inset-0 bg-zinc-950/40 backdrop-blur-[1px]"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col justify-between bg-card p-6 shadow-2xl">
+            <div className="flex flex-col gap-6">
+              {/* Brand */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-lg font-extrabold text-primary-foreground">
+                    P
+                  </div>
+                  <span className="text-xl font-bold tracking-tight">NovaPOS</span>
+                </div>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setDrawerOpen(false)}
+                  className="h-8 w-8 rounded-lg"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+
+              {/* Active Profile */}
+              <div className="rounded-xl border border-border bg-background p-3">
+                <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Cajero activo</p>
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-900 text-xs font-bold text-white">
+                    {(profile?.name ?? 'NP').slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{profile?.name ?? 'Sin sesión'}</p>
+                    <p className="text-xs capitalize text-muted-foreground">
+                      Rol: {profile?.role ?? '—'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Nav Links */}
+              <nav className="flex flex-col gap-1.5">
+                {NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setDrawerOpen(false)}
+                      className={cn(
+                        'flex h-12 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors',
+                        active
+                          ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
+                          : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+                      )}
+                    >
+                      <Icon className="h-4 w-4" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-red-50 hover:text-destructive"
+            >
+              <LogOut className="h-4 w-4 text-primary" />
+              Cerrar sesión
+            </button>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,703 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import type { PaymentMethod } from '@pos/shared';
+import {
+  ArrowLeftRight,
+  Banknote,
+  CheckCircle2,
+  CreditCard,
+  CupSoda,
+  Minus,
+  Plus,
+  Printer,
+  QrCode,
+  Search,
+  ShoppingBag,
+  Trash2,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { PosShell } from '@/components/layout/pos-shell';
+import { Button } from '@/components/ui/button';
+import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { apiClient } from '@/core/api/api.client';
+import { formatARS, usePosStore } from '@/core/store/pos.store';
+import {
+  ThermalReceipt,
+  type PrintableOrder,
+} from '@/features/orders/presentation/components/thermal-receipt';
+import { cn } from '@/lib/utils';
+
+interface DrinkOption {
+  id: number;
+  name: string;
+  description: string | null;
+  price: string | number;
+  isAvailable: boolean;
+}
+
+const PAYMENT_METHODS: Array<{
+  id: PaymentMethod;
+  label: string;
+  icon: typeof Banknote;
+}> = [
+  { id: 'cash', label: 'Efectivo', icon: Banknote },
+  { id: 'transfer', label: 'Transf.', icon: ArrowLeftRight },
+  { id: 'card', label: 'Tarjeta', icon: CreditCard },
+  { id: 'qr', label: 'Pago QR', icon: QrCode },
+];
+
+function getGridColumns(gridEl: HTMLDivElement | null): number {
+  if (!gridEl) return 2;
+  const cols = window.getComputedStyle(gridEl).gridTemplateColumns.split(' ').length;
+  return Math.max(1, cols);
+}
+
+export default function PosPage() {
+  const { shift, cart, addToCart, updateQty, clearCart } = usePosStore();
+
+  const [drinks, setDrinks] = useState<DrinkOption[]>([]);
+  const [search, setSearch] = useState('');
+  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [payOpen, setPayOpen] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [payZone, setPayZone] = useState<'methods' | 'cashInput' | 'quickBills'>('methods');
+  const [quickBillIdx, setQuickBillIdx] = useState(0);
+  const [cashInput, setCashInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [completedOrder, setCompletedOrder] = useState<PrintableOrder | null>(null);
+  const [lastCashReceived, setLastCashReceived] = useState<number | undefined>(undefined);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const cashInputRef = useRef<HTMLInputElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const cardRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const loadMenu = useCallback(async () => {
+    try {
+      const res = await apiClient.get<{ data: DrinkOption[] }>('/api/drinks?available=true');
+      setDrinks(res.data.data);
+    } catch {
+      toast.error('No se pudo cargar el menú de bebidas');
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMenu();
+  }, [loadMenu]);
+
+  const filteredDrinks = useMemo(
+    () => drinks.filter((d) => d.name.toLowerCase().includes(search.toLowerCase())),
+    [drinks, search],
+  );
+
+  // Keep focusedIndex in bounds when filtering
+  useEffect(() => {
+    setFocusedIndex((prev) => {
+      if (filteredDrinks.length === 0) return 0;
+      return Math.min(prev, filteredDrinks.length - 1);
+    });
+  }, [filteredDrinks.length]);
+
+  const total = cart.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
+  const totalQty = cart.reduce((acc, item) => acc + item.quantity, 0);
+  const cashReceived = Number.parseFloat(cashInput) || 0;
+  const change = Math.max(0, cashReceived - total);
+
+  const openPaymentModal = useCallback(() => {
+    if (!shift) {
+      toast.error('Primero abrí un turno en Mesas y Barra');
+      return;
+    }
+    if (cart.length === 0) {
+      toast.error('Agregá al menos una bebida al carrito');
+      return;
+    }
+    setCashInput(String(total));
+    setPayZone('methods');
+    setQuickBillIdx(0);
+    setPayOpen(true);
+  }, [cart.length, shift, total]);
+
+  const handleConfirmOrder = useCallback(async () => {
+    if (!shift || cart.length === 0 || submitting) return;
+    if (paymentMethod === 'cash' && cashReceived < total) {
+      toast.error('El efectivo recibido es menor al total');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await apiClient.post<{ data: PrintableOrder }>('/api/orders', {
+        barId: shift.barId,
+        cashShiftId: shift.id,
+        paymentMethod,
+        items: cart.map((c) => ({ drinkId: c.drinkId, quantity: c.quantity })),
+      });
+      setLastCashReceived(paymentMethod === 'cash' ? cashReceived : undefined);
+      setCompletedOrder(res.data.data);
+      setPayOpen(false);
+      clearCart();
+      toast.success(`Venta registrada · Ticket #${res.data.data.ticketNumber}`);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'No se pudo registrar la venta';
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  }, [cart, cashReceived, clearCart, paymentMethod, shift, submitting, total]);
+
+  // Global keyboard controls for /pos
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Ctrl + Enter -> open payment modal OR confirm payment if already open
+      if (e.ctrlKey && e.key === 'Enter') {
+        e.preventDefault();
+        if (completedOrder) {
+          window.print();
+          return;
+        }
+        if (payOpen) {
+          void handleConfirmOrder();
+        } else {
+          openPaymentModal();
+        }
+        return;
+      }
+
+      // Arrow navigation inside the open Payment Modal
+      if (payOpen) {
+        const quickBills = [total, 10000, 20000, 50000];
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          if (paymentMethod !== 'cash') return;
+          e.preventDefault();
+          const zones: Array<'methods' | 'cashInput' | 'quickBills'> = [
+            'methods',
+            'cashInput',
+            'quickBills',
+          ];
+          const curIdx = zones.indexOf(payZone);
+          const nextIdx =
+            e.key === 'ArrowDown'
+              ? Math.min(zones.length - 1, curIdx + 1)
+              : Math.max(0, curIdx - 1);
+          const nextZone = zones[nextIdx] ?? 'methods';
+          setPayZone(nextZone);
+          if (nextZone === 'cashInput') {
+            requestAnimationFrame(() => {
+              cashInputRef.current?.focus();
+              cashInputRef.current?.select();
+            });
+          } else {
+            cashInputRef.current?.blur();
+          }
+          return;
+        }
+
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          if (payZone === 'cashInput') return;
+          e.preventDefault();
+          if (payZone === 'methods') {
+            cashInputRef.current?.blur();
+            const cur = PAYMENT_METHODS.findIndex((m) => m.id === paymentMethod);
+            const next =
+              e.key === 'ArrowRight'
+                ? (cur + 1) % PAYMENT_METHODS.length
+                : (cur - 1 + PAYMENT_METHODS.length) % PAYMENT_METHODS.length;
+            const nextMethod = PAYMENT_METHODS[next];
+            if (nextMethod) setPaymentMethod(nextMethod.id);
+          } else if (payZone === 'quickBills') {
+            const next =
+              e.key === 'ArrowRight'
+                ? (quickBillIdx + 1) % quickBills.length
+                : (quickBillIdx - 1 + quickBills.length) % quickBills.length;
+            setQuickBillIdx(next);
+            const val = quickBills[next];
+            if (val !== undefined) setCashInput(String(val));
+          }
+        }
+        return;
+      }
+
+      // Skip grid navigation / type-to-search while success modal is open
+      if (completedOrder) return;
+
+      const activeEl = document.activeElement as HTMLElement | null;
+      const isInSearch = activeEl === searchInputRef.current;
+      const isInOtherInput =
+        activeEl &&
+        (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') &&
+        !isInSearch;
+      if (isInOtherInput) return;
+
+      // Escape -> clear search and exit input focus
+      if (e.key === 'Escape') {
+        if (search) setSearch('');
+        if (isInSearch) searchInputRef.current?.blur();
+        return;
+      }
+
+      // Arrow keys -> move selection across the menu grid
+      if (
+        e.key === 'ArrowRight' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowUp'
+      ) {
+        if (filteredDrinks.length === 0) return;
+        e.preventDefault();
+        if (isInSearch) searchInputRef.current?.blur();
+
+        const cols = getGridColumns(gridRef.current);
+        setFocusedIndex((prev) => {
+          let next = prev;
+          if (e.key === 'ArrowRight') next = Math.min(filteredDrinks.length - 1, prev + 1);
+          if (e.key === 'ArrowLeft') next = Math.max(0, prev - 1);
+          if (e.key === 'ArrowDown') next = Math.min(filteredDrinks.length - 1, prev + cols);
+          if (e.key === 'ArrowUp') next = Math.max(0, prev - cols);
+          requestAnimationFrame(() => {
+            cardRefs.current[next]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          });
+          return next;
+        });
+        return;
+      }
+
+      // Space (outside search input) -> add currently focused drink to cart
+      if (e.key === ' ' && !isInSearch) {
+        const drink = filteredDrinks[focusedIndex];
+        if (!drink) return;
+        e.preventDefault();
+        addToCart({
+          drinkId: drink.id,
+          name: drink.name,
+          unitPrice: Number(drink.price),
+        });
+        return;
+      }
+
+      // Enter inside search -> add focused drink & clear search
+      if (e.key === 'Enter' && isInSearch && filteredDrinks[focusedIndex]) {
+        const drink = filteredDrinks[focusedIndex];
+        e.preventDefault();
+        addToCart({
+          drinkId: drink.id,
+          name: drink.name,
+          unitPrice: Number(drink.price),
+        });
+        setSearch('');
+        searchInputRef.current?.blur();
+        return;
+      }
+
+      // Minus key (outside search) -> decrement focused drink in cart
+      if (e.key === '-' && !isInSearch) {
+        const drink = filteredDrinks[focusedIndex];
+        if (drink) {
+          e.preventDefault();
+          updateQty(drink.id, -1);
+        }
+        return;
+      }
+
+      // Type-to-search: any printable character (excluding Space) focuses search automatically
+      if (
+        !isInSearch &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key.length === 1 &&
+        e.key !== ' ' &&
+        e.key !== '-'
+      ) {
+        searchInputRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [
+    addToCart,
+    completedOrder,
+    filteredDrinks,
+    focusedIndex,
+    handleConfirmOrder,
+    openPaymentModal,
+    payOpen,
+    payZone,
+    paymentMethod,
+    quickBillIdx,
+    search,
+    total,
+    updateQty,
+  ]);
+
+  return (
+    <PosShell
+      title="Caja"
+      rightSlot={
+        !shift ? (
+          <Link href="/bars">
+            <Button size="sm" className="rounded-xl">
+              Abrir Turno
+            </Button>
+          </Link>
+        ) : (
+          <Link href="/bars">
+            <Button variant="outline" size="sm" className="rounded-xl">
+              Cambiar Barra
+            </Button>
+          </Link>
+        )
+      }
+    >
+      <div className="grid min-h-[calc(100vh-4rem)] grid-cols-1 lg:grid-cols-12">
+        {/* Left/Center: Menu Grid */}
+        <section className="flex flex-col gap-5 p-4 pb-24 lg:col-span-8 lg:p-6 lg:pb-6">
+          {!shift && (
+            <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 sm:flex-row sm:items-center">
+              <div>
+                <p className="text-sm font-bold">No tenés un turno de caja abierto</p>
+                <p className="text-xs text-amber-800">
+                  Seleccioná una barra en Mesas y Barra para abrir caja y poder emitir tickets.
+                </p>
+              </div>
+              <Link href="/bars">
+                <Button size="sm" className="rounded-xl">
+                  Ir a Mesas y Barra
+                </Button>
+              </Link>
+            </div>
+          )}
+
+          {/* Search + Keyboard Hints */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative w-full max-w-md">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                ref={searchInputRef}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Escribí para buscar bebida..."
+                className="h-10 rounded-xl bg-card pl-9"
+              />
+            </div>
+
+            <div className="hidden flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground xl:flex">
+              <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-mono">↑↓←→</kbd>
+              <span>Navegar</span>
+              <kbd className="ml-1 rounded border border-border bg-card px-1.5 py-0.5 font-mono">Espacio</kbd>
+              <span>Agregar</span>
+              <kbd className="ml-1 rounded border border-border bg-card px-1.5 py-0.5 font-mono">Ctrl+Enter</kbd>
+              <span>Cobrar</span>
+            </div>
+          </div>
+
+          {/* Menu Cards */}
+          <div
+            ref={gridRef}
+            className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4"
+          >
+            {filteredDrinks.map((drink, idx) => {
+              const inCart = cart.find((c) => c.drinkId === drink.id);
+              const isFocused = idx === focusedIndex;
+              return (
+                <button
+                  key={drink.id}
+                  ref={(el) => {
+                    cardRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  onClick={() => {
+                    setFocusedIndex(idx);
+                    addToCart({
+                      drinkId: drink.id,
+                      name: drink.name,
+                      unitPrice: Number(drink.price),
+                    });
+                  }}
+                  className={cn(
+                    'flex flex-col justify-between gap-3 rounded-2xl border bg-card p-3.5 text-left transition-all hover:shadow-md active:scale-[0.98]',
+                    inCart ? 'border-2 border-primary' : 'border-border',
+                    isFocused && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
+                  )}
+                >
+                  <div className="flex h-24 w-full items-center justify-center rounded-xl bg-secondary">
+                    <CupSoda className="h-9 w-9 text-primary" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="line-clamp-2 text-sm font-semibold leading-snug">{drink.name}</p>
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-sm font-bold text-primary">
+                        {formatARS(Number(drink.price))}
+                      </span>
+                      {inCart && (
+                        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground">
+                          {inCart.quantity}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Right: Desktop Checkout Panel */}
+        <aside className="hidden flex-col justify-between border-l border-border bg-card lg:col-span-4 lg:flex">
+          <div className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border px-5 py-4">
+              <div>
+                <h2 className="text-base font-bold">Orden Actual</h2>
+                <p className="text-xs text-muted-foreground">
+                  {shift ? `${shift.barName} · Turno #${shift.id}` : 'Sin turno abierto'}
+                </p>
+              </div>
+              {cart.length > 0 && (
+                <Button variant="ghost" size="sm" onClick={clearCart} className="text-destructive">
+                  <Trash2 className="mr-1 h-3.5 w-3.5" />
+                  Vaciar
+                </Button>
+              )}
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              {cart.length === 0 ? (
+                <div className="flex h-48 flex-col items-center justify-center text-center text-muted-foreground">
+                  <ShoppingBag className="mb-2 h-8 w-8 opacity-40" />
+                  <p className="text-sm font-medium">El carrito está vacío</p>
+                  <p className="text-xs">Tocá una bebida o apretá Espacio para agregar.</p>
+                </div>
+              ) : (
+                cart.map((item) => (
+                  <div
+                    key={item.drinkId}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{item.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatARS(item.unitPrice)} c/u
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateQty(item.drinkId, -1)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary hover:bg-border"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="w-5 text-center text-sm font-bold">{item.quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() => updateQty(item.drinkId, 1)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary hover:bg-border"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <span className="w-20 text-right text-sm font-bold">
+                      {formatARS(item.unitPrice * item.quantity)}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-4 border-t border-border p-5">
+            <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3">
+              <span className="text-sm font-semibold">Total ({totalQty} ítems)</span>
+              <span className="text-xl font-bold text-primary">{formatARS(total)}</span>
+            </div>
+            <Button
+              onClick={openPaymentModal}
+              disabled={cart.length === 0 || !shift}
+              className="h-12 w-full rounded-xl text-base font-semibold"
+            >
+              Cobrar {formatARS(total)} (Ctrl+Enter)
+            </Button>
+          </div>
+        </aside>
+      </div>
+
+      {/* Mobile Floating Cart CTA */}
+      {cart.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card p-3 lg:hidden print:hidden">
+          <Button
+            onClick={openPaymentModal}
+            className="flex h-12 w-full items-center justify-between rounded-xl px-4 text-sm font-bold"
+          >
+            <span className="flex items-center gap-2">
+              <ShoppingBag className="h-4 w-4" />
+              Cobrar ({totalQty} ítems)
+            </span>
+            <span>{formatARS(total)} →</span>
+          </Button>
+        </div>
+      )}
+
+      {/* Modal/Drawer: Cobro con 4 Métodos (cash, transfer, card, qr) */}
+      <ResponsiveDialog
+        open={payOpen}
+        onOpenChange={setPayOpen}
+        title="Cobrar Orden"
+        description={`${shift?.barName ?? ''} · Turno #${shift?.id ?? ''} · ${totalQty} ítems`}
+        className="sm:max-w-lg"
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between rounded-xl border border-orange-200 bg-accent px-4 py-3">
+            <span className="text-sm font-semibold">Total a cobrar</span>
+            <span className="text-2xl font-bold text-primary">{formatARS(total)}</span>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label>Método de Pago</Label>
+              <span className="text-[11px] text-muted-foreground">← → Elegir · ↑ ↓ Bajar</span>
+            </div>
+            <div
+              className={cn(
+                'grid grid-cols-4 gap-2 rounded-xl p-1 transition-all',
+                payZone === 'methods' && 'ring-2 ring-primary/40',
+              )}
+            >
+              {PAYMENT_METHODS.map((pm) => {
+                const Icon = pm.icon;
+                const active = paymentMethod === pm.id;
+                return (
+                  <button
+                    key={pm.id}
+                    type="button"
+                    onClick={() => {
+                      setPayZone('methods');
+                      setPaymentMethod(pm.id);
+                    }}
+                    className={cn(
+                      'flex flex-col items-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold transition-colors',
+                      active
+                        ? 'border-primary bg-accent text-primary'
+                        : 'border-border bg-card text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {pm.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {paymentMethod === 'cash' && (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="cash-received">Efectivo recibido (ARS)</Label>
+                <Input
+                  ref={cashInputRef}
+                  id="cash-received"
+                  type="number"
+                  min={0}
+                  value={cashInput}
+                  onClick={() => setPayZone('cashInput')}
+                  onChange={(e) => setCashInput(e.target.value)}
+                  className={cn(
+                    'h-11 text-lg font-bold',
+                    payZone === 'cashInput' && 'ring-2 ring-primary/40',
+                  )}
+                />
+              </div>
+
+              <div
+                className={cn(
+                  'flex flex-wrap gap-2 rounded-xl p-1 transition-all',
+                  payZone === 'quickBills' && 'ring-2 ring-primary/40',
+                )}
+              >
+                {[
+                  ['Exacto', total],
+                  ['$10.000', 10000],
+                  ['$20.000', 20000],
+                  ['$50.000', 50000],
+                ].map(([lbl, val], idx) => (
+                  <button
+                    key={String(lbl)}
+                    type="button"
+                    onClick={() => {
+                      setPayZone('quickBills');
+                      setQuickBillIdx(idx);
+                      setCashInput(String(val));
+                    }}
+                    className={cn(
+                      'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
+                      cashReceived === Number(val)
+                        ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
+                        : 'bg-secondary text-foreground hover:bg-border',
+                    )}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl bg-emerald-50 px-4 py-3 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                <span className="text-sm font-semibold">Vuelto a entregar</span>
+                <span className="text-lg font-bold">{formatARS(change)}</span>
+              </div>
+            </div>
+          )}
+
+          <Button
+            onClick={handleConfirmOrder}
+            disabled={submitting}
+            className="h-12 w-full rounded-xl text-base font-semibold"
+          >
+            {submitting ? 'Registrando...' : 'Confirmar Cobro (Ctrl+Enter)'}
+          </Button>
+        </div>
+      </ResponsiveDialog>
+
+      {/* Modal/Drawer: Venta Exitosa + Ticket Térmico 80mm Imprimible */}
+      <ResponsiveDialog
+        open={Boolean(completedOrder)}
+        onOpenChange={(o) => !o && setCompletedOrder(null)}
+        title="¡Venta Registrada!"
+        description={`Ticket #${String(completedOrder?.ticketNumber ?? 0).padStart(6, '0')}`}
+        centeredHeader
+        headerIcon={
+          <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+            <CheckCircle2 className="h-7 w-7" />
+          </div>
+        }
+      >
+        {completedOrder && (
+          <div className="max-h-[50vh] overflow-y-auto py-1">
+            <ThermalReceipt order={completedOrder} cashReceived={lastCashReceived} printable />
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5 pt-3">
+          <Button
+            variant="outline"
+            onClick={() => window.print()}
+            className="h-11 rounded-xl gap-2"
+          >
+            <Printer className="h-4 w-4" />
+            Imprimir Ticket
+          </Button>
+          <Button onClick={() => setCompletedOrder(null)} className="h-11 rounded-xl">
+            Nueva Venta
+          </Button>
+        </div>
+      </ResponsiveDialog>
+    </PosShell>
+  );
+}

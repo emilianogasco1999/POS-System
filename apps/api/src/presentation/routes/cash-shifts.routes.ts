@@ -1,0 +1,128 @@
+import { Router, type Router as ExpressRouter } from 'express';
+import { closeCashShiftSchema, openCashShiftSchema } from '@pos/shared';
+import { prisma } from '../../infrastructure/database/prisma.client.js';
+import { AppError } from '../middlewares/error-handler.js';
+import { validateRequest } from '../middlewares/validate-request.js';
+
+export const cashShiftsRouter: ExpressRouter = Router();
+
+/**
+ * @openapi
+ * /api/cash-shifts/open:
+ *   get:
+ *     tags: [CashShifts]
+ *     summary: List currently open cash shifts for the tenant
+ *     responses:
+ *       200:
+ *         description: Open shifts
+ */
+cashShiftsRouter.get('/open', async (req, res) => {
+  const shifts = await prisma.cashShift.findMany({
+    where: { tenantId: req.tenantId, status: 'open' },
+    include: {
+      bar: { select: { id: true, name: true } },
+      openedBy: { select: { id: true, name: true } },
+    },
+    orderBy: { openedAt: 'desc' },
+  });
+
+  res.json({ data: shifts });
+});
+
+/**
+ * @openapi
+ * /api/cash-shifts/open:
+ *   post:
+ *     tags: [CashShifts]
+ *     summary: Open a new cash shift on a bar
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [barId, openedById]
+ *             properties:
+ *               barId: { type: integer, example: 1 }
+ *               openedById: { type: integer, example: 1 }
+ *               openingCash: { type: number, example: 25000 }
+ *     responses:
+ *       201:
+ *         description: Cash shift opened
+ */
+cashShiftsRouter.post('/open', validateRequest(openCashShiftSchema), async (req, res) => {
+  const { barId, openedById, openingCash, notes } = req.body;
+
+  const existingOpen = await prisma.cashShift.findFirst({
+    where: { tenantId: req.tenantId, barId, status: 'open' },
+  });
+  if (existingOpen) {
+    throw new AppError(409, 'This bar already has an open cash shift');
+  }
+
+  const shift = await prisma.cashShift.create({
+    data: {
+      tenantId: req.tenantId,
+      barId,
+      openedById,
+      openingCash,
+      notes: notes ?? null,
+      status: 'open',
+    },
+  });
+
+  res.status(201).json({ data: shift });
+});
+
+/**
+ * @openapi
+ * /api/cash-shifts/{id}/close:
+ *   post:
+ *     tags: [CashShifts]
+ *     summary: Close an open cash shift and compute cash difference
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Cash shift closed
+ */
+cashShiftsRouter.post('/:id/close', validateRequest(closeCashShiftSchema), async (req, res) => {
+  const id = Number.parseInt(String(req.params.id), 10);
+  if (!Number.isInteger(id)) throw new AppError(400, 'Invalid shift ID');
+
+  const shift = await prisma.cashShift.findFirst({
+    where: { id, tenantId: req.tenantId, status: 'open' },
+  });
+  if (!shift) throw new AppError(404, 'Open cash shift not found');
+
+  const cashSales = await prisma.order.aggregate({
+    where: {
+      tenantId: req.tenantId,
+      cashShiftId: id,
+      status: 'completed',
+      paymentMethod: 'cash',
+    },
+    _sum: { totalAmount: true },
+  });
+
+  const expectedCash = Number(shift.openingCash) + Number(cashSales._sum.totalAmount ?? 0);
+  const cashDifference = Number(req.body.declaredCash) - expectedCash;
+
+  const closed = await prisma.cashShift.update({
+    where: { id },
+    data: {
+      closedById: req.body.closedById,
+      declaredCash: req.body.declaredCash,
+      expectedCash,
+      cashDifference,
+      notes: req.body.notes ?? shift.notes,
+      status: 'closed',
+      closedAt: new Date(),
+    },
+  });
+
+  res.json({ data: closed });
+});

@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { createCashRegisterSchema, type CreateCashRegisterInput } from '@tano/shared';
-import { CupSoda, Info, Plus, Search } from 'lucide-react';
+import { createCashRegisterSchema, type CashMovementType, type CreateCashRegisterInput, type PinAuthorizationInput } from '@tano/shared';
+import { ArrowDownUp, CupSoda, Info, Lock, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { PosShell } from '@/components/layout/pos-shell';
+import { PinOverrideDialog } from '@/components/pos/pin-override-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
@@ -31,9 +32,26 @@ interface CashRegisterItem {
   } | null;
 }
 
+interface ShiftSummary {
+  id: number;
+  openingCash: number;
+  blindCount: boolean;
+  cashSales: number | null;
+  movementsIn: number | null;
+  movementsOut: number | null;
+  expectedCash: number | null;
+}
+
+interface ClosedShiftResult {
+  id: number;
+  expectedCash: string | number;
+  declaredCash: string | number;
+  cashDifference: string | number;
+}
+
 export default function CashRegistersPage() {
   const router = useRouter();
-  const { setShift } = usePosStore();
+  const { shift, setShift } = usePosStore();
 
   const [cashRegisters, setCashRegisters] = useState<CashRegisterItem[]>([]);
   const [maxCashRegisters, setMaxCashRegisters] = useState(6);
@@ -43,6 +61,21 @@ export default function CashRegistersPage() {
   const [shiftRegister, setShiftRegister] = useState<CashRegisterItem | null>(null);
   const [openingCash, setOpeningCash] = useState('25000');
   const [openingLoading, setOpeningLoading] = useState(false);
+
+  const [movementTarget, setMovementTarget] = useState<CashRegisterItem | null>(null);
+  const [movementType, setMovementType] = useState<CashMovementType>('out');
+  const [movementAmount, setMovementAmount] = useState('');
+  const [movementReason, setMovementReason] = useState('');
+  const [movementLoading, setMovementLoading] = useState(false);
+
+  const [closeTarget, setCloseTarget] = useState<CashRegisterItem | null>(null);
+  const [closeSummary, setCloseSummary] = useState<ShiftSummary | null>(null);
+  const [declaredCash, setDeclaredCash] = useState('');
+  const [closeNotes, setCloseNotes] = useState('');
+  const [closeLoading, setCloseLoading] = useState(false);
+  const [closedResult, setClosedResult] = useState<ClosedShiftResult | null>(null);
+
+  const [pinAction, setPinAction] = useState<'movement' | 'close' | null>(null);
 
   const form = useForm<z.input<typeof createCashRegisterSchema>, unknown, CreateCashRegisterInput>({
     resolver: zodResolver(createCashRegisterSchema),
@@ -125,6 +158,96 @@ export default function CashRegistersPage() {
       toast.error('No se pudo abrir el turno de caja');
     } finally {
       setOpeningLoading(false);
+    }
+  };
+
+  const submitMovement = async (authorization?: PinAuthorizationInput) => {
+    if (!movementTarget?.openShift) return;
+    const amountNum = Number.parseFloat(movementAmount);
+    if (!Number.isFinite(amountNum) || amountNum <= 0 || !movementReason.trim()) {
+      toast.error('Ingresá un monto mayor a 0 y un motivo');
+      return;
+    }
+    setMovementLoading(true);
+    try {
+      await apiClient.post(`/api/cash-shifts/${movementTarget.openShift.id}/movements`, {
+        type: movementType,
+        amount: amountNum,
+        reason: movementReason.trim(),
+        ...(authorization ? { authorization } : {}),
+      });
+      toast.success(
+        `${movementType === 'in' ? 'Ingreso' : 'Egreso'} de ${formatARS(amountNum)} registrado`,
+      );
+      setMovementTarget(null);
+      setMovementAmount('');
+      setMovementReason('');
+    } catch (err: unknown) {
+      const resp = (err as { response?: { status?: number; data?: { code?: string; error?: string } } })
+        ?.response;
+      if (!authorization && resp?.status === 403 && resp?.data?.code === 'PERMISSION_REQUIRED') {
+        setPinAction('movement');
+        return;
+      }
+      if (authorization) throw err;
+      toast.error(resp?.data?.error ?? 'No se pudo registrar el movimiento');
+    } finally {
+      setMovementLoading(false);
+    }
+  };
+
+  const openCloseModal = async (cashRegister: CashRegisterItem) => {
+    if (!cashRegister.openShift) return;
+    setCloseTarget(cashRegister);
+    setClosedResult(null);
+    setDeclaredCash('');
+    setCloseNotes('');
+    setCloseSummary(null);
+    try {
+      const res = await apiClient.get<{ data: ShiftSummary }>(
+        `/api/cash-shifts/${cashRegister.openShift.id}/summary`,
+      );
+      setCloseSummary(res.data.data);
+    } catch {
+      toast.error('No se pudo obtener el resumen del turno');
+      setCloseTarget(null);
+    }
+  };
+
+  const submitCloseShift = async (authorization?: PinAuthorizationInput) => {
+    if (!closeTarget?.openShift) return;
+    const declaredNum = Number.parseFloat(declaredCash);
+    if (!Number.isFinite(declaredNum) || declaredNum < 0) {
+      toast.error('Ingresá el efectivo contado');
+      return;
+    }
+    setCloseLoading(true);
+    try {
+      const res = await apiClient.post<{ data: ClosedShiftResult }>(
+        `/api/cash-shifts/${closeTarget.openShift.id}/close`,
+        {
+          declaredCash: declaredNum,
+          ...(closeNotes.trim() ? { notes: closeNotes.trim() } : {}),
+          ...(authorization ? { authorization } : {}),
+        },
+      );
+      setClosedResult(res.data.data);
+      if (shift?.id === closeTarget.openShift.id) {
+        setShift(null);
+      }
+      toast.success(`Turno #${closeTarget.openShift.id} cerrado`);
+      await loadCashRegisters();
+    } catch (err: unknown) {
+      const resp = (err as { response?: { status?: number; data?: { code?: string; error?: string } } })
+        ?.response;
+      if (!authorization && resp?.status === 403 && resp?.data?.code === 'PERMISSION_REQUIRED') {
+        setPinAction('close');
+        return;
+      }
+      if (authorization) throw err;
+      toast.error(resp?.data?.error ?? 'No se pudo cerrar el turno');
+    } finally {
+      setCloseLoading(false);
     }
   };
 
@@ -232,17 +355,48 @@ export default function CashRegistersPage() {
                   </p>
                 </div>
 
-                <Button
-                  onClick={() => handleSelectCashRegister(cashRegister)}
-                  disabled={!cashRegister.isActive}
-                  variant={isOpen ? 'default' : 'secondary'}
-                  className={cn(
-                    'h-9 w-full rounded-lg font-semibold',
-                    !isOpen && 'bg-primary text-primary-foreground hover:bg-primary/90',
+                <div className="space-y-2">
+                  <Button
+                    onClick={() => handleSelectCashRegister(cashRegister)}
+                    disabled={!cashRegister.isActive}
+                    variant={isOpen ? 'default' : 'secondary'}
+                    className={cn(
+                      'h-9 w-full rounded-lg font-semibold',
+                      !isOpen && 'bg-primary text-primary-foreground hover:bg-primary/90',
+                    )}
+                  >
+                    {isOpen ? 'Entrar a Caja' : 'Abrir Turno'}
+                  </Button>
+                  {isOpen && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setMovementType('out');
+                          setMovementAmount('');
+                          setMovementReason('');
+                          setMovementTarget(cashRegister);
+                        }}
+                        className="h-8 rounded-lg text-xs"
+                      >
+                        <ArrowDownUp className="mr-1 h-3.5 w-3.5" />
+                        Movimiento
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void openCloseModal(cashRegister)}
+                        className="h-8 rounded-lg text-xs"
+                      >
+                        <Lock className="mr-1 h-3.5 w-3.5" />
+                        Cerrar
+                      </Button>
+                    </div>
                   )}
-                >
-                  {isOpen ? 'Entrar a Caja' : 'Abrir Turno'}
-                </Button>
+                </div>
               </div>
             );
           })}
@@ -334,6 +488,216 @@ export default function CashRegistersPage() {
           </div>
         </div>
       </ResponsiveDialog>
+
+      {/* Modal: Ingreso / Egreso de Caja */}
+      <ResponsiveDialog
+        open={Boolean(movementTarget)}
+        onOpenChange={(o) => !o && setMovementTarget(null)}
+        title={`Movimiento de Caja — ${movementTarget?.name ?? ''}`}
+        description="Registrá un ingreso o egreso de efectivo con su motivo."
+        className="sm:max-w-sm"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitMovement();
+          }}
+          className="space-y-4"
+        >
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm font-medium">Tipo *</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['in', 'Ingreso (+)'],
+                  ['out', 'Egreso (−)'],
+                ] as const
+              ).map(([t, lbl]) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setMovementType(t)}
+                  className={cn(
+                    'h-10 rounded-xl border text-xs font-semibold transition-colors',
+                    movementType === t
+                      ? 'border-primary bg-accent text-primary'
+                      : 'border-border bg-background text-muted-foreground',
+                  )}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <div className="space-y-1.5">
+            <Label htmlFor="movement-amount">Monto (ARS) *</Label>
+            <Input
+              id="movement-amount"
+              name="amount"
+              type="number"
+              min={1}
+              step="0.01"
+              required
+              value={movementAmount}
+              onChange={(e) => setMovementAmount(e.target.value)}
+              placeholder="5000"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="movement-reason">Motivo *</Label>
+            <Input
+              id="movement-reason"
+              name="reason"
+              required
+              maxLength={255}
+              value={movementReason}
+              onChange={(e) => setMovementReason(e.target.value)}
+              placeholder="Ej: Pago a proveedor de hielo"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setMovementTarget(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={movementLoading}>
+              {movementLoading ? 'Guardando...' : 'Registrar'}
+            </Button>
+          </div>
+        </form>
+      </ResponsiveDialog>
+
+      {/* Modal: Cierre de Caja (Arqueo ciego / completo) */}
+      <ResponsiveDialog
+        open={Boolean(closeTarget)}
+        onOpenChange={(o) => {
+          if (!o) {
+            setCloseTarget(null);
+            setClosedResult(null);
+          }
+        }}
+        title={`Cerrar Caja — ${closeTarget?.name ?? ''}`}
+        description={
+          closeSummary?.blindCount
+            ? 'Arqueo ciego: contá el efectivo físico e ingresá el monto declarado.'
+            : 'Revisá el resumen del turno y declarará el efectivo contado.'
+        }
+        className="sm:max-w-md"
+      >
+        {closedResult ? (
+          <div className="space-y-4">
+            <div className="space-y-2 rounded-xl border border-border bg-secondary/40 p-4 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Esperado:</span>
+                <span className="font-semibold">{formatARS(Number(closedResult.expectedCash))}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Declarado:</span>
+                <span className="font-semibold">{formatARS(Number(closedResult.declaredCash))}</span>
+              </div>
+              <div className="flex justify-between border-t border-border pt-2 font-bold">
+                <span>Diferencia:</span>
+                <span
+                  className={cn(
+                    Number(closedResult.cashDifference) === 0
+                      ? 'text-emerald-600'
+                      : 'text-destructive',
+                  )}
+                >
+                  {formatARS(Number(closedResult.cashDifference))}
+                </span>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                onClick={() => {
+                  setCloseTarget(null);
+                  setClosedResult(null);
+                }}
+              >
+                Listo
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitCloseShift();
+            }}
+            className="space-y-4"
+          >
+            {closeSummary && !closeSummary.blindCount && (
+              <div className="space-y-1.5 rounded-xl border border-border bg-secondary/40 p-3.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Caja inicial</span>
+                  <span>{formatARS(closeSummary.openingCash)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Ventas efectivo</span>
+                  <span>{formatARS(closeSummary.cashSales ?? 0)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Ingresos / Egresos</span>
+                  <span>
+                    +{formatARS(closeSummary.movementsIn ?? 0)} / −
+                    {formatARS(closeSummary.movementsOut ?? 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-border pt-1.5 text-sm font-bold">
+                  <span>Efectivo esperado</span>
+                  <span>{formatARS(closeSummary.expectedCash ?? 0)}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="declared-cash">Efectivo contado (ARS) *</Label>
+              <Input
+                id="declared-cash"
+                name="declaredCash"
+                type="number"
+                min={0}
+                step="0.01"
+                required
+                value={declaredCash}
+                onChange={(e) => setDeclaredCash(e.target.value)}
+                placeholder="0"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="close-notes">Notas (opcional)</Label>
+              <Input
+                id="close-notes"
+                name="notes"
+                maxLength={500}
+                value={closeNotes}
+                onChange={(e) => setCloseNotes(e.target.value)}
+                placeholder="Observaciones del cierre"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setCloseTarget(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={closeLoading || !closeSummary}>
+                {closeLoading ? 'Cerrando...' : 'Confirmar Cierre'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </ResponsiveDialog>
+
+      <PinOverrideDialog
+        open={pinAction !== null}
+        onOpenChange={(o) => !o && setPinAction(null)}
+        title="Autorizar operación de caja"
+        onAuthorize={(auth) =>
+          pinAction === 'movement' ? submitMovement(auth) : submitCloseShift(auth)
+        }
+      />
     </PosShell>
   );
 }

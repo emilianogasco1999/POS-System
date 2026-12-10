@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { CASH_MOVEMENT_TYPE } from '../constants/enums.js';
+import { pinAuthorizationSchema } from './auth.schema.js';
 
 export const openCashShiftSchema = z.object({
   cashRegisterId: z.number().int().positive(),
@@ -9,7 +11,16 @@ export const openCashShiftSchema = z.object({
 export const closeCashShiftSchema = z.object({
   declaredCash: z.number().nonnegative('Declared cash must be >= 0'),
   notes: z.string().trim().max(500).optional().nullable(),
+  authorization: pinAuthorizationSchema.optional(),
+});
+
+export const createCashMovementSchema = z.object({
+  type: z.enum(CASH_MOVEMENT_TYPE),
+  amount: z.number().positive('Amount must be > 0'),
+  reason: z.string().trim().min(1, 'Reason is required').max(255),
+  authorization: pinAuthorizationSchema.optional(),
 });
 
 export type OpenCashShiftInput = z.infer<typeof openCashShiftSchema>;
 export type CloseCashShiftInput = z.infer<typeof closeCashShiftSchema>;
+export type CreateCashMovementInput = z.infer<typeof createCashMovementSchema>;

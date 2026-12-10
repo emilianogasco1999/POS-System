@@ -4,6 +4,9 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUS)[number];
 export const SHIFT_STATUS = ['open', 'closed'] as const;
 export type ShiftStatus = (typeof SHIFT_STATUS)[number];
 
+export const CASH_MOVEMENT_TYPE = ['in', 'out'] as const;
+export type CashMovementType = (typeof CASH_MOVEMENT_TYPE)[number];
+
 export const PAYMENT_METHOD = ['cash', 'transfer', 'card', 'qr'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHOD)[number];
 

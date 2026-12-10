@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
-import { Geist_Mono, Inter } from 'next/font/google';
+import { Geist_Mono, Inter_Tight } from 'next/font/google';
 import { Toaster } from 'sonner';
 
 import './globals.css';
 import { ThemeSync } from '@/components/theme-toggle';
 import { cn } from '@/lib/utils';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
+const interTight = Inter_Tight({ subsets: ['latin'], variable: '--font-sans' });
 const fontMono = Geist_Mono({ subsets: ['latin'], variable: '--font-mono' });
 
 export const metadata: Metadata = {
@@ -23,7 +23,7 @@ export default function RootLayout({
     <html
       lang="es"
       suppressHydrationWarning
-      className={cn('antialiased', fontMono.variable, 'font-sans', inter.variable)}
+      className={cn('antialiased', fontMono.variable, 'font-sans', interTight.variable)}
     >
       <body>
         <ThemeSync />

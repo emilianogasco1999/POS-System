@@ -42,6 +42,7 @@ export interface CartItem {
   name: string;
   unitPrice: number;
   quantity: number;
+  note?: string;
 }
 
 interface PosState {
@@ -57,6 +58,7 @@ interface PosState {
   setShift: (shift: ActiveShift | null) => void;
   addToCart: (item: { productId: number; name: string; unitPrice: number }) => void;
   updateQty: (productId: number, delta: number) => void;
+  updateNote: (productId: number, note: string) => void;
   removeItem: (productId: number) => void;
   clearCart: () => void;
   logout: () => void;
@@ -92,6 +94,10 @@ export const usePosStore = create<PosState>()(
           cart: state.cart
             .map((c) => (c.productId === productId ? { ...c, quantity: c.quantity + delta } : c))
             .filter((c) => c.quantity > 0),
+        })),
+      updateNote: (productId, note) =>
+        set((state) => ({
+          cart: state.cart.map((c) => (c.productId === productId ? { ...c, note } : c)),
         })),
       removeItem: (productId) =>
         set((state) => ({

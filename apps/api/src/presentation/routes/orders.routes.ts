@@ -1,9 +1,15 @@
 import { Router, type Router as ExpressRouter } from 'express';
 import { Prisma } from '@prisma/client';
-import { addOrderItemsSchema, createOrderSchema, EDITABLE_ORDER_STATUS } from '@tano/shared';
+import {
+  addOrderItemsSchema,
+  createOrderSchema,
+  EDITABLE_ORDER_STATUS,
+  voidOrderSchema,
+} from '@tano/shared';
+import { canVoidOrder, normalizeItemNote } from '../../domain/order.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
-import { requirePermission } from '../middlewares/permissions.js';
+import { requirePermission, requirePermissionOrPin } from '../middlewares/permissions.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const ordersRouter: ExpressRouter = Router();
@@ -11,6 +17,8 @@ export const ordersRouter: ExpressRouter = Router();
 const orderInclude = {
   cashRegister: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
+  cancelledBy: { select: { id: true, name: true } },
+  authorizedBy: { select: { id: true, name: true } },
   items: true,
 } as const;
 
@@ -21,7 +29,7 @@ const orderInclude = {
 async function buildOrderItems(
   tx: Prisma.TransactionClient,
   tenantId: number,
-  items: Array<{ productId: number; quantity: number }>,
+  items: Array<{ productId: number; quantity: number; note?: string | null }>,
 ) {
   const productIds = [...new Set(items.map((i) => i.productId))];
   const products = await tx.product.findMany({
@@ -46,6 +54,7 @@ async function buildOrderItems(
       unitPrice,
       quantity: item.quantity,
       subtotal,
+      note: normalizeItemNote(item.note),
     };
   });
 
@@ -62,14 +71,10 @@ async function buildOrderItems(
  *       200:
  *         description: Orders list
  */
-ordersRouter.get('/', async (req, res) => {
+ordersRouter.get('/', requirePermission('orders.create', 'orders.reprint', 'orders.void'), async (req, res) => {
   const orders = await prisma.order.findMany({
     where: { tenantId: req.tenantId },
-    include: {
-      cashRegister: { select: { id: true, name: true } },
-      createdBy: { select: { id: true, name: true } },
-      items: true,
-    },
+    include: orderInclude,
     orderBy: { createdAt: 'desc' },
     take: 50,
   });
@@ -114,7 +119,7 @@ ordersRouter.post(
     cashRegisterId: number;
     cashShiftId: number;
     paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
-    items: Array<{ productId: number; quantity: number }>;
+    items: Array<{ productId: number; quantity: number; note?: string | null }>;
   };
 
   const createdOrder = await prisma.$transaction(async (tx) => {
@@ -179,7 +184,9 @@ ordersRouter.post(
   async (req, res) => {
   const id = Number.parseInt(String(req.params.id), 10);
   if (!Number.isInteger(id)) throw new AppError(400, 'Invalid order ID');
-  const { items } = req.body as { items: Array<{ productId: number; quantity: number }> };
+  const { items } = req.body as {
+    items: Array<{ productId: number; quantity: number; note?: string | null }>;
+  };
 
   const updated = await prisma.$transaction(async (tx) => {
     // Resolve the order first so a missing or foreign order is a 404 regardless of the products sent.
@@ -218,3 +225,67 @@ ordersRouter.post(
 
   res.status(201).json({ data: updated });
 });
+
+/**
+ * @openapi
+ * /api/orders/{id}/void:
+ *   post:
+ *     tags: [Orders]
+ *     summary: Voids an order in an open shift (requires orders.void or supervisor PIN)
+ *     responses:
+ *       200:
+ *         description: Order voided
+ *       403:
+ *         description: Insufficient permissions
+ *       404:
+ *         description: Order not found
+ *       409:
+ *         description: Order already cancelled or shift closed
+ */
+ordersRouter.post(
+  '/:id/void',
+  validateRequest(voidOrderSchema),
+  requirePermissionOrPin('orders.void'),
+  async (req, res) => {
+    const id = Number.parseInt(String(req.params.id), 10);
+    if (!Number.isInteger(id)) throw new AppError(400, 'Invalid order ID');
+    const { reason } = req.body as { reason?: string | null };
+
+    const voided = await prisma.$transaction(async (tx) => {
+      const existing = await tx.order.findFirst({
+        where: { id, tenantId: req.tenantId },
+        select: { status: true, cashShift: { select: { status: true } } },
+      });
+      if (!existing) throw new AppError(404, 'Order not found');
+
+      const check = canVoidOrder({
+        status: existing.status,
+        cashShiftStatus: existing.cashShift.status,
+      });
+      if (!check.ok) throw new AppError(409, check.reason);
+
+      const { count } = await tx.order.updateMany({
+        where: {
+          id,
+          tenantId: req.tenantId,
+          status: { in: ['open', 'paid'] },
+          cashShift: { status: 'open' },
+        },
+        data: {
+          status: 'cancelled',
+          cancelledAt: new Date(),
+          cancelledById: req.profileId!,
+          authorizedById: req.authorizedById,
+          cancelReason: normalizeItemNote(reason),
+        },
+      });
+      if (count === 0) {
+        throw new AppError(409, 'Order can no longer be voided');
+      }
+
+      return tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
+    });
+
+    res.json({ data: voided });
+  },
+);

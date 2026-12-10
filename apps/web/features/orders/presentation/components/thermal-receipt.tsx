@@ -1,13 +1,14 @@
 'use client';
 
 import { format } from 'date-fns';
-import { formatARS } from '@/core/store/pos.store';
+import { formatARS, usePosStore } from '@/core/store/pos.store';
 
 export interface PrintableOrder {
   id: number;
   ticketNumber: number;
   paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
   totalAmount: string | number;
+  status?: 'open' | 'pending' | 'paid' | 'cancelled';
   createdAt: string;
   cashRegister?: { name: string };
   createdBy?: { name: string };
@@ -17,6 +18,7 @@ export interface PrintableOrder {
     unitPrice: string | number;
     quantity: number;
     subtotal: string | number;
+    note?: string | null;
   }>;
 }
 
@@ -36,6 +38,7 @@ export function ThermalReceipt({
   cashReceived?: number;
   printable?: boolean;
 }) {
+  const { tenant } = usePosStore();
   const total = Number(order.totalAmount);
   const ticketCode = `#0001-${String(order.ticketNumber).padStart(8, '0')}`;
   const change = cashReceived && cashReceived > total ? cashReceived - total : 0;
@@ -47,10 +50,14 @@ export function ThermalReceipt({
     >
       <div className="flex flex-col items-center text-center">
         <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-md bg-zinc-950 text-sm font-extrabold text-white">
-          P
+          T
         </div>
-        <p className="text-sm font-bold tracking-tight">TANO BAR</p>
-        <p className="text-[10px] text-zinc-500">Comprobante de Consumo</p>
+        <p className="text-sm font-bold tracking-tight uppercase">
+          {tenant?.businessName ?? 'TANO BAR'}
+        </p>
+        <p className="text-[10px] text-zinc-500">
+          {order.status === 'cancelled' ? 'COMPROBANTE ANULADO' : 'Comprobante de Consumo'}
+        </p>
       </div>
 
       <p className="my-2 text-center text-[10px] text-zinc-400">
@@ -86,11 +93,16 @@ export function ThermalReceipt({
           <span>IMPORTE</span>
         </div>
         {order.items.map((item) => (
-          <div key={item.id} className="flex justify-between gap-2">
-            <span className="truncate font-medium">
-              {item.quantity}x {item.productNameSnapshot}
-            </span>
-            <span className="shrink-0 font-semibold">{formatARS(Number(item.subtotal))}</span>
+          <div key={item.id} className="space-y-0.5">
+            <div className="flex justify-between gap-2">
+              <span className="truncate font-medium">
+                {item.quantity}x {item.productNameSnapshot}
+              </span>
+              <span className="shrink-0 font-semibold">{formatARS(Number(item.subtotal))}</span>
+            </div>
+            {item.note && (
+              <p className="pl-3 text-[10px] italic text-zinc-600">Nota: {item.note}</p>
+            )}
           </div>
         ))}
       </div>

@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { PaymentMethod } from '@tano/shared';
+import type { PaymentMethod, PinAuthorizationInput } from '@tano/shared';
 import {
   ArrowLeftRight,
+  Ban,
   Banknote,
   CheckCircle2,
   CreditCard,
   CupSoda,
+  History,
   Minus,
   Plus,
   Printer,
@@ -19,6 +21,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PosShell } from '@/components/layout/pos-shell';
+import { PinOverrideDialog } from '@/components/pos/pin-override-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { Input } from '@/components/ui/input';
@@ -57,7 +61,7 @@ function getGridColumns(gridEl: HTMLDivElement | null): number {
 }
 
 export default function PosPage() {
-  const { shift, cart, addToCart, updateQty, clearCart } = usePosStore();
+  const { shift, cart, addToCart, updateQty, updateNote, clearCart } = usePosStore();
 
   const [products, setProducts] = useState<ProductOption[]>([]);
   const [search, setSearch] = useState('');
@@ -70,6 +74,13 @@ export default function PosPage() {
   const [submitting, setSubmitting] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<PrintableOrder | null>(null);
   const [lastCashReceived, setLastCashReceived] = useState<number | undefined>(undefined);
+  const [recentOpen, setRecentOpen] = useState(false);
+  const [recentOrders, setRecentOrders] = useState<PrintableOrder[]>([]);
+  const [loadingRecent, setLoadingRecent] = useState(false);
+  const [voidTarget, setVoidTarget] = useState<PrintableOrder | null>(null);
+  const [voidReason, setVoidReason] = useState('');
+  const [voidSubmitting, setVoidSubmitting] = useState(false);
+  const [pinOverrideOpen, setPinOverrideOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const cashInputRef = useRef<HTMLInputElement | null>(null);
@@ -106,14 +117,15 @@ export default function PosPage() {
   const totalQty = cart.reduce((acc, item) => acc + item.quantity, 0);
   const cashReceived = Number.parseFloat(cashInput) || 0;
   const change = Math.max(0, cashReceived - total);
+  const insufficientCash = paymentMethod === 'cash' && cashReceived < total;
 
   const openPaymentModal = useCallback(() => {
     if (!shift) {
-      toast.error('Primero abrí un turno en Mesas y Barra');
+      toast.error('Primero abrí un turno en Cajas');
       return;
     }
     if (cart.length === 0) {
-      toast.error('Agregá al menos una bebida al carrito');
+      toast.error('Agregá al menos un producto al carrito');
       return;
     }
     setCashInput(String(total));
@@ -135,7 +147,11 @@ export default function PosPage() {
         cashRegisterId: shift.cashRegisterId,
         cashShiftId: shift.id,
         paymentMethod,
-        items: cart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
+        items: cart.map((c) => ({
+          productId: c.productId,
+          quantity: c.quantity,
+          ...(c.note?.trim() ? { note: c.note.trim() } : {}),
+        })),
       });
       setLastCashReceived(paymentMethod === 'cash' ? cashReceived : undefined);
       setCompletedOrder(res.data.data);
@@ -151,6 +167,46 @@ export default function PosPage() {
       setSubmitting(false);
     }
   }, [cart, cashReceived, clearCart, paymentMethod, shift, submitting, total]);
+
+  const loadRecentOrders = useCallback(async () => {
+    setLoadingRecent(true);
+    try {
+      const res = await apiClient.get<{ data: PrintableOrder[] }>('/api/orders');
+      setRecentOrders(res.data.data);
+    } catch {
+      toast.error('No se pudieron cargar las ventas');
+    } finally {
+      setLoadingRecent(false);
+    }
+  }, []);
+
+  const submitVoidOrder = async (authorization?: PinAuthorizationInput) => {
+    if (!voidTarget) return;
+    setVoidSubmitting(true);
+    try {
+      await apiClient.post(`/api/orders/${voidTarget.id}/void`, {
+        ...(voidReason.trim() ? { reason: voidReason.trim() } : {}),
+        ...(authorization ? { authorization } : {}),
+      });
+      toast.success(`Ticket #${voidTarget.ticketNumber} anulado`);
+      setVoidTarget(null);
+      setVoidReason('');
+      await loadRecentOrders();
+    } catch (err: unknown) {
+      const errData = (err as { response?: { status?: number; data?: { code?: string; error?: string } } })
+        ?.response;
+      if (!authorization && errData?.status === 403 && errData?.data?.code === 'PERMISSION_REQUIRED') {
+        setPinOverrideOpen(true);
+        return;
+      }
+      if (authorization) {
+        throw err;
+      }
+      toast.error(errData?.data?.error ?? 'No se pudo anular la venta');
+    } finally {
+      setVoidSubmitting(false);
+    }
+  };
 
   // Global keyboard controls for /pos
   useEffect(() => {
@@ -341,19 +397,34 @@ export default function PosPage() {
     <PosShell
       title="Caja"
       rightSlot={
-        !shift ? (
-          <Link href="/cash-registers">
-            <Button size="sm" className="rounded-xl">
-              Abrir Turno
-            </Button>
-          </Link>
-        ) : (
-          <Link href="/cash-registers">
-            <Button variant="outline" size="sm" className="rounded-xl">
-              Cambiar Caja
-            </Button>
-          </Link>
-        )
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setRecentOpen(true);
+              void loadRecentOrders();
+            }}
+            className="rounded-xl gap-1.5"
+          >
+            <History className="h-4 w-4" />
+            <span className="hidden sm:inline">Ventas</span>
+          </Button>
+          {!shift ? (
+            <Link href="/cash-registers">
+              <Button size="sm" className="rounded-xl">
+                Abrir Turno
+              </Button>
+            </Link>
+          ) : (
+            <Link href="/cash-registers">
+              <Button variant="outline" size="sm" className="rounded-xl">
+                Cambiar Caja
+              </Button>
+            </Link>
+          )}
+        </div>
       }
     >
       <div className="grid min-h-[calc(100vh-4rem)] grid-cols-1 lg:grid-cols-12">
@@ -478,36 +549,46 @@ export default function PosPage() {
                 cart.map((item) => (
                   <div
                     key={item.productId}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
+                    className="space-y-2 rounded-xl border border-border p-3"
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">{item.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {formatARS(item.unitPrice)} c/u
-                      </p>
-                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">{item.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatARS(item.unitPrice)} c/u
+                        </p>
+                      </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.productId, -1)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary hover:bg-border"
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="w-5 text-center text-sm font-bold">{item.quantity}</span>
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.productId, 1)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary hover:bg-border"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateQty(item.productId, -1)}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary hover:bg-border"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="w-5 text-center text-sm font-bold">{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateQty(item.productId, 1)}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary hover:bg-border"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
 
-                    <span className="w-20 text-right text-sm font-bold">
-                      {formatARS(item.unitPrice * item.quantity)}
-                    </span>
+                      <span className="w-20 text-right text-sm font-bold">
+                        {formatARS(item.unitPrice * item.quantity)}
+                      </span>
+                    </div>
+                    <Input
+                      value={item.note ?? ''}
+                      onChange={(e) => updateNote(item.productId, e.target.value)}
+                      maxLength={255}
+                      placeholder="Nota (ej: sin cebolla)"
+                      aria-label={`Nota para ${item.name}`}
+                      className="h-8 text-xs"
+                    />
                   </div>
                 ))
               )}
@@ -657,7 +738,7 @@ export default function PosPage() {
 
           <Button
             onClick={handleConfirmOrder}
-            disabled={submitting}
+            disabled={submitting || insufficientCash}
             className="h-12 w-full rounded-xl text-base font-semibold"
           >
             {submitting ? 'Registrando...' : 'Confirmar Cobro (Ctrl+Enter)'}
@@ -698,6 +779,133 @@ export default function PosPage() {
           </Button>
         </div>
       </ResponsiveDialog>
+
+      {/* Modal/Drawer: Ventas recientes (Reimprimir / Anular) */}
+      <ResponsiveDialog
+        open={recentOpen}
+        onOpenChange={setRecentOpen}
+        title="Ventas recientes"
+        description="Reimprimí tickets o anulá una venta del turno abierto."
+        className="sm:max-w-xl"
+      >
+        <div className="max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
+          {loadingRecent ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Cargando ventas...</p>
+          ) : recentOrders.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              Todavía no hay ventas registradas.
+            </p>
+          ) : (
+            recentOrders.map((o) => {
+              const isCancelled = o.status === 'cancelled';
+              return (
+                <div
+                  key={o.id}
+                  className="flex flex-col gap-2 rounded-xl border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold">
+                        Ticket #{String(o.ticketNumber).padStart(6, '0')}
+                      </span>
+                      <Badge
+                        variant="secondary"
+                        className={cn(
+                          'text-[10px]',
+                          isCancelled
+                            ? 'bg-red-50 text-destructive'
+                            : 'bg-emerald-50 text-emerald-700',
+                        )}
+                      >
+                        {isCancelled ? 'Anulada' : 'Pagada'}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {o.cashRegister?.name ?? 'Caja'} · {o.createdBy?.name ?? 'Cajero'} ·{' '}
+                      <strong className="text-foreground">{formatARS(Number(o.totalAmount))}</strong>
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setLastCashReceived(undefined);
+                        setCompletedOrder(o);
+                        setRecentOpen(false);
+                      }}
+                    >
+                      <Printer className="mr-1 h-3.5 w-3.5" />
+                      Reimprimir
+                    </Button>
+                    {!isCancelled && (
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => {
+                          setVoidReason('');
+                          setVoidTarget(o);
+                        }}
+                      >
+                        <Ban className="mr-1 h-3.5 w-3.5" />
+                        Anular
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </ResponsiveDialog>
+
+      {/* Modal: Confirmar Anulación de Venta */}
+      <ResponsiveDialog
+        open={Boolean(voidTarget)}
+        onOpenChange={(o) => !o && setVoidTarget(null)}
+        title={`Anular Ticket #${voidTarget?.ticketNumber ?? ''}`}
+        description="Esta acción marca la venta como anulada y la excluye de caja y reportes."
+        className="sm:max-w-sm"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitVoidOrder();
+          }}
+          className="space-y-4"
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="void-reason">Motivo (opcional)</Label>
+            <Input
+              id="void-reason"
+              name="reason"
+              maxLength={255}
+              value={voidReason}
+              onChange={(e) => setVoidReason(e.target.value)}
+              placeholder="Ej: Error de carga"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setVoidTarget(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="destructive" disabled={voidSubmitting}>
+              {voidSubmitting ? 'Anulando...' : 'Confirmar Anulación'}
+            </Button>
+          </div>
+        </form>
+      </ResponsiveDialog>
+
+      <PinOverrideDialog
+        open={pinOverrideOpen}
+        onOpenChange={setPinOverrideOpen}
+        title="Autorizar anulación"
+        description="Tu rol no permite anular ventas. Un usuario autorizado debe ingresar su PIN."
+        onAuthorize={submitVoidOrder}
+      />
     </PosShell>
   );
 }

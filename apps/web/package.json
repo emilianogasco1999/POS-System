@@ -1,5 +1,5 @@
 {
-  "name": "@pos/web",
+  "name": "@tano/web",
   "version": "0.0.1",
   "type": "module",
   "private": true,
@@ -14,7 +14,7 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@hookform/resolvers": "^5.0.1",
-    "@pos/shared": "workspace:*",
+    "@tano/shared": "workspace:*",
     "axios": "^1.8.4",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

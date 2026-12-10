@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { createBarSchema, type CreateBarInput } from '@pos/shared';
+import { createBarSchema, type CreateBarInput } from '@tano/shared';
 import { CupSoda, Info, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { PosShell } from '@/components/layout/pos-shell';

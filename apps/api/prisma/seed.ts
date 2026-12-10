@@ -13,11 +13,11 @@ async function main() {
   const pinHash = await bcrypt.hash('123456', 10);
 
   const tenant = await prisma.tenant.upsert({
-    where: { email: 'demo@novapos.local' },
+    where: { email: 'demo@tano.local' },
     update: {},
     create: {
-      businessName: 'NovaPOS Bar Demo',
-      email: 'demo@novapos.local',
+      businessName: 'Tano Bar Demo',
+      email: 'demo@tano.local',
       passwordHash,
       subscriptionStatus: 'active',
       maxBars: 6,

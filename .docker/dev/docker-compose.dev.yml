@@ -1,4 +1,4 @@
-name: pos-system-dev
+name: tano-dev
 
 services:
   postgres:
@@ -27,7 +27,7 @@ services:
     container_name: pos_pgadmin_dev
     restart: unless-stopped
     environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@novapos.local}
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@tano.local}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin123}
     ports:
       - '${PGADMIN_PORT:-5050}:80'

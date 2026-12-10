@@ -1,21 +1,21 @@
 {
-  "name": "pos-system",
+  "name": "tano",
   "version": "1.0.0",
   "private": true,
   "packageManager": "pnpm@11.1.2",
   "scripts": {
-    "dev": "pnpm --parallel --filter \"@pos/*\" dev",
+    "dev": "pnpm --parallel --filter \"@tano/*\" dev",
     "dev:db": "docker compose -f .docker/dev/docker-compose.dev.yml up -d",
     "dev:down": "docker compose -f .docker/dev/docker-compose.dev.yml down",
     "prod:db": "docker compose -f .docker/prod/docker-compose.prod.yml up -d",
     "prod:down": "docker compose -f .docker/prod/docker-compose.prod.yml down",
-    "dev:api": "pnpm --filter @pos/api dev",
-    "dev:web": "pnpm --filter @pos/web dev",
-    "build": "pnpm --filter @pos/shared build && pnpm --filter @pos/api build && pnpm --filter @pos/web build",
+    "dev:api": "pnpm --filter @tano/api dev",
+    "dev:web": "pnpm --filter @tano/web dev",
+    "build": "pnpm --filter @tano/shared build && pnpm --filter @tano/api build && pnpm --filter @tano/web build",
     "typecheck": "pnpm -r typecheck",
-    "db:generate": "pnpm --filter @pos/api db:generate",
-    "db:push": "pnpm --filter @pos/api db:push",
-    "db:migrate": "pnpm --filter @pos/api db:migrate",
-    "db:seed": "pnpm --filter @pos/api db:seed"
+    "db:generate": "pnpm --filter @tano/api db:generate",
+    "db:push": "pnpm --filter @tano/api db:push",
+    "db:migrate": "pnpm --filter @tano/api db:migrate",
+    "db:seed": "pnpm --filter @tano/api db:seed"
   }
 }

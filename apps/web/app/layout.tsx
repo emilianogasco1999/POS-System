@@ -10,7 +10,7 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
 const fontMono = Geist_Mono({ subsets: ['latin'], variable: '--font-mono' });
 
 export const metadata: Metadata = {
-  title: 'NovaPOS — Punto de Venta',
+  title: 'Tano - Sistemas para bar',
   description: 'Sistema POS multi-barra para gestión de turnos, bebidas y cobros',
 };
 

@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { Router, type Router as ExpressRouter } from 'express';
-import { pinLoginSchema } from '@pos/shared';
+import { pinLoginSchema } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
 import { authLimiter } from '../middlewares/rate-limiter.js';

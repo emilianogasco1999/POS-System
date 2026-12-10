@@ -86,7 +86,7 @@ export const usePosStore = create<PosState>()(
       disconnectTenant: () => set({ tenant: null, profile: null, shift: null, cart: [] }),
     }),
     {
-      name: 'novapos-session',
+      name: 'tano-session',
       partialize: (state) => ({
         tenant: state.tenant,
         profile: state.profile,

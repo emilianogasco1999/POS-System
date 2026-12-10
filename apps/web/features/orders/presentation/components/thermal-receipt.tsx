@@ -49,7 +49,7 @@ export function ThermalReceipt({
         <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-md bg-zinc-950 text-sm font-extrabold text-white">
           P
         </div>
-        <p className="text-sm font-bold tracking-tight">NOVAPOS BAR</p>
+        <p className="text-sm font-bold tracking-tight">TANO BAR</p>
         <p className="text-[10px] text-zinc-500">Comprobante de Consumo</p>
       </div>
 
@@ -130,7 +130,7 @@ export function ThermalReceipt({
       </p>
       <p className="text-center text-[10px] font-bold">¡Gracias por tu visita!</p>
       <p className="text-center text-[9px] text-zinc-500">
-        Documento no válido como factura · NovaPOS
+        Documento no válido como factura · Tano
       </p>
     </div>
   );

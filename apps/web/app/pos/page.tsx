@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { PaymentMethod } from '@pos/shared';
+import type { PaymentMethod } from '@tano/shared';
 import {
   ArrowLeftRight,
   Banknote,

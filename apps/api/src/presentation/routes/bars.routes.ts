@@ -1,5 +1,5 @@
 import { Router, type Router as ExpressRouter } from 'express';
-import { createBarSchema, updateBarSchema } from '@pos/shared';
+import { createBarSchema, updateBarSchema } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
 import { validateRequest } from '../middlewares/validate-request.js';

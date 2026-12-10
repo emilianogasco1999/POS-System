@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { createDrinkSchema, type CreateDrinkInput } from '@pos/shared';
+import { createDrinkSchema, type CreateDrinkInput } from '@tano/shared';
 import { CupSoda, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { PosShell } from '@/components/layout/pos-shell';

@@ -20,7 +20,7 @@ export const useThemeStore = create<ThemeState>()(
         set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
     }),
     {
-      name: 'novapos-theme',
+      name: 'tano-theme',
     },
   ),
 );

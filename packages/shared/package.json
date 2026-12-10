@@ -1,5 +1,5 @@
 {
-  "name": "@pos/shared",
+  "name": "@tano/shared",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -20,7 +20,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@pos/config": "workspace:*",
+    "@tano/config": "workspace:*",
     "typescript": "^5.8.2"
   }
 }

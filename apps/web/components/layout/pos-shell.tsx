@@ -92,7 +92,7 @@ export function PosShell({
                   <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-lg font-extrabold text-primary-foreground">
                     P
                   </div>
-                  <span className="text-xl font-bold tracking-tight">NovaPOS</span>
+                  <span className="text-xl font-bold tracking-tight">Tano</span>
                 </div>
                 <Button
                   variant="outline"

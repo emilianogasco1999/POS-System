@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { Router, type Router as ExpressRouter } from 'express';
-import { tenantLoginSchema } from '@pos/shared';
+import { tenantLoginSchema } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
 import { authLimiter } from '../middlewares/rate-limiter.js';
@@ -22,7 +22,7 @@ export const tenantsRouter: ExpressRouter = Router();
  *             type: object
  *             required: [email, password]
  *             properties:
- *               email: { type: string, example: "demo@novapos.local" }
+ *               email: { type: string, example: "demo@tano.local" }
  *               password: { type: string, example: "admin1234" }
  *     responses:
  *       200:

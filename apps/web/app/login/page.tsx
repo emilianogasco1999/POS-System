@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { tenantLoginSchema, type TenantLoginInput } from '@pos/shared';
+import { tenantLoginSchema, type TenantLoginInput } from '@tano/shared';
 import { Building2, Check, ChevronDown, ChevronUp, Delete, LogOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -38,7 +38,7 @@ export default function LoginPage() {
 
   const tenantForm = useForm<TenantLoginInput>({
     resolver: zodResolver(tenantLoginSchema),
-    defaultValues: { email: 'demo@novapos.local', password: '' },
+    defaultValues: { email: 'demo@tano.local', password: '' },
   });
 
   // Load cashier profiles once a Tenant is connected
@@ -140,7 +140,7 @@ export default function LoginPage() {
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20 text-base font-extrabold">
             P
           </div>
-          <span className="text-lg font-bold tracking-tight">NovaPOS</span>
+          <span className="text-lg font-bold tracking-tight">Tano</span>
         </div>
         <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">
           {tenant ? tenant.businessName : 'POS Móvil'}
@@ -159,7 +159,7 @@ export default function LoginPage() {
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/20 text-2xl font-extrabold">
               P
             </div>
-            <span className="text-4xl font-bold tracking-tight xl:text-5xl">NovaPOS</span>
+            <span className="text-4xl font-bold tracking-tight xl:text-5xl">Tano</span>
           </div>
         </div>
 
@@ -243,7 +243,7 @@ export default function LoginPage() {
                 <Input
                   id="tenant-email"
                   type="email"
-                  placeholder="demo@novapos.local"
+                  placeholder="demo@tano.local"
                   {...tenantForm.register('email')}
                 />
                 {tenantForm.formState.errors.email && (
@@ -269,7 +269,7 @@ export default function LoginPage() {
               </div>
 
               <p className="text-center text-xs text-muted-foreground">
-                Demo: <span className="font-mono font-semibold text-foreground">demo@novapos.local</span> /{' '}
+                Demo: <span className="font-mono font-semibold text-foreground">demo@tano.local</span> /{' '}
                 <span className="font-mono font-semibold text-foreground">admin1234</span>
               </p>
 
@@ -445,7 +445,7 @@ export default function LoginPage() {
         )}
 
         <footer className="mt-6 flex w-full max-w-md items-center justify-between text-[11px] text-muted-foreground">
-          <span>©2026 NovaPOS Inc.</span>
+          <span>©2026 Tano - Sistemas para bar</span>
           <span>Privacidad · Términos y Condiciones</span>
         </footer>
       </section>

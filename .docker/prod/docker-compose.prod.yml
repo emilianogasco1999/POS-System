@@ -1,4 +1,4 @@
-name: pos-system-prod
+name: tano-prod
 
 services:
   postgres:

@@ -1,4 +1,4 @@
-/* NovaPOS Design Tokens — Extracted from Penpot (POS - System) */
+/* Tano design tokens — generated from Penpot 'POS - System' (2026-12-10). Brand primary follows the Design screens (#F94E18). See ../../../design.md */
 
 :root {
   --background: #fafafa;
@@ -18,6 +18,7 @@
   --accent-foreground: #c2410c;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
+  --destructive-bg: #fef2f2;
   --success: #059669;
   --success-bg: #ecfdf5;
   --warning: #d97706;
@@ -27,7 +28,8 @@
   --border: #e4e4e7;
   --input: #e4e4e7;
   --ring: #f94e18;
-  --radius: 0.625rem;
+  --radius: 0.625rem; /* 10px, most used radius in Design screens */
+  --font-sans: 'Inter Tight', ui-sans-serif, system-ui, sans-serif;
 }
 
 .dark {
@@ -48,6 +50,13 @@
   --accent-foreground: #ffedd5;
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
+  --destructive-bg: #18181b;
+  --success: #10b981;
+  --success-bg: #18181b;
+  --warning: #f59e0b;
+  --warning-bg: #18181b;
+  --info: #3b82f6;
+  --info-bg: #18181b;
   --border: #27272a;
   --input: #27272a;
   --ring: #f97316;

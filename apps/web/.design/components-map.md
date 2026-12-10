@@ -1,38 +1,53 @@
-# Atomic Design Component Map (Penpot → `apps/web`)
+# Mapa de componentes (Penpot → `apps/web`)
 
-## 01 · Atoms (`apps/web/components/ui/`)
+Componentes de la biblioteca local del archivo de Penpot `POS - System`, organizados con Atomic Design.
 
-Install via `pnpm --filter @pos/web exec shadcn add <component>`:
+## 00 · Fundamentos
 
-| Penpot Component | Shadcn / Base UI Target | Notes |
+Tokens de color, tipografía, espaciado y radios: ver [`tokens.json`](./tokens.json) y [`tokens.css`](./tokens.css).
+
+## 01 · Átomos (`apps/web/components/ui/`)
+
+Instalación: `pnpm --filter @tano/web exec shadcn add <componente>`.
+
+| Componente de Penpot | Destino shadcn / Base UI | Notas |
 | :--- | :--- | :--- |
-| `Atom / Button / *` | `button` (already installed) | Variants: `default` (orange `#F94E18`), `secondary`, `outline`, `ghost`, `destructive` |
-| `Atom / Badge / *` | `badge` | Add `success`, `warning`, `info` semantic variants |
-| `Atom / Input / *` | `input`, `label`, `textarea` | Used with `react-hook-form` + `@hookform/resolvers/zod` |
-| `Atom / Switch / *` | `switch` | Used for `bars.isActive` and `drinks.isAvailable` |
-| `Atom / Qty Stepper` | `components/pos/qty-stepper.tsx` | Touch-friendly `- qty +` control (`28×28` / `36×36`) |
-| `Atom / Icon / *` (18 icons) | `lucide-react` | `LayoutGrid`, `Utensils`, `Receipt`, `Flame`, `Package`, `BarChart3`, `Settings`, `Search`, `Banknote`, `CreditCard`, `QrCode`, `Printer`, `AlertTriangle`, `CheckCircle2`, `Info`, `XCircle`, `ShoppingBag`, `Plus` |
+| `Button/Primary`, `Secondary`, `Outline`, `Ghost`, `Destructive`, `Success`, `Dark` | `button` (instalado) | Agregar variantes `success` y `dark`. `primary` usa `--primary` (`#F94E18`); en Penpot el átomo todavía pinta `#EA580C` porque su relleno no está vinculado al token (ver `design.md` §10). |
+| `Badge/Default`, `Primary`, `Secondary`, `Outline`, `Success`, `Warning`, `Info`, `Destructive` | `badge` (instalado) | Agregar variantes semánticas `success`, `warning` e `info`. |
+| `Atom/Qty Stepper` | `components/pos/qty-stepper.tsx` | Control táctil `- cant +` (`28×28` / `36×36`). |
+| `Icon/*` (18 íconos) | `lucide-react` | `AlertTriangle`, `Printer`, `Plus`, `Utensils`, `ShoppingBag`, `QrCode`, `XCircle`, `Search`, `Package`, `Settings`, `BarChart3`, `Info`, `Flame`, `LayoutGrid`, `Receipt`, `CheckCircle2`, `CreditCard`, `Banknote`. |
 
-## 02 · Molecules (`apps/web/components/pos/` & `features/*/presentation/`)
+## 02 · Moléculas (`components/pos/` y `features/*/presentation/`)
 
-| Penpot Component | Target File (`apps/web/`) | Data / Contract (`@pos/shared`) |
+| Componente de Penpot | Archivo destino (`apps/web/`) | Datos / contrato (`@tano/shared`) |
 | :--- | :--- | :--- |
-| `Molecule / Alert / *` | `components/ui/alert.tsx` + `sonner` | Feedback banners & toasts |
-| `Login / Cashier Selector & Dropdown` | `features/auth/presentation/components/cashier-selector.tsx` | `GET /api/profiles` |
-| `Login / PIN Input & Numeric Keypad` | `features/auth/presentation/components/pin-keypad.tsx` | `pinLoginSchema` (`4–6` digits) |
-| `Mesas / Card Mesa & Card Barra` | `features/bars/presentation/components/bar-card.tsx` | `GET /api/bars` (`openShift` status) |
-| `Mesas / Modal Crear Barra` | `features/bars/presentation/components/create-bar-dialog.tsx` | `createBarSchema` + `meta.maxBars` |
-| `Bebidas / Card Bebida (Admin)` | `features/drinks/presentation/components/drink-admin-card.tsx` | `PATCH /api/drinks/:id` (`isAvailable`) |
-| `Bebidas / Modal Nueva Bebida` | `features/drinks/presentation/components/create-drink-dialog.tsx` | `createDrinkSchema` |
-| `Cashier / Menu Item Card` | `features/orders/presentation/components/menu-item-card.tsx` | Adds drink to Zustand cart store |
-| `Cashier / Cart Line Item` | `features/orders/presentation/components/cart-line-item.tsx` | Quantity +/- & remove |
+| `Alert/Info`, `Success`, `Warning`, `Destructive` | `components/ui/alert.tsx` + `sonner` | Avisos y toasts. |
+| `Card/KPI Stat` | `components/pos/kpi-card.tsx` | Reporte del día (HU-1.7). |
+| `Card/Product Desktop`, `Card/Product Mobile` | `features/orders/presentation/components/product-card.tsx` | Producto del catálogo. |
+| `Cart Item Row`, `Cashier/Cart Line Item` | `features/orders/presentation/components/cart-line-item.tsx` | Cantidad +/- y quitar. |
+| `Cashier/Menu Item Card` | `features/orders/presentation/components/menu-item-card.tsx` | Agrega el producto al carrito (zustand). |
+| `Cashier/Category Pill (Default / Active)` | `features/orders/presentation/components/category-pill.tsx` | Filtro por categoría. |
+| `Cashier/Order Card (Cooking / Delivered)` | `features/orders/presentation/components/order-card.tsx` | Estado de preparación (base para comandas, HU-4.3). |
+| `Login/Brand Mark` | `components/layout/brand-mark.tsx` | Marca Tano. |
+| `Login/Cashier Selector`, `Login/Cashier Dropdown` | `features/auth/presentation/components/cashier-selector.tsx` | `GET /api/profiles`. |
+| `Login/PIN Input Empty / Filled`, `Login/Numeric Keypad` | `features/auth/presentation/components/pin-keypad.tsx` | `pinLoginSchema` (4–6 dígitos). |
+| `Login/Primary CTA` | `button` (variante `primary`, ancho completo) | — |
+| `Mesas/Card Mesa (Disponible / Ocupada)` | `features/tables/presentation/components/table-card.tsx` | Mesas (Premium, HU-4.1). |
+| `Mesas/Card Barra (Disponible / Ocupada)` | `features/bars/presentation/components/bar-card.tsx` | `GET /api/bars` (turno abierto). |
+| `Mesas/Paginación` | `components/ui/pagination.tsx` | — |
+| `Bebidas/Card Bebida (Admin)` | `features/drinks/presentation/components/drink-admin-card.tsx` | `PATCH /api/drinks/:id` (`isAvailable`). |
 
-## 03 · Organisms & Templates
+## 03 · Organismos, modales y plantillas
 
-| Penpot Component / View | Target File (`apps/web/`) | State / Integration |
+| Componente / vista de Penpot | Archivo destino (`apps/web/`) | Estado / integración |
 | :--- | :--- | :--- |
-| `Sidebar Navigation Drawer` | `components/layout/pos-sidebar.tsx` | Shared across `/bars`, `/drinks`, `/pos` |
-| `Cashier / Checkout Cart Panel` | `features/orders/presentation/components/checkout-panel.tsx` | Zustand `useCartStore` |
-| `Pagos / Modal Cobro (4 Métodos)` | `features/orders/presentation/components/payment-modal.tsx` | `createOrderSchema` (`cash`, `transfer`, `card`, `qr`) + change calc |
-| `Pagos / Modal Venta Exitosa` | `features/orders/presentation/components/payment-success-modal.tsx` | Displays `ticketNumber` + print trigger |
-| `Template / Thermal Print Ticket 80mm` | `features/orders/presentation/components/thermal-receipt.tsx` | `window.print()` with `@media print` `80mm` layout (`JetBrains Mono`) |
+| `Organism/Top Header Desktop` | `components/layout/pos-shell.tsx` | Compartido por `/bars`, `/drinks`, `/pos`. |
+| `Organism/Mobile Bottom Nav` | `components/layout/mobile-bottom-nav.tsx` | Navegación móvil. |
+| `Organism/Checkout Cart Panel` | `features/orders/presentation/components/checkout-panel.tsx` | Store del carrito (zustand). |
+| `Pagos/Modal Cobro (4 Métodos)` | `features/orders/presentation/components/payment-modal.tsx` | `createOrderSchema` (`cash`, `transfer`, `card`, `qr`) + cálculo de vuelto. |
+| `Pagos/Modal Venta Exitosa` | `features/orders/presentation/components/payment-success-modal.tsx` | Muestra `ticketNumber` y dispara la impresión. |
+| `Mesas/Modal Crear Barra` | `features/bars/presentation/components/create-bar-dialog.tsx` | `createBarSchema` + límite `maxBars`. |
+| `Bebidas/Modal Nueva Bebida` | `features/drinks/presentation/components/create-drink-dialog.tsx` | `createDrinkSchema`. |
+| `Template/Thermal Print Ticket 80mm` | `features/orders/presentation/components/thermal-receipt.tsx` | `window.print()` con layout `@media print` de `80mm`. |
+
+> Los nombres `drinks` y `bars` cambian cuando se ejecute el MVP0 (`Product` y la propuesta `CashRegister`). Ver [`../../../planning.md`](../../../planning.md).

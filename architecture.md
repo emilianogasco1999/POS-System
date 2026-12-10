@@ -1,0 +1,439 @@
+# Tano - Sistemas para bar — Arquitectura
+
+> Describe la arquitectura **actual** (demo) y la arquitectura **objetivo**.
+> Producto: [`product.md`](./product.md) · Planificación: [`planning.md`](./planning.md) · Diseño: [`design.md`](./design.md).
+> Última actualización: 2026-12-10.
+
+## 1. Resumen
+
+| Aspecto | Actual (demo) | Objetivo |
+|---|---|---|
+| Repositorio | Monorepo pnpm | Igual |
+| Frontend | Next.js 16 + React 19 | Igual |
+| Backend | Express 5, lógica en las rutas | Express 5 con capas hexagonales reales |
+| Base de datos | PostgreSQL 16 + Prisma 6, sin migraciones | PostgreSQL gestionado + migraciones de Prisma versionadas |
+| Autenticación | Sin sesión real; negocio por cabecera | Sesión del negocio + sesión de usuario operativo (PIN) |
+| Multi-negocio | `tenant_id` en todas las tablas | Igual, con el negocio tomado de la sesión |
+| Despliegue | Solo local con Docker (Postgres) | Vercel (a definir, ver §8) |
+
+## 2. Estructura del monorepo
+
+```
+POS-System/
+├── apps/
+│   ├── api/                  @tano/api — API REST (Express 5)
+│   │   ├── prisma/           schema.prisma, seed.ts
+│   │   └── src/
+│   │       ├── config/       env.ts (zod), swagger.ts
+│   │       ├── domain/       (vacío)
+│   │       ├── application/  (vacío)
+│   │       ├── infrastructure/
+│   │       │   ├── auth/     better-auth.ts
+│   │       │   └── database/ prisma.client.ts
+│   │       └── presentation/
+│   │           ├── middlewares/  tenant-context, validate-request, rate-limiter, error-handler
+│   │           └── routes/       tenants, profiles, bars, drinks, cash-shifts, orders, health
+│   └── web/                  @tano/web — Next.js (App Router)
+│       ├── app/              login, pos, bars, drinks (páginas)
+│       ├── components/       ui/ (shadcn), layout/pos-shell
+│       ├── core/             api/api.client.ts, store/ (zustand)
+│       ├── features/         auth, bars, drinks, orders → presentation/ (casi vacío)
+│       └── .design/          tokens y mapa de componentes de Penpot
+├── packages/
+│   ├── shared/               @tano/shared — schemas zod y enums compartidos
+│   └── config/               @tano/config — tsconfig base
+├── .docker/                  dev (Postgres + pgAdmin) y prod (Postgres)
+└── .doc/diagram.md           DBML original del modelo
+```
+
+## 3. Stack
+
+| Capa | Tecnología |
+|---|---|
+| Lenguaje | TypeScript |
+| Gestor de paquetes | pnpm workspaces (pnpm 11) |
+| API | Express 5, morgan, express-rate-limit, Swagger UI en `/api-docs` |
+| Validación | zod, schemas compartidos en `@tano/shared` |
+| ORM | Prisma 6 |
+| Base de datos | PostgreSQL 16 |
+| Auth (instalada) | better-auth con adaptador Prisma |
+| Web | Next.js 16.4, React 19, Tailwind CSS v4, shadcn sobre Base UI, Lucide, zustand |
+| Formularios | react-hook-form + `@hookform/resolvers/zod` |
+
+## 4. Arquitectura actual (demo)
+
+### 4.1 Vista general
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    W[Next.js web<br/>zustand: tenantId, perfil, carrito]
+  end
+  subgraph API[Express API :4000]
+    MW[resolveTenant<br/>x-tenant-id → req.tenantId]
+    R[Rutas<br/>lógica + Prisma]
+  end
+  DB[(PostgreSQL)]
+  W -- "fetch + x-tenant-id" --> MW --> R --> DB
+```
+
+### 4.2 Endpoints
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/healthz` | Salud del servicio |
+| POST | `/api/tenants/login` | Login del negocio (email y contraseña) |
+| GET | `/api/profiles` | Usuarios operativos del negocio |
+| POST | `/api/profiles/pin-login` | Login de usuario operativo con PIN |
+| GET · POST · PATCH | `/api/bars`, `/api/bars/:id` | Cajas / puntos de venta |
+| GET · POST · PATCH | `/api/drinks`, `/api/drinks/:id` | Catálogo de bebidas |
+| GET · POST | `/api/cash-shifts/open` | Consultar y abrir turno de caja |
+| POST | `/api/cash-shifts/:id/close` | Cerrar turno |
+| GET · POST | `/api/orders` | Listar y crear ventas |
+| ALL | `/api/auth/*` | better-auth (montado, ver §4.4) |
+
+### 4.3 Esquema de datos actual
+
+```mermaid
+erDiagram
+  SuperAdmin {
+    int id PK
+    string email UK
+    string passwordHash
+  }
+  Tenant ||--o{ Profile : tiene
+  Tenant ||--o{ Bar : tiene
+  Tenant ||--o{ Drink : tiene
+  Tenant ||--o{ CashShift : tiene
+  Tenant ||--o{ Order : tiene
+  Bar ||--o{ CashShift : abre
+  Bar ||--o{ Order : registra
+  CashShift ||--o{ Order : agrupa
+  Profile ||--o{ CashShift : "abre/cierra"
+  Profile ||--o{ Order : crea
+  Order ||--|{ OrderItem : contiene
+  Drink ||--o{ OrderItem : vendido_en
+  Tenant {
+    int id PK
+    string businessName
+    string email UK
+    enum subscriptionStatus "trial|active|past_due|cancelled"
+    int maxBars
+    datetime trialEndsAt
+  }
+  Profile {
+    int id PK
+    int tenantId FK
+    string name
+    enum role "admin|barra"
+    string pinHash
+  }
+  Bar {
+    int id PK
+    int tenantId FK
+    string name
+  }
+  Drink {
+    int id PK
+    int tenantId FK
+    string name
+    decimal price
+    bool isAvailable
+  }
+  CashShift {
+    int id PK
+    int barId FK
+    decimal openingCash
+    decimal expectedCash
+    decimal declaredCash
+    decimal cashDifference
+    enum status "open|closed"
+  }
+  Order {
+    int id PK
+    int ticketNumber "único por negocio"
+    enum paymentMethod "cash|transfer|card|qr"
+    decimal totalAmount
+    enum status "completed|cancelled"
+  }
+  OrderItem {
+    int id PK
+    string drinkNameSnapshot
+    decimal unitPrice
+    int quantity
+    decimal subtotal
+  }
+```
+
+### 4.4 Brechas conocidas
+
+| # | Brecha | Impacto | Se resuelve en |
+|---|---|---|---|
+| 1 | `resolveTenant` toma el negocio de la cabecera `x-tenant-id` y, si falta, usa el negocio `1`. No hay sesión ni token. | **Crítico de seguridad:** cualquier cliente puede leer y escribir datos de cualquier negocio. | MVP0 |
+| 2 | better-auth está montado en `/api/auth/*`, pero el esquema no tiene sus tablas (`user`, `session`, `account`, `verification`). | Ese camino de autenticación no funciona. | MVP0 |
+| 3 | Dos logins sin sesión: negocio (email y contraseña) y usuario operativo (PIN). Ninguno emite sesión. | Sin control de acceso por rol en la API. | MVP0 |
+| 4 | No existe `prisma/migrations`; el esquema se aplica con `db push`. | No hay historial de cambios de esquema; riesgo al tener datos reales. | MVP0 |
+| 5 | `domain/` y `application/` están vacíos; la lógica de negocio vive en las rutas y llama a Prisma directamente. | Lógica difícil de testear y de reutilizar. | MVP0 en adelante |
+| 6 | `OrderStatus` solo tiene `completed` y `cancelled`; la venta nace cerrada. | Impide pedidos web pendientes, mesas y comandas. | MVP0 |
+| 7 | El catálogo es solo `Drink`: sin categorías ni estación. | No soporta comidas ni ruteo a cocina. | MVP0 |
+| 8 | Roles fijos (`admin`, `barra`) en un enum. | No permite permisos editables. | MVP1 |
+| 9 | No hay tests. | Sin red de seguridad para refactors. | MVP0 en adelante |
+| 10 | Bajo pnpm 11, `pnpm install` falla hasta aprobar los scripts de compilación (`pnpm approve-builds`) de Prisma y esbuild. | Instalación limpia rota; el cliente de Prisma requiere `prisma generate` manual. | MVP0 |
+
+## 5. Arquitectura objetivo
+
+### 5.1 Capas en la API (hexagonal)
+
+```mermaid
+flowchart TB
+  subgraph presentation
+    RT[Rutas Express<br/>validan con zod y traducen HTTP]
+    AU[Middleware de auth<br/>sesión → tenantId, profileId, permisos]
+  end
+  subgraph application
+    UC[Casos de uso<br/>CreateOrder, CloseCashShift, SubmitWebOrder...]
+    PT[Puertos<br/>OrderRepository, PaymentGateway, Clock...]
+  end
+  subgraph domain
+    EN[Entidades y reglas<br/>Order, CashShift, Product, Permission]
+  end
+  subgraph infrastructure
+    PR[Adaptadores Prisma]
+    MP[Adaptador Mercado Pago]
+    BA[better-auth]
+  end
+  RT --> AU --> UC
+  UC --> EN
+  UC --> PT
+  PR -. implementa .-> PT
+  MP -. implementa .-> PT
+```
+
+Reglas:
+
+- `domain` no importa nada de Express ni de Prisma.
+- Los casos de uso reciben sus dependencias por puertos (interfaces), lo que permite testearlos con dobles en memoria.
+- Las rutas solo traducen HTTP ↔ caso de uso.
+- `@tano/shared` mantiene los schemas zod de entrada y salida, compartidos con la web.
+
+### 5.2 Frontend
+
+- Rutas por módulo en `app/` y lógica de cada módulo en `features/<módulo>/` siguiendo el patrón contenedor–presentacional:
+  - `features/<módulo>/presentation/components/` para componentes presentacionales;
+  - `features/<módulo>/application/` para hooks y stores del módulo.
+- Componentes base en `components/ui/` (shadcn), alineados a los tokens de [`design.md`](./design.md).
+- Rutas públicas sin sesión: `/m/[slug]` (carta y pedido web).
+- Panel del superadministrador en `/admin` (o una aplicación separada, a decidir).
+
+### 5.3 Autenticación y autorización objetivo
+
+```mermaid
+sequenceDiagram
+  participant D as Dueño / dispositivo
+  participant W as Web
+  participant A as API
+  D->>W: email + contraseña del negocio
+  W->>A: POST /api/auth/sign-in
+  A-->>W: cookie de sesión del negocio (tenantId)
+  Note over W: El dispositivo queda vinculado al negocio
+  D->>W: elige usuario + PIN
+  W->>A: POST /api/profiles/pin-login
+  A-->>W: sesión de operador (profileId, permisos)
+  W->>A: petición con ambas sesiones
+  A->>A: tenantId y permisos salen de la sesión, nunca de la cabecera
+```
+
+- El negocio **siempre** se toma de la sesión. Se elimina `x-tenant-id`.
+- Cada caso de uso verifica el permiso requerido (ver catálogo en `product.md` §5.3).
+- El superadministrador tiene un login y una sesión separados.
+
+### 5.4 Esquema de datos objetivo
+
+Cambios principales sobre el actual:
+
+- `Drink` → `Product` con `Category` y `station` (`bar` | `kitchen`).
+- `Bar` → `CashRegister` (propuesta; ver decisión abierta en `product.md`).
+- Roles y permisos como datos (`Role`, `RolePermission`) en lugar de enum.
+- `Order` con estados y canal de origen; `OrderItem` con nota y estado de preparación.
+- `CashMovement` para ingresos y egresos.
+- `Plan` en el negocio y `WebOrder` / datos del cliente para el pedido web.
+- `Payment` para registrar intentos de cobro (por ejemplo, QR de Mercado Pago).
+- `DiningTable` para mesas y cuentas abiertas (Premium).
+
+```mermaid
+erDiagram
+  Tenant ||--o{ CashRegister : tiene
+  Tenant ||--o{ Category : tiene
+  Tenant ||--o{ Product : tiene
+  Tenant ||--o{ Role : define
+  Tenant ||--o{ Profile : tiene
+  Tenant ||--o{ DiningTable : tiene
+  Role ||--o{ RolePermission : otorga
+  Role ||--o{ Profile : asignado_a
+  Category ||--o{ Product : agrupa
+  CashRegister ||--o{ CashShift : abre
+  CashShift ||--o{ CashMovement : registra
+  CashShift ||--o{ Order : agrupa
+  DiningTable ||--o{ Order : "cuenta abierta"
+  Order ||--|{ OrderItem : contiene
+  Order ||--o{ Payment : cobra
+  Product ||--o{ OrderItem : vendido_en
+  Tenant {
+    int id PK
+    string businessName
+    string slug UK "para /m/slug"
+    string whatsappPhone
+    enum plan "standard|premium"
+    bool invoicingEnabled
+    enum subscriptionStatus
+    int maxCashRegisters
+  }
+  Role {
+    int id PK
+    int tenantId FK
+    string name
+    bool isSystem "Administrador no editable"
+  }
+  RolePermission {
+    int roleId FK
+    string permission "ej. orders.void"
+  }
+  Profile {
+    int id PK
+    int tenantId FK
+    int roleId FK
+    string name
+    string pinHash
+  }
+  Category {
+    int id PK
+    int tenantId FK
+    string name
+    int sortOrder
+  }
+  Product {
+    int id PK
+    int tenantId FK
+    int categoryId FK
+    string name
+    decimal price
+    enum station "bar|kitchen"
+    bool isAvailable
+  }
+  CashRegister {
+    int id PK
+    int tenantId FK
+    string name
+  }
+  CashShift {
+    int id PK
+    int cashRegisterId FK
+    decimal openingCash
+    decimal expectedCash
+    decimal declaredCash
+    decimal cashDifference
+    enum status "open|closed"
+  }
+  CashMovement {
+    int id PK
+    int cashShiftId FK
+    enum type "in|out"
+    decimal amount
+    string reason
+  }
+  DiningTable {
+    int id PK
+    int tenantId FK
+    string name
+    enum status "free|occupied"
+  }
+  Order {
+    int id PK
+    int ticketNumber
+    enum channel "counter|table|web"
+    enum status "open|pending|paid|cancelled"
+    string customerName
+    string customerPhone
+    enum fulfillment "dine_in|pickup|delivery"
+    string deliveryAddress
+    decimal totalAmount
+  }
+  OrderItem {
+    int id PK
+    string productNameSnapshot
+    decimal unitPrice
+    int quantity
+    string note
+    enum station "bar|kitchen"
+    enum prepStatus "queued|ready|served"
+  }
+  Payment {
+    int id PK
+    int orderId FK
+    enum method "cash|transfer|card|mp_qr"
+    decimal amount
+    enum status "pending|approved|rejected|cancelled"
+    string externalId "id de Mercado Pago"
+  }
+```
+
+### 5.5 Máquina de estados del pedido
+
+```mermaid
+stateDiagram-v2
+  [*] --> open: mostrador o mesa
+  [*] --> pending: pedido web
+  pending --> open: aceptado
+  pending --> cancelled: rechazado
+  open --> paid: cobro aprobado
+  open --> cancelled: anulado (permiso)
+  paid --> cancelled: anulación con permiso
+  paid --> [*]
+  cancelled --> [*]
+```
+
+### 5.6 Integraciones
+
+| Integración | Mecanismo | Notas |
+|---|---|---|
+| WhatsApp (pedido web) | Enlace `https://wa.me/<número>?text=<pedido>` | Sin API ni costo. El pedido se guarda antes de abrir WhatsApp. |
+| Mercado Pago QR | API de Mercado Pago: crear orden con QR por monto y recibir el webhook de pago | Requiere credenciales del negocio y una URL pública para webhooks. Primero en entorno de pruebas. |
+| ARCA (módulo opcional) | Servicios web de facturación electrónica | Fase final (MVP5). |
+
+## 6. Decisiones de arquitectura
+
+| # | Decisión | Estado |
+|---|---|---|
+| ADR-1 | Monorepo pnpm con contratos zod compartidos | Aceptada |
+| ADR-2 | Multi-negocio con `tenant_id` en todas las tablas (base compartida) | Aceptada |
+| ADR-3 | Negocio y permisos derivados de la sesión, nunca de cabeceras | Propuesta (MVP0) |
+| ADR-4 | Capas hexagonales en la API; casos de uso testeables sin base de datos | Propuesta (MVP0) |
+| ADR-5 | Migraciones de Prisma versionadas en lugar de `db push` | Propuesta (MVP0) |
+| ADR-6 | Pedido web vía enlace de WhatsApp, sin API oficial | Aceptada |
+| ADR-7 | Solo web, 100 % online | Aceptada |
+
+## 7. Calidad
+
+- **Tests:** unitarios de dominio y casos de uso; integración de rutas contra una base de prueba. Runner a definir en MVP0 (propuesta: Vitest).
+- **Verificación de tipos:** `tsc --noEmit` en `shared`, `api` y `web`.
+- **Lint y formato:** ESLint en web y Prettier en el monorepo.
+
+## 8. Despliegue (objetivo, no implementado)
+
+Destino previsto: **Vercel**. Decisiones abiertas:
+
+1. **Cómo corre la API Express en Vercel:** como funciones serverless dentro de Vercel, o en un servicio aparte (Railway, Render, Fly) con solo la web en Vercel.
+2. **Postgres gestionado:** Neon, Supabase o Vercel Postgres; considerar el pool de conexiones con Prisma en serverless.
+3. **URL pública estable para los webhooks de Mercado Pago.**
+4. Variables de entorno por ambiente: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CORS_ORIGIN`, credenciales de Mercado Pago.
+
+## 9. Desarrollo local
+
+```bash
+pnpm install            # bajo pnpm 11 requiere aprobar builds: pnpm approve-builds
+pnpm dev:db             # Postgres + pgAdmin en Docker
+pnpm db:generate        # cliente de Prisma
+pnpm db:push            # aplica el esquema (hasta tener migraciones)
+pnpm db:seed            # datos demo (login: demo@tano.local)
+pnpm dev                # api :4000 y web :3000
+```

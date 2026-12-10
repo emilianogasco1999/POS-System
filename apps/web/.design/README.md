@@ -1,27 +1,29 @@
-# NovaPOS — Design System Specification (`.design`)
+# Tano — Especificación del sistema de diseño (`.design`)
 
-Single Source of Truth extracted directly from the Penpot file **`POS - System`** (pages `Components` and `Design`) to guide UI implementation in `apps/web` (Next.js 16 + React 19 + Tailwind v4 + Shadcn Base UI + Lucide Icons).
+Fuente única de verdad extraída del archivo de Penpot **`POS - System`** (páginas `Components` y `Design`) para implementar la interfaz en `apps/web` (Next.js 16 + React 19 + Tailwind v4 + shadcn sobre Base UI + Lucide).
 
-## Files in `.design/`
+La guía completa (marca, criterios de uso, pantallas, brechas y diferencias con el código) está en [`../../../design.md`](../../../design.md).
 
-- [`tokens.json`](./tokens.json) — Raw Design Tokens (`Tailwind/Primitives`, `Shadcn/Semantic-Light`, `Shadcn/Semantic-Dark`, typography scale, spacing, border radius).
-- [`tokens.css`](./tokens.css) — Ready-to-use CSS custom properties (`:root`, `.dark`, and Tailwind v4 `@theme inline` tokens).
-- [`components-map.md`](./components-map.md) — Atomic Design mapping from Penpot `Components` (`00`–`08`) to `apps/web` components, Shadcn primitives, and `apps/api` endpoints.
+## Archivos
 
-## Responsive Breakpoints & Board Guides
+- [`tokens.json`](./tokens.json): tokens de Penpot (`Tailwind/Primitives`, `Shadcn/Semantic-Light`, `Shadcn/Semantic-Dark`), tipografías, espaciado, radios y bordes. Cada token semántico incluye su referencia (`{orange.600}`) y su valor resuelto.
+- [`tokens.css`](./tokens.css): variables CSS listas para usar (`:root` y `.dark`).
+- [`components-map.md`](./components-map.md): mapa de componentes de Penpot a `apps/web`, a primitivas de shadcn y a endpoints de `apps/api`.
 
-| Target | Viewport | Columns | Margin | Gutter | Base Grid |
+## Breakpoints y grillas
+
+| Destino | Viewport | Columnas | Margen | Gutter | Grilla base |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Desktop / Tablet** | `1366 × 1024` (`lg:`) | 12 cols | `24px` | `16px` | `8px` |
-| **Mobile** | `390 × 844` (default) | 4 cols | `16px`–`20px` | `12px` | `8px` |
-| **Thermal Receipt** | `320px` (`80mm` print) | 2 cols | `16px` | `8px` | Monospace |
+| **Escritorio / tablet** | `1366 × 1024` (`lg:`) | 12 | `24px` | `16px` | `8px` |
+| **Móvil** | `390 × 844` (por defecto) | 4 | `16px`–`20px` | `12px` | `8px` |
+| **Ticket térmico** | `320px` (impresión `80mm`) | 2 | `16px` | `8px` | Monoespaciada |
 
-## Demo User Flow & Next.js Route Map
+## Flujo de la demo y rutas
 
-| Step | Module | Penpot Views (`Design`) | Next.js Route (`apps/web/app/`) | API Endpoints (`apps/api`) |
+| Paso | Módulo | Pantallas de Penpot (`Design`) | Ruta Next.js (`apps/web/app/`) | Endpoints (`apps/api`) |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | **Cashier Login (PIN)** | `Login / Desktop 01–04`, `Login / Mobile 01–04` | `/login` | `GET /api/profiles`, `POST /api/profiles/pin-login` |
-| 2 | **Bars & Tables + Shift** | `Mesas / Desktop 01–03`, `Mesas / Mobile 01–02` | `/bars` | `GET /api/bars`, `POST /api/bars`, `POST /api/cash-shifts/open` |
-| 3 | **Drinks Catalog** | `Bebidas / Desktop 01–02`, `Bebidas / Mobile 01` | `/drinks` | `GET /api/drinks`, `POST /api/drinks`, `PATCH /api/drinks/:id` |
-| 4 | **Cashier POS + Cart** | `Cashier / Desktop 01–02`, `Cashier / Mobile 01–02` | `/pos` | `GET /api/drinks?available=true`, `GET /api/orders` |
-| 5 | **Checkout & Print Ticket** | `Pagos / Desktop 01–02`, `Pagos / Mobile 01`, `Thermal Print Ticket 80mm` | `/pos` (modal + print view) | `POST /api/orders` |
+| 1 | **Login con PIN** | `Login / Desktop 01–04`, `Login / Mobile 01–04` | `/login` | `GET /api/profiles`, `POST /api/profiles/pin-login` |
+| 2 | **Cajas, mesas y turno** | `Mesas / Desktop 01–03`, `Mesas / Mobile 01–02` | `/bars` | `GET /api/bars`, `POST /api/bars`, `POST /api/cash-shifts/open` |
+| 3 | **Catálogo** | `Bebidas / Desktop 01–02`, `Bebidas / Mobile 01` | `/drinks` | `GET /api/drinks`, `POST /api/drinks`, `PATCH /api/drinks/:id` |
+| 4 | **POS y carrito** | `Cashier / Desktop 01–02`, `Cashier / Mobile 01–02` | `/pos` | `GET /api/drinks?available=true`, `GET /api/orders` |
+| 5 | **Cobro y ticket** | `Pagos / Desktop 01–02`, `Pagos / Mobile 01`, `Thermal Print Ticket 80mm` | `/pos` (modal + vista de impresión) | `POST /api/orders` |

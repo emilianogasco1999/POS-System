@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { addOrderItemsSchema, createOrderSchema, EDITABLE_ORDER_STATUS } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
+import { requirePermission } from '../middlewares/permissions.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const ordersRouter: ExpressRouter = Router();
@@ -104,7 +105,11 @@ ordersRouter.get('/', async (req, res) => {
  *       201:
  *         description: Order created with frozen item snapshots and ticket number
  */
-ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
+ordersRouter.post(
+  '/',
+  requirePermission('orders.create'),
+  validateRequest(createOrderSchema),
+  async (req, res) => {
   const { cashRegisterId, cashShiftId, paymentMethod, items } = req.body as {
     cashRegisterId: number;
     cashShiftId: number;
@@ -167,7 +172,11 @@ ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
  *       409:
  *         description: The order is paid or cancelled, or its cash shift is closed
  */
-ordersRouter.post('/:id/items', validateRequest(addOrderItemsSchema), async (req, res) => {
+ordersRouter.post(
+  '/:id/items',
+  requirePermission('orders.create'),
+  validateRequest(addOrderItemsSchema),
+  async (req, res) => {
   const id = Number.parseInt(String(req.params.id), 10);
   if (!Number.isInteger(id)) throw new AppError(400, 'Invalid order ID');
   const { items } = req.body as { items: Array<{ productId: number; quantity: number }> };

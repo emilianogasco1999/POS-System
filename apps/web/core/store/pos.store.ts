@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { Permission } from '@tano/shared';
 
 export interface ActiveTenant {
   id: number;
@@ -16,7 +17,16 @@ export interface ActiveProfile {
   id: number;
   tenantId: number;
   name: string;
-  role: 'admin' | 'barra';
+  roleId: number;
+  role: string;
+  isSystemRole: boolean;
+  permissions: Permission[];
+}
+
+export function hasPermission(profile: ActiveProfile | null, permission: Permission): boolean {
+  if (!profile) return false;
+  if (profile.isSystemRole) return true;
+  return profile.permissions.includes(permission);
 }
 
 export interface ActiveShift {
@@ -43,6 +53,7 @@ interface PosState {
   /** Updates the tenant data (e.g. its plan) without ending the operator session. */
   refreshTenant: (tenant: ActiveTenant) => void;
   setProfile: (profile: ActiveProfile | null) => void;
+  refreshProfile: (profile: ActiveProfile) => void;
   setShift: (shift: ActiveShift | null) => void;
   addToCart: (item: { productId: number; name: string; unitPrice: number }) => void;
   updateQty: (productId: number, delta: number) => void;
@@ -62,6 +73,7 @@ export const usePosStore = create<PosState>()(
       setTenant: (tenant) => set({ tenant, profile: null, shift: null, cart: [] }),
       refreshTenant: (tenant) => set({ tenant }),
       setProfile: (profile) => set({ profile }),
+      refreshProfile: (profile) => set({ profile }),
       setShift: (shift) => set({ shift }),
       addToCart: (item) =>
         set((state) => {
@@ -91,20 +103,24 @@ export const usePosStore = create<PosState>()(
     }),
     {
       name: 'tano-session',
-      version: 1,
+      version: 2,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as {
           tenant?: ActiveTenant | null;
-          profile?: ActiveProfile | null;
+          profile?: Partial<ActiveProfile> | null;
           shift?: Partial<ActiveShift> | null;
         };
         const validShift =
           state.shift && typeof state.shift.cashRegisterId === 'number'
             ? (state.shift as ActiveShift)
             : null;
+        const validProfile =
+          state.profile && Array.isArray(state.profile.permissions)
+            ? (state.profile as ActiveProfile)
+            : null;
         return {
           tenant: state.tenant ?? null,
-          profile: state.profile ?? null,
+          profile: validProfile,
           shift: validShift,
         };
       },

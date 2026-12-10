@@ -2,6 +2,7 @@ import { Router, type Router as ExpressRouter } from 'express';
 import { createCategorySchema, updateCategorySchema } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
+import { requirePermission } from '../middlewares/permissions.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const categoriesRouter: ExpressRouter = Router();
@@ -17,7 +18,7 @@ export const categoriesRouter: ExpressRouter = Router();
  *       200:
  *         description: Category list
  */
-categoriesRouter.get('/', async (req, res) => {
+categoriesRouter.get('/', requirePermission('catalog.view'), async (req, res) => {
   const categories = await prisma.category.findMany({
     where: { tenantId: req.tenantId },
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -38,7 +39,11 @@ categoriesRouter.get('/', async (req, res) => {
  *       409:
  *         description: A category with that name already exists
  */
-categoriesRouter.post('/', validateRequest(createCategorySchema), async (req, res) => {
+categoriesRouter.post(
+  '/',
+  requirePermission('catalog.edit'),
+  validateRequest(createCategorySchema),
+  async (req, res) => {
   const category = await prisma.category.create({
     data: { tenantId: req.tenantId, name: req.body.name, sortOrder: req.body.sortOrder ?? 0 },
   });
@@ -56,7 +61,11 @@ categoriesRouter.post('/', validateRequest(createCategorySchema), async (req, re
  *       200:
  *         description: Category updated
  */
-categoriesRouter.patch('/:id', validateRequest(updateCategorySchema), async (req, res) => {
+categoriesRouter.patch(
+  '/:id',
+  requirePermission('catalog.edit'),
+  validateRequest(updateCategorySchema),
+  async (req, res) => {
   const id = Number.parseInt(String(req.params.id), 10);
   if (!Number.isInteger(id)) throw new AppError(400, 'Invalid category ID');
 

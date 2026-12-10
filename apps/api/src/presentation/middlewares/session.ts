@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import type { Permission } from '@tano/shared';
 import { env } from '../../config/env.js';
 import { SESSION_TTL_MS, findSession } from '../../infrastructure/auth/session-store.js';
 import { AppError } from './error-handler.js';
@@ -13,6 +14,11 @@ declare global {
       sessionId: number;
       /** Operator attached by the PIN login, if any. */
       profileId: number | null;
+      operatorRole: { id: number; name: string } | null;
+      isSystemAdmin: boolean;
+      operatorPermissions: Set<Permission>;
+      /** Supervisor profile ID when a sensitive action was authorized by PIN override. */
+      authorizedById: number | null;
     }
   }
 }
@@ -46,15 +52,26 @@ export function clearSessionCookie(res: Response): void {
   res.clearCookie(SESSION_COOKIE, { path: '/' });
 }
 
-/** Requires a business session and exposes its tenant on the request. */
+/** Requires a business session and exposes its tenant and operator permissions on the request. */
 export async function requireSession(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const token = readSessionToken(req);
   const session = token ? await findSession(token) : null;
   if (!session || session.tenantCancelled) throw new AppError(401, 'Authentication required', 'SESSION_REQUIRED');
   req.tenantId = session.tenantId;
   req.sessionId = session.id;
-  // An operator that was deactivated or locked after logging in no longer counts.
-  req.profileId = session.operatorUsable ? session.profileId : null;
+  req.authorizedById = null;
+
+  if (session.operatorUsable && session.operatorRole) {
+    req.profileId = session.profileId;
+    req.operatorRole = { id: session.operatorRole.id, name: session.operatorRole.name };
+    req.isSystemAdmin = session.operatorRole.isSystem;
+    req.operatorPermissions = new Set(session.operatorRole.permissions);
+  } else {
+    req.profileId = null;
+    req.operatorRole = null;
+    req.isSystemAdmin = false;
+    req.operatorPermissions = new Set();
+  }
   next();
 }
 

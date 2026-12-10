@@ -2,6 +2,7 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
+import { ensureBaseRolesForTenant } from '../src/application/roles/seed-base-roles.js';
 
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 dotenv.config({ override: true });
@@ -24,13 +25,16 @@ async function main() {
     },
   });
 
+  const roles = await ensureBaseRolesForTenant(prisma, tenant.id);
+
   const existingProfiles = await prisma.profile.count({ where: { tenantId: tenant.id } });
   if (existingProfiles === 0) {
     await prisma.profile.createMany({
       data: [
-        { tenantId: tenant.id, name: 'Broicad', role: 'admin', pinHash },
-        { tenantId: tenant.id, name: 'Leonardo', role: 'barra', pinHash },
-        { tenantId: tenant.id, name: 'Alexa', role: 'barra', pinHash },
+        { tenantId: tenant.id, name: 'Broicad', roleId: roles['Administrador']!.id, pinHash },
+        { tenantId: tenant.id, name: 'Encargado Demo', roleId: roles['Encargado']!.id, pinHash },
+        { tenantId: tenant.id, name: 'Leonardo', roleId: roles['Cajero']!.id, pinHash },
+        { tenantId: tenant.id, name: 'Alexa', roleId: roles['Cajero']!.id, pinHash },
       ],
     });
   }

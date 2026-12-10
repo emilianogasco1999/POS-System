@@ -1,9 +1,6 @@
 export const SUBSCRIPTION_STATUS = ['trial', 'active', 'past_due', 'cancelled'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUS)[number];
 
-export const USER_ROLE = ['admin', 'barra'] as const;
-export type UserRole = (typeof USER_ROLE)[number];
-
 export const SHIFT_STATUS = ['open', 'closed'] as const;
 export type ShiftStatus = (typeof SHIFT_STATUS)[number];
 

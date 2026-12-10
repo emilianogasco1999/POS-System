@@ -2,6 +2,7 @@ import { Router, type Router as ExpressRouter } from 'express';
 import { closeCashShiftSchema, openCashShiftSchema } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
+import { requirePermission } from '../middlewares/permissions.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const cashShiftsRouter: ExpressRouter = Router();
@@ -49,7 +50,11 @@ cashShiftsRouter.get('/open', async (req, res) => {
  *       201:
  *         description: Cash shift opened
  */
-cashShiftsRouter.post('/open', validateRequest(openCashShiftSchema), async (req, res) => {
+cashShiftsRouter.post(
+  '/open',
+  requirePermission('cash.open'),
+  validateRequest(openCashShiftSchema),
+  async (req, res) => {
   const { cashRegisterId, openingCash, notes } = req.body;
 
   const cashRegister = await prisma.cashRegister.findFirst({
@@ -93,7 +98,11 @@ cashShiftsRouter.post('/open', validateRequest(openCashShiftSchema), async (req,
  *       200:
  *         description: Cash shift closed
  */
-cashShiftsRouter.post('/:id/close', validateRequest(closeCashShiftSchema), async (req, res) => {
+cashShiftsRouter.post(
+  '/:id/close',
+  requirePermission('cash.close'),
+  validateRequest(closeCashShiftSchema),
+  async (req, res) => {
   const id = Number.parseInt(String(req.params.id), 10);
   if (!Number.isInteger(id)) throw new AppError(400, 'Invalid shift ID');
 

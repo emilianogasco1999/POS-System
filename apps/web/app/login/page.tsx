@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 interface ProfileOption {
   id: number;
   name: string;
-  role: 'admin' | 'barra';
+  role: string;
 }
 
 export default function LoginPage() {

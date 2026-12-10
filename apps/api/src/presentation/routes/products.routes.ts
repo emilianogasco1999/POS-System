@@ -2,6 +2,7 @@ import { Router, type Router as ExpressRouter } from 'express';
 import { createProductSchema, updateProductSchema } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
+import { hasOperatorPermission, requirePermission } from '../middlewares/permissions.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const productsRouter: ExpressRouter = Router();
@@ -29,7 +30,7 @@ async function assertCategory(tenantId: number, categoryId: number): Promise<voi
  *       200:
  *         description: Product list
  */
-productsRouter.get('/', async (req, res) => {
+productsRouter.get('/', requirePermission('catalog.view'), async (req, res) => {
   const availableParam = req.query.available;
   const where: { tenantId: number; isAvailable?: boolean } = { tenantId: req.tenantId };
   if (availableParam === 'true') where.isAvailable = true;
@@ -67,7 +68,11 @@ productsRouter.get('/', async (req, res) => {
  *       201:
  *         description: Product created
  */
-productsRouter.post('/', validateRequest(createProductSchema), async (req, res) => {
+productsRouter.post(
+  '/',
+  requirePermission('catalog.edit'),
+  validateRequest(createProductSchema),
+  async (req, res) => {
   await assertCategory(req.tenantId, req.body.categoryId);
 
   const product = await prisma.product.create({
@@ -104,6 +109,16 @@ productsRouter.post('/', validateRequest(createProductSchema), async (req, res) 
  *         description: Product updated
  */
 productsRouter.patch('/:id', validateRequest(updateProductSchema), async (req, res) => {
+  const bodyKeys = Object.keys(req.body).filter((key) => req.body[key] !== undefined);
+  const onlyAvailability = bodyKeys.length === 1 && bodyKeys[0] === 'isAvailable';
+  if (onlyAvailability) {
+    if (!hasOperatorPermission(req, 'catalog.availability', 'catalog.edit')) {
+      throw new AppError(403, 'Insufficient permissions', 'PERMISSION_REQUIRED');
+    }
+  } else if (!hasOperatorPermission(req, 'catalog.edit')) {
+    throw new AppError(403, 'Insufficient permissions', 'PERMISSION_REQUIRED');
+  }
+
   const id = Number.parseInt(String(req.params.id), 10);
   if (!Number.isInteger(id)) throw new AppError(400, 'Invalid product ID');
 

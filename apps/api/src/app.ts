@@ -11,6 +11,7 @@ import { cashRegistersRouter } from './presentation/routes/cash-registers.routes
 import { cashShiftsRouter } from './presentation/routes/cash-shifts.routes.js';
 import { categoriesRouter } from './presentation/routes/categories.routes.js';
 import { productsRouter } from './presentation/routes/products.routes.js';
+import { rolesRouter } from './presentation/routes/roles.routes.js';
 import { tablesRouter } from './presentation/routes/tables.routes.js';
 import { requirePlan } from './presentation/middlewares/plan.js';
 import { healthRouter } from './presentation/routes/health.routes.js';
@@ -42,6 +43,7 @@ export function createApp(): Express {
   app.use('/api/profiles', profilesRouter);
 
   // Operating the POS also needs an operator logged in with PIN.
+  app.use('/api/roles', requireOperator, rolesRouter);
   app.use('/api/cash-registers', requireOperator, cashRegistersRouter);
   app.use('/api/categories', requireOperator, categoriesRouter);
   app.use('/api/products', requireOperator, productsRouter);

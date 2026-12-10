@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import type { Express } from 'express';
+import { createTenantWithBaseRoles } from '../src/application/roles/seed-base-roles.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
 
 export const PASSWORD = 'secret123';
@@ -22,20 +23,25 @@ export interface TenantFixture {
   cashRegisterId: number;
   categoryId: number;
   productId: number;
+  roles: Record<string, { id: number; name: string; isSystem: boolean }>;
 }
 
-/** Creates a tenant with one profile, one cash register, one category and one product. */
+/** Creates a tenant with the 6 base roles, one admin profile, one cash register, one category and one product. */
 export async function createTenant(slug: string): Promise<TenantFixture> {
   const email = `${slug}@tano.test`;
-  const tenant = await prisma.tenant.create({
-    data: {
-      businessName: `Bar ${slug}`,
-      email,
-      passwordHash: await bcrypt.hash(PASSWORD, 4),
-    },
+  const { tenant, roles } = await createTenantWithBaseRoles(prisma, {
+    businessName: `Bar ${slug}`,
+    email,
+    passwordHash: await bcrypt.hash(PASSWORD, 4),
   });
+  const adminRole = roles['Administrador']!;
   const profile = await prisma.profile.create({
-    data: { tenantId: tenant.id, name: `Cajero ${slug}`, role: 'admin', pinHash: await bcrypt.hash(PIN, 4) },
+    data: {
+      tenantId: tenant.id,
+      name: `Cajero ${slug}`,
+      roleId: adminRole.id,
+      pinHash: await bcrypt.hash(PIN, 4),
+    },
   });
   const cashRegister = await prisma.cashRegister.create({ data: { tenantId: tenant.id, name: `Caja ${slug}` } });
   const category = await prisma.category.create({ data: { tenantId: tenant.id, name: 'Bebidas' } });
@@ -49,7 +55,25 @@ export async function createTenant(slug: string): Promise<TenantFixture> {
     cashRegisterId: cashRegister.id,
     categoryId: category.id,
     productId: product.id,
+    roles,
   };
+}
+
+/** Creates an extra operator profile for an existing tenant and role. */
+export async function createOperatorProfile(
+  tenantId: number,
+  roleId: number,
+  name: string,
+  pin = PIN,
+) {
+  return prisma.profile.create({
+    data: {
+      tenantId,
+      roleId,
+      name,
+      pinHash: await bcrypt.hash(pin, 4),
+    },
+  });
 }
 
 /** Logs the tenant in and returns an agent that keeps the session cookie. */

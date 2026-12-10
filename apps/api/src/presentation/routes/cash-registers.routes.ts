@@ -2,6 +2,7 @@ import { Router, type Router as ExpressRouter } from 'express';
 import { createCashRegisterSchema, updateCashRegisterSchema } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
+import { requirePermission } from '../middlewares/permissions.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const cashRegistersRouter: ExpressRouter = Router();
@@ -64,7 +65,11 @@ cashRegistersRouter.get('/', async (req, res) => {
  *       201:
  *         description: Cash register created
  */
-cashRegistersRouter.post('/', validateRequest(createCashRegisterSchema), async (req, res) => {
+cashRegistersRouter.post(
+  '/',
+  requirePermission('settings.cash_registers'),
+  validateRequest(createCashRegisterSchema),
+  async (req, res) => {
   const { name, isActive } = req.body;
 
   const tenant = await prisma.tenant.findUnique({
@@ -100,7 +105,11 @@ cashRegistersRouter.post('/', validateRequest(createCashRegisterSchema), async (
  *       200:
  *         description: Cash register updated
  */
-cashRegistersRouter.patch('/:id', validateRequest(updateCashRegisterSchema), async (req, res) => {
+cashRegistersRouter.patch(
+  '/:id',
+  requirePermission('settings.cash_registers'),
+  validateRequest(updateCashRegisterSchema),
+  async (req, res) => {
   const id = Number.parseInt(String(req.params.id), 10);
   if (!Number.isInteger(id)) throw new AppError(400, 'Invalid cash register ID');
 

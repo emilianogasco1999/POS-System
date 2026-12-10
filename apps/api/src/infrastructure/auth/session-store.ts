@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import type { Permission } from '@tano/shared';
+import { resolveEffectivePermissions } from '../../domain/permissions.js';
 import { prisma } from '../database/prisma.client.js';
 
 /** How long a device stays linked to a business without logging in again. */
@@ -12,6 +14,12 @@ export interface ActiveSession {
   tenantCancelled: boolean;
   /** The operator is attached, active and not locked right now. */
   operatorUsable: boolean;
+  operatorRole: {
+    id: number;
+    name: string;
+    isSystem: boolean;
+    permissions: Permission[];
+  } | null;
 }
 
 /** Only the SHA-256 of the token is stored, so a database leak does not expose live sessions. */
@@ -37,7 +45,20 @@ export async function findSession(token: string): Promise<ActiveSession | null> 
       profileId: true,
       expiresAt: true,
       tenant: { select: { subscriptionStatus: true } },
-      profile: { select: { isActive: true, lockedUntil: true } },
+      profile: {
+        select: {
+          isActive: true,
+          lockedUntil: true,
+          role: {
+            select: {
+              id: true,
+              name: true,
+              isSystem: true,
+              permissions: { select: { permission: true } },
+            },
+          },
+        },
+      },
     },
   });
   if (!session) return null;
@@ -47,12 +68,28 @@ export async function findSession(token: string): Promise<ActiveSession | null> 
   }
   const { profile } = session;
   const locked = profile?.lockedUntil != null && profile.lockedUntil.getTime() > Date.now();
+  const operatorUsable = profile != null && profile.isActive && !locked;
+
   return {
     id: session.id,
     tenantId: session.tenantId,
     profileId: session.profileId,
     tenantCancelled: session.tenant.subscriptionStatus === 'cancelled',
-    operatorUsable: profile != null && profile.isActive && !locked,
+    operatorUsable,
+    operatorRole:
+      operatorUsable && profile?.role
+        ? {
+            id: profile.role.id,
+            name: profile.role.name,
+            isSystem: profile.role.isSystem,
+            permissions: Array.from(
+              resolveEffectivePermissions({
+                isSystem: profile.role.isSystem,
+                permissions: profile.role.permissions.map((p) => p.permission),
+              }),
+            ),
+          }
+        : null,
   };
 }
 

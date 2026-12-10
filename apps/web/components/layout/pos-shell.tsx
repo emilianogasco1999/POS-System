@@ -10,6 +10,7 @@ import {
   Lock,
   LogOut,
   PanelLeft,
+  ShieldCheck,
   Store,
   X,
 } from 'lucide-react';
@@ -17,13 +18,14 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
-import { usePosStore, type ActiveTenant } from '@/core/store/pos.store';
+import { usePosStore, type ActiveProfile, type ActiveTenant } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premium?: boolean }> = [
   { href: '/pos', label: 'Caja', icon: Store },
   { href: '/cash-registers', label: 'Cajas', icon: Armchair },
   { href: '/products', label: 'Productos', icon: CupSoda },
+  { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck },
   { href: '/tables', label: 'Mesas', icon: LayoutGrid, premium: true },
 ];
 
@@ -39,13 +41,14 @@ export function PosShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
-  const { tenant, profile, shift, logout, refreshTenant } = usePosStore();
+  const { tenant, profile, shift, logout, refreshTenant, refreshProfile } = usePosStore();
   const isPremium = tenant?.plan === 'premium';
 
-  // The plan can change at any time (HU-0.5): read it fresh on every page load.
+  // The plan and operator permissions can change at any time: read fresh on every page load.
   useEffect(() => {
     let ignore = false;
     const requestedTenantId = usePosStore.getState().tenant?.id ?? null;
+    const requestedProfileId = usePosStore.getState().profile?.id ?? null;
     apiClient
       .get<{ data: ActiveTenant }>('/api/tenants/me')
       .then((res) => {
@@ -56,10 +59,23 @@ export function PosShell({
         refreshTenant(res.data.data);
       })
       .catch(() => undefined);
+
+    if (requestedProfileId !== null) {
+      apiClient
+        .get<{ data: ActiveProfile }>('/api/profiles/me')
+        .then((res) => {
+          const currentProfileId = usePosStore.getState().profile?.id ?? null;
+          if (ignore || currentProfileId === null || currentProfileId !== requestedProfileId) return;
+          if (res.data.data.id !== currentProfileId) return;
+          refreshProfile(res.data.data);
+        })
+        .catch(() => undefined);
+    }
+
     return () => {
       ignore = true;
     };
-  }, [refreshTenant]);
+  }, [refreshProfile, refreshTenant]);
 
   const handleLogout = async () => {
     await apiClient.post('/api/profiles/logout').catch(() => undefined);

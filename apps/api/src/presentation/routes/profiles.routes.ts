@@ -15,6 +15,28 @@ const MAX_PIN_ATTEMPTS = 5;
 const PIN_LOCK_MS = 5 * 60 * 1000;
 
 /**
+ * Counts a failed PIN in one atomic UPDATE so concurrent attempts cannot
+ * overwrite each other; on the MAX_PIN_ATTEMPTS-th failure it locks the profile.
+ */
+async function registerFailedPin(profileId: number): Promise<void> {
+  // The column is TIMESTAMP without zone and Prisma stores UTC: convert explicitly
+  // so the result does not depend on the database session time zone.
+  const lockUntil = new Date(Date.now() + PIN_LOCK_MS);
+  await prisma.$executeRaw`
+    UPDATE "profiles"
+    SET "failed_pin_attempts" = CASE
+          WHEN "failed_pin_attempts" + 1 >= ${MAX_PIN_ATTEMPTS} THEN 0
+          ELSE "failed_pin_attempts" + 1
+        END,
+        "locked_until" = CASE
+          WHEN "failed_pin_attempts" + 1 >= ${MAX_PIN_ATTEMPTS}
+            THEN (${lockUntil.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+          ELSE "locked_until"
+        END
+    WHERE "id" = ${profileId}`;
+}
+
+/**
  * @openapi
  * /api/profiles:
  *   get:
@@ -75,15 +97,7 @@ profilesRouter.post(
 
     const valid = await bcrypt.compare(pin, profile.pinHash);
     if (!valid) {
-      const attempts = profile.failedPinAttempts + 1;
-      const locked = attempts >= MAX_PIN_ATTEMPTS;
-      await prisma.profile.update({
-        where: { id: profile.id },
-        data: {
-          failedPinAttempts: locked ? 0 : attempts,
-          lockedUntil: locked ? new Date(Date.now() + PIN_LOCK_MS) : null,
-        },
-      });
+      await registerFailedPin(profile.id);
       throw new AppError(401, INVALID_PIN);
     }
 

@@ -36,8 +36,12 @@ enum ProductStation {
   kitchen
 }
 
+/// open: table or tab still adding items · pending: placed, waiting to be accepted (web)
+/// paid: charged and closed · cancelled: voided
 enum OrderStatus {
-  completed
+  open
+  pending
+  paid
   cancelled
 }
 
@@ -201,7 +205,7 @@ model Order {
   ticketNumber  Int           @map("ticket_number")
   paymentMethod PaymentMethod @default(cash) @map("payment_method")
   totalAmount   Decimal       @map("total_amount") @db.Decimal(12, 2)
-  status        OrderStatus   @default(completed)
+  status        OrderStatus   @default(paid)
   createdAt     DateTime      @default(now()) @map("created_at")
 
   tenant    Tenant      @relation(fields: [tenantId], references: [id])

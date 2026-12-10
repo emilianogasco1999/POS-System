@@ -104,7 +104,7 @@ cashShiftsRouter.post('/:id/close', validateRequest(closeCashShiftSchema), async
     where: {
       tenantId: req.tenantId,
       cashShiftId: id,
-      status: 'completed',
+      status: 'paid',
       paymentMethod: 'cash',
     },
     _sum: { totalAmount: true },

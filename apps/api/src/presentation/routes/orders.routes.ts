@@ -1,10 +1,55 @@
 import { Router, type Router as ExpressRouter } from 'express';
-import { createOrderSchema } from '@tano/shared';
+import { Prisma } from '@prisma/client';
+import { addOrderItemsSchema, createOrderSchema, EDITABLE_ORDER_STATUS } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const ordersRouter: ExpressRouter = Router();
+
+const orderInclude = {
+  bar: { select: { id: true, name: true } },
+  createdBy: { select: { id: true, name: true } },
+  items: true,
+} as const;
+
+/**
+ * Prices the requested items from the tenant's available products and freezes
+ * name and price snapshots. Throws 400 if a product is missing or paused.
+ */
+async function buildOrderItems(
+  tx: Prisma.TransactionClient,
+  tenantId: number,
+  items: Array<{ productId: number; quantity: number }>,
+) {
+  const productIds = [...new Set(items.map((i) => i.productId))];
+  const products = await tx.product.findMany({
+    where: { tenantId, id: { in: productIds }, isAvailable: true },
+  });
+  const productMap = new Map(products.map((p) => [p.id, p]));
+
+  let totalAmount = 0;
+  const data = items.map((item) => {
+    const product = productMap.get(item.productId);
+    if (!product) {
+      throw new AppError(400, `Product #${item.productId} is unavailable or does not exist`);
+    }
+    const unitPrice = Number(product.price);
+    const subtotal = unitPrice * item.quantity;
+    totalAmount += subtotal;
+
+    return {
+      tenantId,
+      productId: product.id,
+      productNameSnapshot: product.name,
+      unitPrice,
+      quantity: item.quantity,
+      subtotal,
+    };
+  });
+
+  return { data, totalAmount };
+}
 
 /**
  * @openapi
@@ -36,7 +81,7 @@ ordersRouter.get('/', async (req, res) => {
  * /api/orders:
  *   post:
  *     tags: [Orders]
- *     summary: Create a completed order and generate correlative ticket number
+ *     summary: Create a counter sale paid on the spot (status paid) with a correlative ticket number
  *     requestBody:
  *       required: true
  *       content:
@@ -75,31 +120,7 @@ ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
       throw new AppError(400, 'An open cash shift is required for this bar');
     }
 
-    const productIds = [...new Set(items.map((i) => i.productId))];
-    const products = await tx.product.findMany({
-      where: { tenantId: req.tenantId, id: { in: productIds }, isAvailable: true },
-    });
-    const productMap = new Map(products.map((p) => [p.id, p]));
-
-    let totalAmount = 0;
-    const orderItemsData = items.map((item) => {
-      const product = productMap.get(item.productId);
-      if (!product) {
-        throw new AppError(400, `Product #${item.productId} is unavailable or does not exist`);
-      }
-      const unitPrice = Number(product.price);
-      const subtotal = unitPrice * item.quantity;
-      totalAmount += subtotal;
-
-      return {
-        tenantId: req.tenantId,
-        productId: product.id,
-        productNameSnapshot: product.name,
-        unitPrice,
-        quantity: item.quantity,
-        subtotal,
-      };
-    });
+    const { data: orderItemsData, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
 
     const lastOrder = await tx.order.findFirst({
       where: { tenantId: req.tenantId },
@@ -117,16 +138,58 @@ ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
         ticketNumber: nextTicketNumber,
         paymentMethod,
         totalAmount,
-        status: 'completed',
+        status: 'paid',
         items: { create: orderItemsData },
       },
-      include: {
-        bar: { select: { id: true, name: true } },
-        createdBy: { select: { id: true, name: true } },
-        items: true,
-      },
+      include: orderInclude,
     });
   });
 
   res.status(201).json({ data: createdOrder });
+});
+
+/**
+ * @openapi
+ * /api/orders/{id}/items:
+ *   post:
+ *     tags: [Orders]
+ *     summary: Adds items to an open or pending order
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       201:
+ *         description: Items added; returns the updated order
+ *       404:
+ *         description: Order not found
+ *       409:
+ *         description: The order is paid or cancelled and no longer accepts items
+ */
+ordersRouter.post('/:id/items', validateRequest(addOrderItemsSchema), async (req, res) => {
+  const id = Number.parseInt(String(req.params.id), 10);
+  if (!Number.isInteger(id)) throw new AppError(400, 'Invalid order ID');
+  const { items } = req.body as { items: Array<{ productId: number; quantity: number }> };
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const { data, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
+
+    // Conditional update: the status check and the total change happen in one statement,
+    // so an order paid by a concurrent request cannot receive items afterwards.
+    const { count } = await tx.order.updateMany({
+      where: { id, tenantId: req.tenantId, status: { in: [...EDITABLE_ORDER_STATUS] } },
+      data: { totalAmount: { increment: totalAmount } },
+    });
+    if (count === 0) {
+      const exists = await tx.order.findFirst({ where: { id, tenantId: req.tenantId }, select: { status: true } });
+      if (!exists) throw new AppError(404, 'Order not found');
+      throw new AppError(409, `Order is ${exists.status} and no longer accepts items`);
+    }
+
+    await tx.orderItem.createMany({ data: data.map((item) => ({ ...item, orderId: id })) });
+    return tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
+  });
+
+  res.status(201).json({ data: updated });
 });

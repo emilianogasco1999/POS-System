@@ -13,5 +13,7 @@ export type PaymentMethod = (typeof PAYMENT_METHOD)[number];
 export const PRODUCT_STATION = ['bar', 'kitchen'] as const;
 export type ProductStation = (typeof PRODUCT_STATION)[number];
 
-export const ORDER_STATUS = ['completed', 'cancelled'] as const;
+export const ORDER_STATUS = ['open', 'pending', 'paid', 'cancelled'] as const;
+/** States that still accept new items. */
+export const EDITABLE_ORDER_STATUS = ['open', 'pending'] as const satisfies readonly OrderStatus[];
 export type OrderStatus = (typeof ORDER_STATUS)[number];

@@ -92,7 +92,8 @@ flowchart LR
 | GET · POST · PATCH | `/api/products`, `/api/products/:id` | Productos (bebidas y comidas) con categoría y estación `bar`/`kitchen`; `?available=true` para la caja |
 | GET · POST | `/api/cash-shifts/open` | Consultar y abrir turno de caja |
 | POST | `/api/cash-shifts/:id/close` | Cerrar turno |
-| GET · POST | `/api/orders` | Listar y crear ventas |
+| GET · POST | `/api/orders` | Listar ventas y crear una venta de mostrador (nace `paid`) |
+| POST | `/api/orders/:id/items` | Agregar ítems a un pedido `open` o `pending`; `409` si está `paid` o `cancelled` |
 
 ### 4.3 Esquema de datos actual
 
@@ -166,7 +167,7 @@ erDiagram
     int ticketNumber "único por negocio"
     enum paymentMethod "cash|transfer|card|qr"
     decimal totalAmount
-    enum status "completed|cancelled"
+    enum status "open|pending|paid|cancelled"
   }
   OrderItem {
     int id PK
@@ -186,7 +187,7 @@ erDiagram
 | 3 | Dos logins sin sesión: negocio (email y contraseña) y usuario operativo (PIN). Ninguno emite sesión. | Sin control de acceso por rol en la API. | MVP0 |
 | 4 | ~~No existe `prisma/migrations`~~ ✅ Resuelto: migración inicial versionada. | — | MVP0 (T1) |
 | 5 | `domain/` y `application/` están vacíos; la lógica de negocio vive en las rutas y llama a Prisma directamente. | Lógica difícil de testear y de reutilizar. | MVP0 en adelante |
-| 6 | `OrderStatus` solo tiene `completed` y `cancelled`; la venta nace cerrada. | Impide pedidos web pendientes, mesas y comandas. | MVP0 |
+| 6 | ~~`OrderStatus` solo tiene `completed` y `cancelled`~~ ✅ Resuelto: `open`, `pending`, `paid`, `cancelled`; las ventas `completed` pasaron a `paid`. | — | MVP0 (T4) |
 | 7 | ~~El catálogo es solo `Drink`~~ ✅ Resuelto: `Product` + `Category` + `station`; las bebidas existentes migraron a la categoría "Bebidas" con estación `bar`. | — | MVP0 (T3) |
 | 8 | Roles fijos (`admin`, `barra`) en un enum. | No permite permisos editables. | MVP1 |
 | 9 | ~~No hay tests~~ ✅ Vitest + supertest configurados en la API; cobertura en crecimiento. | — | MVP0 en adelante |

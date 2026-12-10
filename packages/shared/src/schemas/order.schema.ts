@@ -13,5 +13,10 @@ export const createOrderSchema = z.object({
   items: z.array(createOrderItemSchema).min(1, 'At least one item is required'),
 });
 
+export const addOrderItemsSchema = z.object({
+  items: z.array(createOrderItemSchema).min(1, 'At least one item is required'),
+});
+
+export type AddOrderItemsInput = z.infer<typeof addOrderItemsSchema>;
 export type CreateOrderItemInput = z.infer<typeof createOrderItemSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;

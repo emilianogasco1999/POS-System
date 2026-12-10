@@ -12,8 +12,8 @@
 | Frontend | Next.js 16 + React 19 | Igual |
 | Backend | Express 5, lógica en las rutas | Express 5 con capas hexagonales reales |
 | Base de datos | PostgreSQL 16 + Prisma 6, sin migraciones | PostgreSQL gestionado + migraciones de Prisma versionadas |
-| Autenticación | Sin sesión real; negocio por cabecera | Sesión del negocio + sesión de usuario operativo (PIN) |
-| Multi-negocio | `tenant_id` en todas las tablas | Igual, con el negocio tomado de la sesión |
+| Autenticación | ✅ Sesión del negocio + operador por PIN (MVP0) | Igual, más permisos por rol (MVP1) |
+| Multi-negocio | `tenant_id` en todas las tablas, negocio tomado de la sesión | Igual |
 | Despliegue | Solo local con Docker (Postgres) | Vercel (a definir, ver §8) |
 
 ## 2. Estructura del monorepo
@@ -28,10 +28,10 @@ POS-System/
 │   │       ├── domain/       (vacío)
 │   │       ├── application/  (vacío)
 │   │       ├── infrastructure/
-│   │       │   ├── auth/     better-auth.ts
+│   │       │   ├── auth/     session-store.ts (sesiones con token hasheado)
 │   │       │   └── database/ prisma.client.ts
 │   │       └── presentation/
-│   │           ├── middlewares/  tenant-context, validate-request, rate-limiter, error-handler
+│   │           ├── middlewares/  session, validate-request, rate-limiter, error-handler
 │   │           └── routes/       tenants, profiles, bars, drinks, cash-shifts, orders, health
 │   └── web/                  @tano/web — Next.js (App Router)
 │       ├── app/              login, pos, bars, drinks (páginas)
@@ -56,7 +56,7 @@ POS-System/
 | Validación | zod, schemas compartidos en `@tano/shared` |
 | ORM | Prisma 6 |
 | Base de datos | PostgreSQL 16 |
-| Auth (instalada) | better-auth con adaptador Prisma |
+| Auth | Sesiones propias en la tabla `sessions`, cookie `httpOnly` `tano_session`; contraseñas y PIN con bcrypt |
 | Web | Next.js 16.4, React 19, Tailwind CSS v4, shadcn sobre Base UI, Lucide, zustand |
 | Formularios | react-hook-form + `@hookform/resolvers/zod` |
 
@@ -70,11 +70,11 @@ flowchart LR
     W[Next.js web<br/>zustand: tenantId, perfil, carrito]
   end
   subgraph API[Express API :4000]
-    MW[resolveTenant<br/>x-tenant-id → req.tenantId]
+    MW[requireSession / requireOperator<br/>cookie tano_session → tenantId, profileId]
     R[Rutas<br/>lógica + Prisma]
   end
   DB[(PostgreSQL)]
-  W -- "fetch + x-tenant-id" --> MW --> R --> DB
+  W -- "fetch + cookie httpOnly" --> MW --> R --> DB
 ```
 
 ### 4.2 Endpoints
@@ -82,15 +82,16 @@ flowchart LR
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/healthz` | Salud del servicio |
-| POST | `/api/tenants/login` | Login del negocio (email y contraseña) |
+| POST | `/api/tenants/login` | Login del negocio; crea la sesión y la cookie `tano_session` |
+| POST | `/api/tenants/logout` | Cierra la sesión del dispositivo |
 | GET | `/api/profiles` | Usuarios operativos del negocio |
-| POST | `/api/profiles/pin-login` | Login de usuario operativo con PIN |
+| POST | `/api/profiles/pin-login` | Login del operador con PIN; bloqueo de 5 min tras 5 fallos (`423`) |
+| POST | `/api/profiles/logout` | Quita el operador y conserva la sesión del negocio |
 | GET · POST · PATCH | `/api/bars`, `/api/bars/:id` | Cajas / puntos de venta |
 | GET · POST · PATCH | `/api/drinks`, `/api/drinks/:id` | Catálogo de bebidas |
 | GET · POST | `/api/cash-shifts/open` | Consultar y abrir turno de caja |
 | POST | `/api/cash-shifts/:id/close` | Cerrar turno |
 | GET · POST | `/api/orders` | Listar y crear ventas |
-| ALL | `/api/auth/*` | better-auth (montado, ver §4.4) |
 
 ### 4.3 Esquema de datos actual
 
@@ -169,8 +170,8 @@ erDiagram
 
 | # | Brecha | Impacto | Se resuelve en |
 |---|---|---|---|
-| 1 | `resolveTenant` toma el negocio de la cabecera `x-tenant-id` y, si falta, usa el negocio `1`. No hay sesión ni token. | **Crítico de seguridad:** cualquier cliente puede leer y escribir datos de cualquier negocio. | MVP0 |
-| 2 | better-auth está montado en `/api/auth/*`, pero el esquema no tiene sus tablas (`user`, `session`, `account`, `verification`). | Ese camino de autenticación no funciona. | MVP0 |
+| 1 | ~~El negocio salía de la cabecera `x-tenant-id`~~ ✅ Resuelto: el negocio sale de la sesión; sin sesión, `401`. | — | MVP0 (T2) |
+| 2 | ~~better-auth montado sin sus tablas~~ ✅ Resuelto: se quitó better-auth y se usan sesiones propias. | — | MVP0 (T2) |
 | 3 | Dos logins sin sesión: negocio (email y contraseña) y usuario operativo (PIN). Ninguno emite sesión. | Sin control de acceso por rol en la API. | MVP0 |
 | 4 | ~~No existe `prisma/migrations`~~ ✅ Resuelto: migración inicial versionada. | — | MVP0 (T1) |
 | 5 | `domain/` y `application/` están vacíos; la lógica de negocio vive en las rutas y llama a Prisma directamente. | Lógica difícil de testear y de reutilizar. | MVP0 en adelante |
@@ -200,7 +201,7 @@ flowchart TB
   subgraph infrastructure
     PR[Adaptadores Prisma]
     MP[Adaptador Mercado Pago]
-    BA[better-auth]
+    BA[Sesiones propias]
   end
   RT --> AU --> UC
   UC --> EN
@@ -233,7 +234,7 @@ sequenceDiagram
   participant W as Web
   participant A as API
   D->>W: email + contraseña del negocio
-  W->>A: POST /api/auth/sign-in
+  W->>A: POST /api/tenants/login
   A-->>W: cookie de sesión del negocio (tenantId)
   Note over W: El dispositivo queda vinculado al negocio
   D->>W: elige usuario + PIN
@@ -243,7 +244,7 @@ sequenceDiagram
   A->>A: tenantId y permisos salen de la sesión, nunca de la cabecera
 ```
 
-- El negocio **siempre** se toma de la sesión. Se elimina `x-tenant-id`.
+- El negocio **siempre** se toma de la sesión (✅ implementado en MVP0). Quién crea una venta o abre y cierra una caja también sale de la sesión, nunca del cuerpo de la petición.
 - Cada caso de uso verifica el permiso requerido (ver catálogo en `product.md` §5.3).
 - El superadministrador tiene un login y una sesión separados.
 
@@ -406,7 +407,8 @@ stateDiagram-v2
 |---|---|---|
 | ADR-1 | Monorepo pnpm con contratos zod compartidos | Aceptada |
 | ADR-2 | Multi-negocio con `tenant_id` en todas las tablas (base compartida) | Aceptada |
-| ADR-3 | Negocio y permisos derivados de la sesión, nunca de cabeceras | Propuesta (MVP0) |
+| ADR-3 | Negocio y operador derivados de la sesión, nunca de cabeceras ni del cuerpo | Aceptada (MVP0) |
+| ADR-8 | Sesiones propias (tabla `sessions`, token aleatorio hasheado con SHA-256) en lugar de better-auth: el modelo de dos niveles (negocio + operador con PIN) no encaja en el usuario único de better-auth | Aceptada (MVP0) |
 | ADR-4 | Capas hexagonales en la API; casos de uso testeables sin base de datos | Propuesta (MVP0) |
 | ADR-5 | Migraciones de Prisma versionadas en lugar de `db push` | Propuesta (MVP0) |
 | ADR-6 | Pedido web vía enlace de WhatsApp, sin API oficial | Aceptada |
@@ -425,7 +427,8 @@ Destino previsto: **Vercel**. Decisiones abiertas:
 1. **Cómo corre la API Express en Vercel:** como funciones serverless dentro de Vercel, o en un servicio aparte (Railway, Render, Fly) con solo la web en Vercel.
 2. **Postgres gestionado:** Neon, Supabase o Vercel Postgres; considerar el pool de conexiones con Prisma en serverless.
 3. **URL pública estable para los webhooks de Mercado Pago.**
-4. Variables de entorno por ambiente: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CORS_ORIGIN`, credenciales de Mercado Pago.
+4. Variables de entorno por ambiente: `DATABASE_URL`, `CORS_ORIGIN`, credenciales de Mercado Pago.
+5. **Cookie entre dominios:** si la web y la API quedan en dominios distintos, la cookie `tano_session` necesita `SameSite=None; Secure` o servir ambas bajo el mismo dominio.
 
 ## 9. Desarrollo local
 
@@ -439,15 +442,14 @@ POSTGRES_PORT=5433          # 5433 si ya hay un Postgres local en 5432
 DATABASE_URL=postgresql://postgres:postgres@localhost:5433/tano?schema=public
 PORT=4000
 CORS_ORIGIN=http://localhost:3000
-BETTER_AUTH_SECRET=<cadena aleatoria de 32+ caracteres>
-BETTER_AUTH_URL=http://localhost:4000
 ```
 
 ```bash
 pnpm install            # los builds de Prisma y esbuild están aprobados en pnpm-workspace.yaml
 pnpm dev:db             # Postgres + pgAdmin en Docker (usa POSTGRES_PORT del .env)
 pnpm db:migrate         # aplica las migraciones de apps/api/prisma/migrations
-pnpm db:seed            # datos demo (login: demo@tano.local)
+pnpm db:seed            # datos demo (login: demo@tano.local / admin1234, PIN 123456)
+pnpm --filter @tano/shared build   # la API importa el build de @tano/shared
 pnpm test               # tests de la API (Vitest)
 pnpm dev                # api :4000 y web :3000
 ```

@@ -207,6 +207,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => {
+                void apiClient.post('/api/tenants/logout').catch(() => undefined);
                 disconnectTenant();
                 setPin('');
               }}

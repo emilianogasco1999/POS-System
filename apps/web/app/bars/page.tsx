@@ -33,7 +33,7 @@ interface BarItem {
 
 export default function BarsPage() {
   const router = useRouter();
-  const { profile, setShift } = usePosStore();
+  const { setShift } = usePosStore();
 
   const [bars, setBars] = useState<BarItem[]>([]);
   const [maxBars, setMaxBars] = useState(6);
@@ -109,7 +109,6 @@ export default function BarsPage() {
         data: { id: number; barId: number; openingCash: string | number; openedAt: string };
       }>('/api/cash-shifts/open', {
         barId: shiftBar.id,
-        openedById: profile?.id ?? 1,
         openingCash: cashNum,
       });
       setShift({

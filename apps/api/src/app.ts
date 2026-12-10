@@ -2,13 +2,11 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import morgan from 'morgan';
 import swaggerUi from 'swagger-ui-express';
-import { toNodeHandler } from 'better-auth/node';
 import { env } from './config/env.js';
 import { swaggerSpec } from './config/swagger.js';
-import { auth } from './infrastructure/auth/better-auth.js';
 import { errorHandler } from './presentation/middlewares/error-handler.js';
-import { apiLimiter, authLimiter } from './presentation/middlewares/rate-limiter.js';
-import { resolveTenant } from './presentation/middlewares/tenant-context.js';
+import { apiLimiter } from './presentation/middlewares/rate-limiter.js';
+import { requireOperator, requireSession } from './presentation/middlewares/session.js';
 import { barsRouter } from './presentation/routes/bars.routes.js';
 import { cashShiftsRouter } from './presentation/routes/cash-shifts.routes.js';
 import { drinksRouter } from './presentation/routes/drinks.routes.js';
@@ -29,20 +27,22 @@ export function createApp(): Express {
 
   app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
-  // Better Auth handler must be mounted before express.json()
-  app.all('/api/auth/*splat', authLimiter, toNodeHandler(auth));
-
   app.use(express.json());
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
   app.use(healthRouter);
 
+  // Public: business login and logout.
   app.use('/api/tenants', apiLimiter, tenantsRouter);
-  app.use('/api', apiLimiter, resolveTenant);
+
+  // Everything else needs a business session; the tenant always comes from it.
+  app.use('/api', apiLimiter, requireSession);
   app.use('/api/profiles', profilesRouter);
-  app.use('/api/bars', barsRouter);
-  app.use('/api/drinks', drinksRouter);
-  app.use('/api/cash-shifts', cashShiftsRouter);
-  app.use('/api/orders', ordersRouter);
+
+  // Operating the POS also needs an operator logged in with PIN.
+  app.use('/api/bars', requireOperator, barsRouter);
+  app.use('/api/drinks', requireOperator, drinksRouter);
+  app.use('/api/cash-shifts', requireOperator, cashShiftsRouter);
+  app.use('/api/orders', requireOperator, ordersRouter);
 
   app.use(errorHandler);
 

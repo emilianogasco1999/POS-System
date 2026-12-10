@@ -16,8 +16,8 @@ Rama: `feat/mvp0-foundations` · Entrega: `ask-on-risk` · Runner de tests: Vite
 
 | ID | Specs | Descripción | Ruta | Estado | Commit |
 |---|---|---|---|---|---|
-| T1 | S6 | Builds aprobados en pnpm, Vitest en la API, migración inicial | inline | pendiente | — |
-| T2 | S1, S2 | Sesión del negocio y del operador; negocio tomado de la sesión. Risk: item 2 (seguridad) | inline + verificador | pendiente | — |
+| T1 | S6 | Builds aprobados en pnpm, Vitest en la API, migración inicial | inline | ✅ hecho | `8526a33` |
+| T2 | S1, S2 | Sesión del negocio y del operador; negocio tomado de la sesión. Risk: item 2 (seguridad) | inline + verificador | ✅ hecho (verificador pendiente) | (ver Log) |
 | T3 | S3 | `Drink` → `Product` + `Category` + `station`, con migración de datos | inline | pendiente | — |
 | T4 | S4 | Estados del pedido y migración de `completed` → `paid` | inline | pendiente | — |
 | T5 | S5 | Plan del negocio y bloqueo de funcionalidades | inline | pendiente | — |
@@ -26,3 +26,5 @@ Rama: `feat/mvp0-foundations` · Entrega: `ask-on-risk` · Runner de tests: Vite
 
 - **L1 (2026-12-10, usuario):** "Puedes hacerlo solamente si es necesario para el desarrollo, caso contrario podriamos comenzar con el desarrollo de Tano en el repositorio"
 - **L2 (2026-12-10):** Rama creada. Commits previos: `15f27ce` (renombre a Tano) y `b2f9bcd` (documentación). Vincular los átomos de Penpot al token no es necesario para el desarrollo; queda como pendiente de diseño.
+- **L3 (2026-12-10):** T1 hecho. `pnpm install` funciona (allowBuilds). Postgres de desarrollo en el puerto 5433 (hay un Postgres local en 5432). Los archivos `.env*` están bloqueados para el agente: el usuario debe crear el `.env` de la raíz (variables en `architecture.md` §9). Risk: item 5 (dependencias y configuración de instalación).
+- **L4 (2026-12-10):** T2 hecho. Sesiones propias (tabla `sessions`, cookie `httpOnly` `tano_session`), se quitó better-auth. RED: 9 tests fallando (`expected 200 to be 401`, etc.). GREEN: 14/14 en Vitest, `tsc` OK en shared, api y web, y prueba manual con curl contra la API real (401 sin sesión aun con `x-tenant-id`; 401 sin PIN; 200 con PIN; 401 tras logout). Correcciones adicionales: abrir caja ahora verifica que la barra sea del negocio; el login ya no revela si el email existe (hash ficticio). ESLint de la web falla también en archivos no tocados (`Cannot find module 'next/dist/compiled/babel/eslint-parser'`): problema de entorno previo.

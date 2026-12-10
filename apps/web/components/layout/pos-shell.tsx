@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { apiClient } from '@/core/api/api.client';
 import { usePosStore } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
 
@@ -37,7 +38,8 @@ export function PosShell({
   const router = useRouter();
   const { profile, shift, logout } = usePosStore();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await apiClient.post('/api/profiles/logout').catch(() => undefined);
     logout();
     router.push('/login');
   };

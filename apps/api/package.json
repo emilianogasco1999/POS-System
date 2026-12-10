@@ -20,7 +20,6 @@
     "@prisma/client": "^6.5.0",
     "@tano/shared": "workspace:*",
     "bcryptjs": "^3.0.3",
-    "better-auth": "^1.2.5",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",

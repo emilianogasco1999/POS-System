@@ -11,13 +11,14 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
     environment: 'node',
+    globalSetup: ['test/global-setup.ts'],
+    // Test files share one database, so they run one at a time.
+    fileParallelism: false,
     env: {
       NODE_ENV: 'test',
       // Integration tests use a dedicated database; override TEST_DATABASE_URL when needed.
       DATABASE_URL:
         process.env.TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5433/tano_test?schema=public',
-      BETTER_AUTH_SECRET: 'test-secret-at-least-16-chars',
-      BETTER_AUTH_URL: 'http://localhost:4000',
       CORS_ORIGIN: 'http://localhost:3000',
     },
   },

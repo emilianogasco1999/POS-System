@@ -41,17 +41,19 @@ cashShiftsRouter.get('/open', async (req, res) => {
  *         application/json:
  *           schema:
  *             type: object
- *             required: [barId, openedById]
+ *             required: [barId]
  *             properties:
  *               barId: { type: integer, example: 1 }
- *               openedById: { type: integer, example: 1 }
  *               openingCash: { type: number, example: 25000 }
  *     responses:
  *       201:
  *         description: Cash shift opened
  */
 cashShiftsRouter.post('/open', validateRequest(openCashShiftSchema), async (req, res) => {
-  const { barId, openedById, openingCash, notes } = req.body;
+  const { barId, openingCash, notes } = req.body;
+
+  const bar = await prisma.bar.findFirst({ where: { id: barId, tenantId: req.tenantId, isActive: true } });
+  if (!bar) throw new AppError(404, 'Bar not found');
 
   const existingOpen = await prisma.cashShift.findFirst({
     where: { tenantId: req.tenantId, barId, status: 'open' },
@@ -64,7 +66,7 @@ cashShiftsRouter.post('/open', validateRequest(openCashShiftSchema), async (req,
     data: {
       tenantId: req.tenantId,
       barId,
-      openedById,
+      openedById: req.profileId!,
       openingCash,
       notes: notes ?? null,
       status: 'open',
@@ -114,7 +116,7 @@ cashShiftsRouter.post('/:id/close', validateRequest(closeCashShiftSchema), async
   const closed = await prisma.cashShift.update({
     where: { id },
     data: {
-      closedById: req.body.closedById,
+      closedById: req.profileId!,
       declaredCash: req.body.declaredCash,
       expectedCash,
       cashDifference,

@@ -1,0 +1,60 @@
+import bcrypt from 'bcryptjs';
+import request from 'supertest';
+import type { Express } from 'express';
+import { prisma } from '../src/infrastructure/database/prisma.client.js';
+
+export const PASSWORD = 'secret123';
+export const PIN = '1234';
+
+/** Removes every row so each test file starts from an empty database. */
+export async function resetDatabase(): Promise<void> {
+  const tables = await prisma.$queryRaw<Array<{ tablename: string }>>`
+    SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+  if (tables.length === 0) return;
+  const list = tables.map((t) => `"public"."${t.tablename}"`).join(', ');
+  await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+}
+
+export interface TenantFixture {
+  tenantId: number;
+  email: string;
+  profileId: number;
+  barId: number;
+  drinkId: number;
+}
+
+/** Creates a tenant with one profile, one bar and one drink. */
+export async function createTenant(slug: string): Promise<TenantFixture> {
+  const email = `${slug}@tano.test`;
+  const tenant = await prisma.tenant.create({
+    data: {
+      businessName: `Bar ${slug}`,
+      email,
+      passwordHash: await bcrypt.hash(PASSWORD, 4),
+    },
+  });
+  const profile = await prisma.profile.create({
+    data: { tenantId: tenant.id, name: `Cajero ${slug}`, role: 'admin', pinHash: await bcrypt.hash(PIN, 4) },
+  });
+  const bar = await prisma.bar.create({ data: { tenantId: tenant.id, name: `Barra ${slug}` } });
+  const drink = await prisma.drink.create({
+    data: { tenantId: tenant.id, name: `Cerveza ${slug}`, price: 1000 },
+  });
+  return { tenantId: tenant.id, email, profileId: profile.id, barId: bar.id, drinkId: drink.id };
+}
+
+/** Logs the tenant in and returns an agent that keeps the session cookie. */
+export async function loginTenant(app: Express, email: string) {
+  const agent = request.agent(app);
+  const res = await agent.post('/api/tenants/login').send({ email, password: PASSWORD });
+  if (res.status !== 200) throw new Error(`tenant login failed: ${res.status} ${JSON.stringify(res.body)}`);
+  return agent;
+}
+
+/** Logs the tenant and the operator in. */
+export async function loginOperator(app: Express, fixture: TenantFixture) {
+  const agent = await loginTenant(app, fixture.email);
+  const res = await agent.post('/api/profiles/pin-login').send({ profileId: fixture.profileId, pin: PIN });
+  if (res.status !== 200) throw new Error(`pin login failed: ${res.status} ${JSON.stringify(res.body)}`);
+  return agent;
+}

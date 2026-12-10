@@ -1,12 +1,18 @@
 import bcrypt from 'bcryptjs';
 import { Router, type Router as ExpressRouter } from 'express';
 import { pinLoginSchema } from '@tano/shared';
+import { setSessionProfile } from '../../infrastructure/auth/session-store.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
 import { authLimiter } from '../middlewares/rate-limiter.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const profilesRouter: ExpressRouter = Router();
+
+const INVALID_PIN = 'Invalid profile or PIN';
+/** Failed PIN attempts in a row before the profile is locked. */
+const MAX_PIN_ATTEMPTS = 5;
+const PIN_LOCK_MS = 5 * 60 * 1000;
 
 /**
  * @openapi
@@ -60,13 +66,32 @@ profilesRouter.post(
     });
 
     if (!profile) {
-      throw new AppError(401, 'Invalid profile or PIN');
+      throw new AppError(401, INVALID_PIN);
+    }
+
+    if (profile.lockedUntil && profile.lockedUntil.getTime() > Date.now()) {
+      throw new AppError(423, 'Too many failed attempts. Try again in a few minutes.');
     }
 
     const valid = await bcrypt.compare(pin, profile.pinHash);
     if (!valid) {
-      throw new AppError(401, 'Invalid profile or PIN');
+      const attempts = profile.failedPinAttempts + 1;
+      const locked = attempts >= MAX_PIN_ATTEMPTS;
+      await prisma.profile.update({
+        where: { id: profile.id },
+        data: {
+          failedPinAttempts: locked ? 0 : attempts,
+          lockedUntil: locked ? new Date(Date.now() + PIN_LOCK_MS) : null,
+        },
+      });
+      throw new AppError(401, INVALID_PIN);
     }
+
+    await prisma.profile.update({
+      where: { id: profile.id },
+      data: { failedPinAttempts: 0, lockedUntil: null },
+    });
+    await setSessionProfile(req.sessionId, profile.id);
 
     res.json({
       data: {
@@ -78,3 +103,19 @@ profilesRouter.post(
     });
   },
 );
+
+/**
+ * @openapi
+ * /api/profiles/logout:
+ *   post:
+ *     tags:
+ *       - Profiles
+ *     summary: Logs the operator out and keeps the business session
+ *     responses:
+ *       204:
+ *         description: Operator logged out
+ */
+profilesRouter.post('/logout', async (req, res) => {
+  await setSessionProfile(req.sessionId, null);
+  res.status(204).end();
+});

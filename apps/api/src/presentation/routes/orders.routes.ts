@@ -113,7 +113,7 @@ ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
         tenantId: req.tenantId,
         barId,
         cashShiftId,
-        createdById: shift.openedById,
+        createdById: req.profileId!,
         ticketNumber: nextTicketNumber,
         paymentMethod,
         totalAmount,

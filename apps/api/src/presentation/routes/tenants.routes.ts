@@ -2,11 +2,17 @@ import bcrypt from 'bcryptjs';
 import { Router, type Router as ExpressRouter } from 'express';
 import { tenantLoginSchema } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
+import { createSession, deleteSession } from '../../infrastructure/auth/session-store.js';
 import { AppError } from '../middlewares/error-handler.js';
+import { clearSessionCookie, readSessionToken, setSessionCookie } from '../middlewares/session.js';
 import { authLimiter } from '../middlewares/rate-limiter.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const tenantsRouter: ExpressRouter = Router();
+
+const INVALID_CREDENTIALS = 'Invalid email or password';
+// Compared when the email does not exist, so both failures take the same time.
+const DUMMY_HASH = bcrypt.hashSync('tano-dummy-password', 10);
 
 /**
  * @openapi
@@ -41,18 +47,16 @@ tenantsRouter.post(
       where: { email: email.toLowerCase() },
     });
 
-    if (!tenant) {
-      throw new AppError(401, 'Invalid email or password');
+    const valid = await bcrypt.compare(password, tenant?.passwordHash ?? DUMMY_HASH);
+    if (!tenant || !valid) {
+      throw new AppError(401, INVALID_CREDENTIALS);
     }
 
     if (tenant.subscriptionStatus === 'cancelled') {
       throw new AppError(403, 'Subscription is cancelled. Contact support.');
     }
 
-    const valid = await bcrypt.compare(password, tenant.passwordHash);
-    if (!valid) {
-      throw new AppError(401, 'Invalid email or password');
-    }
+    setSessionCookie(res, await createSession(tenant.id));
 
     res.json({
       data: {
@@ -65,3 +69,21 @@ tenantsRouter.post(
     });
   },
 );
+
+/**
+ * @openapi
+ * /api/tenants/logout:
+ *   post:
+ *     tags:
+ *       - Tenants
+ *     summary: Ends the device session (business and operator)
+ *     responses:
+ *       204:
+ *         description: Session ended
+ */
+tenantsRouter.post('/logout', async (req, res) => {
+  const token = readSessionToken(req);
+  if (token) await deleteSession(token);
+  clearSessionCookie(res);
+  res.status(204).end();
+});

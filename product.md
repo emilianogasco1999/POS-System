@@ -34,7 +34,7 @@ Tano es un sistema de punto de venta (POS) web, multi-negocio (SaaS), para **bar
 | **Caja / punto de venta** | `Bar` | Lugar físico donde se cobra y que tiene su propio turno de caja (ej. "Barra principal", "Barra patio"). |
 | **Estación** | — (a crear) | Destino de preparación de un producto: `bar` (barra) o `kitchen` (cocina). |
 | **Usuario operativo** | `Profile` | Persona que opera el POS dentro de un negocio. Ingresa con PIN. |
-| **Producto** | `Drink` (a generalizar) | Ítem vendible: bebida o comida. |
+| **Producto** | `Product` | Ítem vendible: bebida o comida, dentro de una `Category` y con estación `bar` o `kitchen`. |
 | **Pedido / venta** | `Order` + `OrderItem` | Conjunto de ítems vendidos con su cobro. |
 | **Turno de caja** | `CashShift` | Período entre la apertura y el cierre de una caja. |
 | **Mesa / cuenta abierta** | — (a crear) | Consumo que se acumula antes de cobrarse (Premium). |

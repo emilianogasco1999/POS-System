@@ -13,7 +13,7 @@ export interface PrintableOrder {
   createdBy?: { name: string };
   items: Array<{
     id: number;
-    drinkNameSnapshot: string;
+    productNameSnapshot: string;
     unitPrice: string | number;
     quantity: number;
     subtotal: string | number;
@@ -88,7 +88,7 @@ export function ThermalReceipt({
         {order.items.map((item) => (
           <div key={item.id} className="flex justify-between gap-2">
             <span className="truncate font-medium">
-              {item.quantity}x {item.drinkNameSnapshot}
+              {item.quantity}x {item.productNameSnapshot}
             </span>
             <span className="shrink-0 font-semibold">{formatARS(Number(item.subtotal))}</span>
           </div>

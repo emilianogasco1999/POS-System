@@ -27,7 +27,7 @@ export interface ActiveShift {
 }
 
 export interface CartItem {
-  drinkId: number;
+  productId: number;
   name: string;
   unitPrice: number;
   quantity: number;
@@ -41,9 +41,9 @@ interface PosState {
   setTenant: (tenant: ActiveTenant | null) => void;
   setProfile: (profile: ActiveProfile | null) => void;
   setShift: (shift: ActiveShift | null) => void;
-  addToCart: (item: { drinkId: number; name: string; unitPrice: number }) => void;
-  updateQty: (drinkId: number, delta: number) => void;
-  removeItem: (drinkId: number) => void;
+  addToCart: (item: { productId: number; name: string; unitPrice: number }) => void;
+  updateQty: (productId: number, delta: number) => void;
+  removeItem: (productId: number) => void;
   clearCart: () => void;
   logout: () => void;
   disconnectTenant: () => void;
@@ -61,25 +61,25 @@ export const usePosStore = create<PosState>()(
       setShift: (shift) => set({ shift }),
       addToCart: (item) =>
         set((state) => {
-          const existing = state.cart.find((c) => c.drinkId === item.drinkId);
+          const existing = state.cart.find((c) => c.productId === item.productId);
           if (existing) {
             return {
               cart: state.cart.map((c) =>
-                c.drinkId === item.drinkId ? { ...c, quantity: c.quantity + 1 } : c,
+                c.productId === item.productId ? { ...c, quantity: c.quantity + 1 } : c,
               ),
             };
           }
           return { cart: [...state.cart, { ...item, quantity: 1 }] };
         }),
-      updateQty: (drinkId, delta) =>
+      updateQty: (productId, delta) =>
         set((state) => ({
           cart: state.cart
-            .map((c) => (c.drinkId === drinkId ? { ...c, quantity: c.quantity + delta } : c))
+            .map((c) => (c.productId === productId ? { ...c, quantity: c.quantity + delta } : c))
             .filter((c) => c.quantity > 0),
         })),
-      removeItem: (drinkId) =>
+      removeItem: (productId) =>
         set((state) => ({
-          cart: state.cart.filter((c) => c.drinkId !== drinkId),
+          cart: state.cart.filter((c) => c.productId !== productId),
         })),
       clearCart: () => set({ cart: [] }),
       logout: () => set({ profile: null, shift: null, cart: [] }),

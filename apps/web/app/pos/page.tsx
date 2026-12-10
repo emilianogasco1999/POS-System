@@ -31,7 +31,7 @@ import {
 } from '@/features/orders/presentation/components/thermal-receipt';
 import { cn } from '@/lib/utils';
 
-interface DrinkOption {
+interface ProductOption {
   id: number;
   name: string;
   description: string | null;
@@ -59,7 +59,7 @@ function getGridColumns(gridEl: HTMLDivElement | null): number {
 export default function PosPage() {
   const { shift, cart, addToCart, updateQty, clearCart } = usePosStore();
 
-  const [drinks, setDrinks] = useState<DrinkOption[]>([]);
+  const [products, setProducts] = useState<ProductOption[]>([]);
   const [search, setSearch] = useState('');
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [payOpen, setPayOpen] = useState(false);
@@ -78,8 +78,8 @@ export default function PosPage() {
 
   const loadMenu = useCallback(async () => {
     try {
-      const res = await apiClient.get<{ data: DrinkOption[] }>('/api/drinks?available=true');
-      setDrinks(res.data.data);
+      const res = await apiClient.get<{ data: ProductOption[] }>('/api/products?available=true');
+      setProducts(res.data.data);
     } catch {
       toast.error('No se pudo cargar el menú de bebidas');
     }
@@ -89,18 +89,18 @@ export default function PosPage() {
     loadMenu();
   }, [loadMenu]);
 
-  const filteredDrinks = useMemo(
-    () => drinks.filter((d) => d.name.toLowerCase().includes(search.toLowerCase())),
-    [drinks, search],
+  const filteredProducts = useMemo(
+    () => products.filter((d) => d.name.toLowerCase().includes(search.toLowerCase())),
+    [products, search],
   );
 
   // Keep focusedIndex in bounds when filtering
   useEffect(() => {
     setFocusedIndex((prev) => {
-      if (filteredDrinks.length === 0) return 0;
-      return Math.min(prev, filteredDrinks.length - 1);
+      if (filteredProducts.length === 0) return 0;
+      return Math.min(prev, filteredProducts.length - 1);
     });
-  }, [filteredDrinks.length]);
+  }, [filteredProducts.length]);
 
   const total = cart.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
   const totalQty = cart.reduce((acc, item) => acc + item.quantity, 0);
@@ -135,7 +135,7 @@ export default function PosPage() {
         barId: shift.barId,
         cashShiftId: shift.id,
         paymentMethod,
-        items: cart.map((c) => ({ drinkId: c.drinkId, quantity: c.quantity })),
+        items: cart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
       });
       setLastCashReceived(paymentMethod === 'cash' ? cashReceived : undefined);
       setCompletedOrder(res.data.data);
@@ -249,16 +249,16 @@ export default function PosPage() {
         e.key === 'ArrowDown' ||
         e.key === 'ArrowUp'
       ) {
-        if (filteredDrinks.length === 0) return;
+        if (filteredProducts.length === 0) return;
         e.preventDefault();
         if (isInSearch) searchInputRef.current?.blur();
 
         const cols = getGridColumns(gridRef.current);
         setFocusedIndex((prev) => {
           let next = prev;
-          if (e.key === 'ArrowRight') next = Math.min(filteredDrinks.length - 1, prev + 1);
+          if (e.key === 'ArrowRight') next = Math.min(filteredProducts.length - 1, prev + 1);
           if (e.key === 'ArrowLeft') next = Math.max(0, prev - 1);
-          if (e.key === 'ArrowDown') next = Math.min(filteredDrinks.length - 1, prev + cols);
+          if (e.key === 'ArrowDown') next = Math.min(filteredProducts.length - 1, prev + cols);
           if (e.key === 'ArrowUp') next = Math.max(0, prev - cols);
           requestAnimationFrame(() => {
             cardRefs.current[next]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -268,39 +268,39 @@ export default function PosPage() {
         return;
       }
 
-      // Space (outside search input) -> add currently focused drink to cart
+      // Space (outside search input) -> add currently focused product to cart
       if (e.key === ' ' && !isInSearch) {
-        const drink = filteredDrinks[focusedIndex];
-        if (!drink) return;
+        const product = filteredProducts[focusedIndex];
+        if (!product) return;
         e.preventDefault();
         addToCart({
-          drinkId: drink.id,
-          name: drink.name,
-          unitPrice: Number(drink.price),
+          productId: product.id,
+          name: product.name,
+          unitPrice: Number(product.price),
         });
         return;
       }
 
-      // Enter inside search -> add focused drink & clear search
-      if (e.key === 'Enter' && isInSearch && filteredDrinks[focusedIndex]) {
-        const drink = filteredDrinks[focusedIndex];
+      // Enter inside search -> add focused product & clear search
+      if (e.key === 'Enter' && isInSearch && filteredProducts[focusedIndex]) {
+        const product = filteredProducts[focusedIndex];
         e.preventDefault();
         addToCart({
-          drinkId: drink.id,
-          name: drink.name,
-          unitPrice: Number(drink.price),
+          productId: product.id,
+          name: product.name,
+          unitPrice: Number(product.price),
         });
         setSearch('');
         searchInputRef.current?.blur();
         return;
       }
 
-      // Minus key (outside search) -> decrement focused drink in cart
+      // Minus key (outside search) -> decrement focused product in cart
       if (e.key === '-' && !isInSearch) {
-        const drink = filteredDrinks[focusedIndex];
-        if (drink) {
+        const product = filteredProducts[focusedIndex];
+        if (product) {
           e.preventDefault();
-          updateQty(drink.id, -1);
+          updateQty(product.id, -1);
         }
         return;
       }
@@ -324,7 +324,7 @@ export default function PosPage() {
   }, [
     addToCart,
     completedOrder,
-    filteredDrinks,
+    filteredProducts,
     focusedIndex,
     handleConfirmOrder,
     openPaymentModal,
@@ -403,12 +403,12 @@ export default function PosPage() {
             ref={gridRef}
             className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4"
           >
-            {filteredDrinks.map((drink, idx) => {
-              const inCart = cart.find((c) => c.drinkId === drink.id);
+            {filteredProducts.map((product, idx) => {
+              const inCart = cart.find((c) => c.productId === product.id);
               const isFocused = idx === focusedIndex;
               return (
                 <button
-                  key={drink.id}
+                  key={product.id}
                   ref={(el) => {
                     cardRefs.current[idx] = el;
                   }}
@@ -416,9 +416,9 @@ export default function PosPage() {
                   onClick={() => {
                     setFocusedIndex(idx);
                     addToCart({
-                      drinkId: drink.id,
-                      name: drink.name,
-                      unitPrice: Number(drink.price),
+                      productId: product.id,
+                      name: product.name,
+                      unitPrice: Number(product.price),
                     });
                   }}
                   className={cn(
@@ -431,10 +431,10 @@ export default function PosPage() {
                     <CupSoda className="h-9 w-9 text-primary" />
                   </div>
                   <div className="space-y-1">
-                    <p className="line-clamp-2 text-sm font-semibold leading-snug">{drink.name}</p>
+                    <p className="line-clamp-2 text-sm font-semibold leading-snug">{product.name}</p>
                     <div className="flex items-center justify-between pt-1">
                       <span className="text-sm font-bold text-primary">
-                        {formatARS(Number(drink.price))}
+                        {formatARS(Number(product.price))}
                       </span>
                       {inCart && (
                         <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground">
@@ -477,7 +477,7 @@ export default function PosPage() {
               ) : (
                 cart.map((item) => (
                   <div
-                    key={item.drinkId}
+                    key={item.productId}
                     className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
                   >
                     <div className="min-w-0 flex-1">
@@ -490,7 +490,7 @@ export default function PosPage() {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => updateQty(item.drinkId, -1)}
+                        onClick={() => updateQty(item.productId, -1)}
                         className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary hover:bg-border"
                       >
                         <Minus className="h-3.5 w-3.5" />
@@ -498,7 +498,7 @@ export default function PosPage() {
                       <span className="w-5 text-center text-sm font-bold">{item.quantity}</span>
                       <button
                         type="button"
-                        onClick={() => updateQty(item.drinkId, 1)}
+                        onClick={() => updateQty(item.productId, 1)}
                         className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary hover:bg-border"
                       >
                         <Plus className="h-3.5 w-3.5" />

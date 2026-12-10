@@ -32,12 +32,12 @@ POS-System/
 │   │       │   └── database/ prisma.client.ts
 │   │       └── presentation/
 │   │           ├── middlewares/  session, validate-request, rate-limiter, error-handler
-│   │           └── routes/       tenants, profiles, bars, drinks, cash-shifts, orders, health
+│   │           └── routes/       tenants, profiles, bars, categories, products, cash-shifts, orders, health
 │   └── web/                  @tano/web — Next.js (App Router)
-│       ├── app/              login, pos, bars, drinks (páginas)
+│       ├── app/              login, pos, bars, products (páginas)
 │       ├── components/       ui/ (shadcn), layout/pos-shell
 │       ├── core/             api/api.client.ts, store/ (zustand)
-│       ├── features/         auth, bars, drinks, orders → presentation/ (casi vacío)
+│       ├── features/         auth, bars, products, orders → presentation/ (casi vacío)
 │       └── .design/          tokens y mapa de componentes de Penpot
 ├── packages/
 │   ├── shared/               @tano/shared — schemas zod y enums compartidos
@@ -88,7 +88,8 @@ flowchart LR
 | POST | `/api/profiles/pin-login` | Login del operador con PIN; bloqueo de 5 min tras 5 fallos (`423`) |
 | POST | `/api/profiles/logout` | Quita el operador y conserva la sesión del negocio |
 | GET · POST · PATCH | `/api/bars`, `/api/bars/:id` | Cajas / puntos de venta |
-| GET · POST · PATCH | `/api/drinks`, `/api/drinks/:id` | Catálogo de bebidas |
+| GET · POST · PATCH | `/api/categories`, `/api/categories/:id` | Categorías del catálogo (nombre único por negocio; 409 si se repite) |
+| GET · POST · PATCH | `/api/products`, `/api/products/:id` | Productos (bebidas y comidas) con categoría y estación `bar`/`kitchen`; `?available=true` para la caja |
 | GET · POST | `/api/cash-shifts/open` | Consultar y abrir turno de caja |
 | POST | `/api/cash-shifts/:id/close` | Cerrar turno |
 | GET · POST | `/api/orders` | Listar y crear ventas |
@@ -104,7 +105,9 @@ erDiagram
   }
   Tenant ||--o{ Profile : tiene
   Tenant ||--o{ Bar : tiene
-  Tenant ||--o{ Drink : tiene
+  Tenant ||--o{ Category : tiene
+  Tenant ||--o{ Product : tiene
+  Category ||--o{ Product : agrupa
   Tenant ||--o{ CashShift : tiene
   Tenant ||--o{ Order : tiene
   Bar ||--o{ CashShift : abre
@@ -113,7 +116,7 @@ erDiagram
   Profile ||--o{ CashShift : "abre/cierra"
   Profile ||--o{ Order : crea
   Order ||--|{ OrderItem : contiene
-  Drink ||--o{ OrderItem : vendido_en
+  Product ||--o{ OrderItem : vendido_en
   Tenant {
     int id PK
     string businessName
@@ -134,11 +137,19 @@ erDiagram
     int tenantId FK
     string name
   }
-  Drink {
+  Category {
     int id PK
     int tenantId FK
+    string name "único por negocio"
+    int sortOrder
+  }
+  Product {
+    int id PK
+    int tenantId FK
+    int categoryId FK
     string name
     decimal price
+    enum station "bar|kitchen"
     bool isAvailable
   }
   CashShift {
@@ -159,7 +170,7 @@ erDiagram
   }
   OrderItem {
     int id PK
-    string drinkNameSnapshot
+    string productNameSnapshot
     decimal unitPrice
     int quantity
     decimal subtotal
@@ -176,7 +187,7 @@ erDiagram
 | 4 | ~~No existe `prisma/migrations`~~ ✅ Resuelto: migración inicial versionada. | — | MVP0 (T1) |
 | 5 | `domain/` y `application/` están vacíos; la lógica de negocio vive en las rutas y llama a Prisma directamente. | Lógica difícil de testear y de reutilizar. | MVP0 en adelante |
 | 6 | `OrderStatus` solo tiene `completed` y `cancelled`; la venta nace cerrada. | Impide pedidos web pendientes, mesas y comandas. | MVP0 |
-| 7 | El catálogo es solo `Drink`: sin categorías ni estación. | No soporta comidas ni ruteo a cocina. | MVP0 |
+| 7 | ~~El catálogo es solo `Drink`~~ ✅ Resuelto: `Product` + `Category` + `station`; las bebidas existentes migraron a la categoría "Bebidas" con estación `bar`. | — | MVP0 (T3) |
 | 8 | Roles fijos (`admin`, `barra`) en un enum. | No permite permisos editables. | MVP1 |
 | 9 | ~~No hay tests~~ ✅ Vitest + supertest configurados en la API; cobertura en crecimiento. | — | MVP0 en adelante |
 | 10 | ~~`pnpm install` fallaba bajo pnpm 11~~ ✅ Resuelto: `allowBuilds` en `pnpm-workspace.yaml`. | — | MVP0 (T1) |

@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 const NAV_ITEMS = [
   { href: '/pos', label: 'Caja', icon: Store },
   { href: '/bars', label: 'Mesas y Barra', icon: Armchair },
-  { href: '/drinks', label: 'Bebidas', icon: CupSoda },
+  { href: '/products', label: 'Productos', icon: CupSoda },
 ];
 
 export function PosShell({

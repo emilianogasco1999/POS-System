@@ -10,5 +10,8 @@ export type ShiftStatus = (typeof SHIFT_STATUS)[number];
 export const PAYMENT_METHOD = ['cash', 'transfer', 'card', 'qr'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHOD)[number];
 
+export const PRODUCT_STATION = ['bar', 'kitchen'] as const;
+export type ProductStation = (typeof PRODUCT_STATION)[number];
+
 export const ORDER_STATUS = ['completed', 'cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUS)[number];

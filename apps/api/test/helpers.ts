@@ -20,10 +20,11 @@ export interface TenantFixture {
   email: string;
   profileId: number;
   barId: number;
-  drinkId: number;
+  categoryId: number;
+  productId: number;
 }
 
-/** Creates a tenant with one profile, one bar and one drink. */
+/** Creates a tenant with one profile, one bar, one category and one product. */
 export async function createTenant(slug: string): Promise<TenantFixture> {
   const email = `${slug}@tano.test`;
   const tenant = await prisma.tenant.create({
@@ -37,10 +38,18 @@ export async function createTenant(slug: string): Promise<TenantFixture> {
     data: { tenantId: tenant.id, name: `Cajero ${slug}`, role: 'admin', pinHash: await bcrypt.hash(PIN, 4) },
   });
   const bar = await prisma.bar.create({ data: { tenantId: tenant.id, name: `Barra ${slug}` } });
-  const drink = await prisma.drink.create({
-    data: { tenantId: tenant.id, name: `Cerveza ${slug}`, price: 1000 },
+  const category = await prisma.category.create({ data: { tenantId: tenant.id, name: 'Bebidas' } });
+  const product = await prisma.product.create({
+    data: { tenantId: tenant.id, categoryId: category.id, name: `Cerveza ${slug}`, price: 1000, station: 'bar' },
   });
-  return { tenantId: tenant.id, email, profileId: profile.id, barId: bar.id, drinkId: drink.id };
+  return {
+    tenantId: tenant.id,
+    email,
+    profileId: profile.id,
+    barId: bar.id,
+    categoryId: category.id,
+    productId: product.id,
+  };
 }
 
 /** Logs the tenant in and returns an agent that keeps the session cookie. */

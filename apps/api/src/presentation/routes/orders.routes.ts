@@ -53,7 +53,7 @@ ordersRouter.get('/', async (req, res) => {
  *                 items:
  *                   type: object
  *                   properties:
- *                     drinkId: { type: integer, example: 1 }
+ *                     productId: { type: integer, example: 1 }
  *                     quantity: { type: integer, example: 2 }
  *     responses:
  *       201:
@@ -64,7 +64,7 @@ ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
     barId: number;
     cashShiftId: number;
     paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
-    items: Array<{ drinkId: number; quantity: number }>;
+    items: Array<{ productId: number; quantity: number }>;
   };
 
   const createdOrder = await prisma.$transaction(async (tx) => {
@@ -75,26 +75,26 @@ ordersRouter.post('/', validateRequest(createOrderSchema), async (req, res) => {
       throw new AppError(400, 'An open cash shift is required for this bar');
     }
 
-    const drinkIds = [...new Set(items.map((i) => i.drinkId))];
-    const drinks = await tx.drink.findMany({
-      where: { tenantId: req.tenantId, id: { in: drinkIds }, isAvailable: true },
+    const productIds = [...new Set(items.map((i) => i.productId))];
+    const products = await tx.product.findMany({
+      where: { tenantId: req.tenantId, id: { in: productIds }, isAvailable: true },
     });
-    const drinkMap = new Map(drinks.map((d) => [d.id, d]));
+    const productMap = new Map(products.map((p) => [p.id, p]));
 
     let totalAmount = 0;
     const orderItemsData = items.map((item) => {
-      const drink = drinkMap.get(item.drinkId);
-      if (!drink) {
-        throw new AppError(400, `Drink #${item.drinkId} is unavailable or does not exist`);
+      const product = productMap.get(item.productId);
+      if (!product) {
+        throw new AppError(400, `Product #${item.productId} is unavailable or does not exist`);
       }
-      const unitPrice = Number(drink.price);
+      const unitPrice = Number(product.price);
       const subtotal = unitPrice * item.quantity;
       totalAmount += subtotal;
 
       return {
         tenantId: req.tenantId,
-        drinkId: drink.id,
-        drinkNameSnapshot: drink.name,
+        productId: product.id,
+        productNameSnapshot: product.name,
         unitPrice,
         quantity: item.quantity,
         subtotal,

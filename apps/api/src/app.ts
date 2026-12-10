@@ -9,7 +9,8 @@ import { apiLimiter } from './presentation/middlewares/rate-limiter.js';
 import { requireOperator, requireSession } from './presentation/middlewares/session.js';
 import { barsRouter } from './presentation/routes/bars.routes.js';
 import { cashShiftsRouter } from './presentation/routes/cash-shifts.routes.js';
-import { drinksRouter } from './presentation/routes/drinks.routes.js';
+import { categoriesRouter } from './presentation/routes/categories.routes.js';
+import { productsRouter } from './presentation/routes/products.routes.js';
 import { healthRouter } from './presentation/routes/health.routes.js';
 import { ordersRouter } from './presentation/routes/orders.routes.js';
 import { profilesRouter } from './presentation/routes/profiles.routes.js';
@@ -40,7 +41,8 @@ export function createApp(): Express {
 
   // Operating the POS also needs an operator logged in with PIN.
   app.use('/api/bars', requireOperator, barsRouter);
-  app.use('/api/drinks', requireOperator, drinksRouter);
+  app.use('/api/categories', requireOperator, categoriesRouter);
+  app.use('/api/products', requireOperator, productsRouter);
   app.use('/api/cash-shifts', requireOperator, cashShiftsRouter);
   app.use('/api/orders', requireOperator, ordersRouter);
 

@@ -20,12 +20,12 @@ afterAll(async () => {
 
 describe('HU-0.1 business session', () => {
   it('rejects /api requests without a session with 401', async () => {
-    const res = await request(app).get('/api/drinks');
+    const res = await request(app).get('/api/products');
     expect(res.status).toBe(401);
   });
 
   it('ignores x-tenant-id without a session', async () => {
-    const res = await request(app).get('/api/drinks').set('x-tenant-id', String(a.tenantId));
+    const res = await request(app).get('/api/products').set('x-tenant-id', String(a.tenantId));
     expect(res.status).toBe(401);
   });
 
@@ -39,9 +39,9 @@ describe('HU-0.1 business session', () => {
 
   it('uses the session tenant and ignores another tenant in x-tenant-id', async () => {
     const agent = await loginOperator(app, a);
-    const res = await agent.get('/api/drinks').set('x-tenant-id', String(b.tenantId));
+    const res = await agent.get('/api/products').set('x-tenant-id', String(b.tenantId));
     expect(res.status).toBe(200);
-    expect(res.body.data.map((d: { id: number }) => d.id)).toEqual([a.drinkId]);
+    expect(res.body.data.map((p: { id: number }) => p.id)).toEqual([a.productId]);
   });
 
   it('returns the same generic error for an unknown email and a wrong password', async () => {
@@ -69,7 +69,7 @@ describe('HU-0.1 business session', () => {
 describe('HU-0.2 operator session with PIN', () => {
   it('requires the PIN login before operating', async () => {
     const agent = await loginTenant(app, a.email);
-    expect((await agent.get('/api/drinks')).status).toBe(401);
+    expect((await agent.get('/api/products')).status).toBe(401);
   });
 
   it('rejects a profile from another tenant', async () => {
@@ -101,7 +101,7 @@ describe('HU-0.2 operator session with PIN', () => {
 
     const order = await agent
       .post('/api/orders')
-      .send({ barId: a.barId, cashShiftId: shift.body.data.id, paymentMethod: 'cash', items: [{ drinkId: a.drinkId, quantity: 1 }] });
+      .send({ barId: a.barId, cashShiftId: shift.body.data.id, paymentMethod: 'cash', items: [{ productId: a.productId, quantity: 1 }] });
     expect(order.status).toBe(201);
 
     const saved = await prisma.order.findUniqueOrThrow({ where: { id: order.body.data.id } });
@@ -111,7 +111,7 @@ describe('HU-0.2 operator session with PIN', () => {
   it('returns to the profile picker on operator logout', async () => {
     const agent = await loginOperator(app, a);
     expect((await agent.post('/api/profiles/logout')).status).toBe(204);
-    expect((await agent.get('/api/drinks')).status).toBe(401);
+    expect((await agent.get('/api/products')).status).toBe(401);
     expect((await agent.get('/api/profiles')).status).toBe(200);
   });
 });

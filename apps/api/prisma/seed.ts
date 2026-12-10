@@ -43,67 +43,50 @@ async function main() {
     });
   }
 
-  const existingDrinks = await prisma.drink.count({ where: { tenantId: tenant.id } });
-  if (existingDrinks === 0) {
-    await prisma.drink.createMany({
-      data: [
-        {
-          tenantId: tenant.id,
-          name: 'Fernet con Coca 500ml',
-          description: 'Fernet Branca + Coca-Cola + hielo',
-          price: 4500,
-          isAvailable: true,
-        },
-        {
-          tenantId: tenant.id,
-          name: 'Gin Tonic Clásico',
-          description: 'Gin Beefeater + tónica + limón',
-          price: 5200,
-          isAvailable: true,
-        },
-        {
-          tenantId: tenant.id,
-          name: 'Cerveza IPA Pinta',
-          description: 'Artesanal tirada 500ml',
-          price: 3800,
-          isAvailable: true,
-        },
-        {
-          tenantId: tenant.id,
-          name: 'Aperol Spritz',
-          description: 'Aperol + espumante + soda + naranja',
-          price: 5500,
-          isAvailable: true,
-        },
-        {
-          tenantId: tenant.id,
-          name: 'Campari con Naranja',
-          description: 'Campari + jugo de naranja natural',
-          price: 4200,
-          isAvailable: true,
-        },
-        {
-          tenantId: tenant.id,
-          name: 'Mojito Clásico',
-          description: 'Ron blanco + menta fresca + lima',
-          price: 4900,
-          isAvailable: true,
-        },
-        {
-          tenantId: tenant.id,
-          name: 'Gaseosa 500ml',
-          description: 'Línea Coca-Cola / Sprite / Fanta',
-          price: 2200,
-          isAvailable: true,
-        },
-        {
-          tenantId: tenant.id,
-          name: 'Agua sin Gas 500ml',
-          description: 'Agua mineral bien fría',
-          price: 1800,
-          isAvailable: true,
-        },
-      ],
+  const categories = [
+    { name: 'Tragos', sortOrder: 0 },
+    { name: 'Bebidas', sortOrder: 1 },
+    { name: 'Comidas', sortOrder: 2 },
+  ];
+  const categoryIds: Record<string, number> = {};
+  for (const category of categories) {
+    const row = await prisma.category.upsert({
+      where: { tenantId_name: { tenantId: tenant.id, name: category.name } },
+      update: {},
+      create: { tenantId: tenant.id, ...category },
+    });
+    categoryIds[category.name] = row.id;
+  }
+
+  const existingProducts = await prisma.product.count({ where: { tenantId: tenant.id } });
+  if (existingProducts === 0) {
+    const products: Array<{
+      category: string;
+      station: 'bar' | 'kitchen';
+      name: string;
+      description: string;
+      price: number;
+    }> = [
+      { category: 'Tragos', station: 'bar', name: 'Fernet con Coca 500ml', description: 'Fernet Branca + Coca-Cola + hielo', price: 4500 },
+      { category: 'Tragos', station: 'bar', name: 'Gin Tonic Clásico', description: 'Gin Beefeater + tónica + limón', price: 5200 },
+      { category: 'Tragos', station: 'bar', name: 'Aperol Spritz', description: 'Aperol + espumante + soda + naranja', price: 5500 },
+      { category: 'Tragos', station: 'bar', name: 'Campari con Naranja', description: 'Campari + jugo de naranja natural', price: 4200 },
+      { category: 'Tragos', station: 'bar', name: 'Mojito Clásico', description: 'Ron blanco + menta fresca + lima', price: 4900 },
+      { category: 'Bebidas', station: 'bar', name: 'Cerveza IPA Pinta', description: 'Artesanal tirada 500ml', price: 3800 },
+      { category: 'Bebidas', station: 'bar', name: 'Gaseosa 500ml', description: 'Línea Coca-Cola / Sprite / Fanta', price: 2200 },
+      { category: 'Bebidas', station: 'bar', name: 'Agua sin Gas 500ml', description: 'Agua mineral bien fría', price: 1800 },
+      { category: 'Comidas', station: 'kitchen', name: 'Hamburguesa Clásica', description: 'Medallón de carne, cheddar, lechuga y tomate, con papas', price: 8500 },
+      { category: 'Comidas', station: 'kitchen', name: 'Papas con Cheddar', description: 'Papas fritas con cheddar y panceta', price: 5200 },
+      { category: 'Comidas', station: 'kitchen', name: 'Picada para 2', description: 'Fiambres, quesos, aceitunas y pan', price: 12000 },
+      { category: 'Comidas', station: 'kitchen', name: 'Empanadas x3', description: 'Carne cortada a cuchillo', price: 4800 },
+    ];
+    await prisma.product.createMany({
+      data: products.map(({ category, ...product }) => ({
+        ...product,
+        tenantId: tenant.id,
+        categoryId: categoryIds[category]!,
+        isAvailable: true,
+      })),
     });
   }
 

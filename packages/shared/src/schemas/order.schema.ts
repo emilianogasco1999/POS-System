@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { PAYMENT_METHOD } from '../constants/enums.js';
 
 export const createOrderItemSchema = z.object({
-  drinkId: z.number().int().positive(),
+  productId: z.number().int().positive(),
   quantity: z.number().int().positive().default(1),
 });
 

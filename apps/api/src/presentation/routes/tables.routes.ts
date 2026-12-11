@@ -1,10 +1,13 @@
 import { Router, type Response, type Router as ExpressRouter } from 'express';
 import {
   assignRegisterSchema,
+  chargeSplitPartSchema,
   chargeTableOrderSchema,
   createTableSchema,
+  moveItemsSchema,
   openAccountSchema,
   openTableSchema,
+  splitOrderSchema,
   updateTableSchema,
   type TableConfigEntry,
   type TableMap,
@@ -12,11 +15,13 @@ import {
 import {
   assignRegisterToTableOrder,
   chargeTableOrder,
+  moveTableItems,
   openTableOrder,
   summarizeOrder,
   tableOrderInclude,
   tableOrderScope,
 } from '../../application/table-orders.js';
+import { chargeSplitPart, splitTableOrder, undoTableSplit } from '../../application/table-splits.js';
 import { PaymentAlreadyApprovedError, toPaymentView } from '../../application/qr-payments.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
@@ -310,6 +315,106 @@ tablesRouter.post(
       }
       throw err;
     }
+  },
+);
+
+/**
+ * @openapi
+ * /api/tables/orders/{orderId}/move:
+ *   post:
+ *     tags: [Tables]
+ *     summary: Moves items (whole lines or part of a quantity) to another open table/account or a free table (tables.move)
+ *     responses:
+ *       200: { description: "{ data: { source, target } } with both orders recalculated" }
+ *       409: { description: PAYMENT_IN_PROGRESS (pending QR), SPLIT_IN_PROGRESS, or an order that is not open }
+ */
+tablesRouter.post(
+  '/orders/:orderId/move',
+  requirePermission('tables.move'),
+  validateRequest(moveItemsSchema),
+  async (req, res) => {
+    const sourceOrderId = parseId(req.params.orderId, 'order ID');
+    const { targetTableId, targetOrderId, items } = req.body as {
+      targetTableId?: number;
+      targetOrderId?: number;
+      items: Array<{ itemId: number; quantity: number }>;
+    };
+    const moved = await moveTableItems({
+      tenantId: req.tenantId,
+      profileId: req.profileId!,
+      sourceOrderId,
+      targetTableId,
+      targetOrderId,
+      items,
+    });
+    res.json({ data: moved });
+  },
+);
+
+/**
+ * @openapi
+ * /api/tables/orders/{orderId}/split:
+ *   post:
+ *     tags: [Tables]
+ *     summary: Splits the bill into 2..20 equal parts (the last part absorbs the cent remainder) (tables.split)
+ *     responses:
+ *       200: { description: Order with its parts }
+ *       409: { description: A part is already paid (SPLIT_PARTS_PAID) or a QR is pending }
+ *   delete:
+ *     tags: [Tables]
+ *     summary: Undoes the division while no part is paid (tables.split)
+ *     responses:
+ *       200: { description: Order without parts }
+ */
+tablesRouter.post(
+  '/orders/:orderId/split',
+  requirePermission('tables.split'),
+  validateRequest(splitOrderSchema),
+  async (req, res) => {
+    const orderId = parseId(req.params.orderId, 'order ID');
+    const { parts } = req.body as { parts: number };
+    res.json({ data: await splitTableOrder({ tenantId: req.tenantId, orderId, parts }) });
+  },
+);
+
+tablesRouter.delete('/orders/:orderId/split', requirePermission('tables.split'), async (req, res) => {
+  const orderId = parseId(req.params.orderId, 'order ID');
+  res.json({ data: await undoTableSplit(req.tenantId, orderId) });
+});
+
+/**
+ * @openapi
+ * /api/tables/orders/{orderId}/splits/{partNumber}/charge:
+ *   post:
+ *     tags: [Tables]
+ *     summary: Charges one part of a split bill with a manual method; the last part closes the order (tables.charge)
+ *     responses:
+ *       200: { description: Order (paid when it was the last part) }
+ *       400: { description: Cash received is lower than the part }
+ *       409: { description: Part already paid (SPLIT_PART_PAID) or the register has no open shift }
+ */
+tablesRouter.post(
+  '/orders/:orderId/splits/:partNumber/charge',
+  requirePermission('tables.charge'),
+  validateRequest(chargeSplitPartSchema),
+  async (req, res) => {
+    const orderId = parseId(req.params.orderId, 'order ID');
+    const partNumber = parseId(req.params.partNumber, 'part number');
+    const { cashRegisterId, paymentMethod, cashReceived } = req.body as {
+      cashRegisterId: number;
+      paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
+      cashReceived?: number;
+    };
+    const order = await chargeSplitPart({
+      tenantId: req.tenantId,
+      profileId: req.profileId!,
+      orderId,
+      partNumber,
+      cashRegisterId,
+      paymentMethod,
+      cashReceived,
+    });
+    res.json({ data: order });
   },
 );
 

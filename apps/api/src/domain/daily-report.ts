@@ -7,9 +7,17 @@ export interface ReportOrderItemInput {
   subtotal: number | string;
 }
 
+/** One paid part of a split bill. */
+export interface ReportOrderSplitInput {
+  paymentMethod: PaymentMethod | null;
+  amount: number | string;
+}
+
 export interface ReportOrderInput {
   paymentMethod: PaymentMethod;
   totalAmount: number | string;
+  /** Paid parts of a split bill: when present, the payment method breakdown counts them instead of the order. */
+  splits?: readonly ReportOrderSplitInput[];
   items: readonly ReportOrderItemInput[];
 }
 
@@ -43,7 +51,13 @@ export function buildDailyReport(orders: readonly ReportOrderInput[]): DailyRepo
   for (const order of orders) {
     const amount = Number(order.totalAmount);
     totalSales += amount;
-    byPaymentMethod[order.paymentMethod] += amount;
+    if (order.splits && order.splits.length > 0) {
+      for (const part of order.splits) {
+        if (part.paymentMethod) byPaymentMethod[part.paymentMethod] += Number(part.amount);
+      }
+    } else {
+      byPaymentMethod[order.paymentMethod] += amount;
+    }
 
     for (const item of order.items) {
       const existing = productMap.get(item.productId);

@@ -47,6 +47,7 @@ reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res)
     select: {
       paymentMethod: true,
       totalAmount: true,
+      splits: { where: { status: 'paid' }, select: { amount: true, paymentMethod: true } },
       items: {
         select: {
           productId: true,
@@ -65,6 +66,7 @@ reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res)
         paidOrders.map((o) => ({
           paymentMethod: o.paymentMethod,
           totalAmount: Number(o.totalAmount),
+          splits: o.splits.map((p) => ({ paymentMethod: p.paymentMethod, amount: Number(p.amount) })),
           items: o.items.map((i) => ({
             productId: i.productId,
             productNameSnapshot: i.productNameSnapshot,

@@ -9,7 +9,10 @@ import {
   hasPendingAttempt,
   lockOrder,
   paymentInProgressError,
+  splitInProgressError,
 } from './qr-payments.js';
+
+export { splitInProgressError };
 
 type Tx = Prisma.TransactionClient;
 
@@ -24,6 +27,7 @@ export const tableOrderInclude = {
   cashRegister: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
   items: { orderBy: { id: 'asc' } },
+  splits: { orderBy: { partNumber: 'asc' } },
 } satisfies Prisma.OrderInclude;
 
 export type OrderItemInput = { productId: number; quantity: number; note?: string | null };
@@ -46,6 +50,14 @@ export function summarizeOrder(order: {
     openedAt: order.createdAt.toISOString(),
     readyCount: order.items.filter((i) => i.prepStatus === 'ready').reduce((sum, i) => sum + i.quantity, 0),
   };
+}
+
+/**
+ * Throws 409 SPLIT_IN_PROGRESS when the order already has split parts. Call it inside the order
+ * row lock (lockOrder) of any flow that changes the order total: adding items, moving items, charging whole.
+ */
+export async function ensureNoSplits(tx: Tx, tenantId: number, orderId: number): Promise<void> {
+  if ((await tx.orderSplit.count({ where: { tenantId, orderId } })) > 0) throw splitInProgressError();
 }
 
 export function tableOccupiedError(): AppError {
@@ -163,6 +175,7 @@ export async function chargeTableOrder(params: {
   });
   if (!order) throw new AppError(404, 'Order not found');
   if (order.status !== 'open') throw new AppError(409, `Order is ${order.status} and cannot be charged`);
+  if ((await prisma.orderSplit.count({ where: { tenantId, orderId } })) > 0) throw splitInProgressError();
   if (paymentMethod === 'cash' && cashReceived !== undefined && cashReceived < Number(order.totalAmount)) {
     throw new AppError(400, 'Cash received is lower than the order total');
   }
@@ -172,4 +185,152 @@ export async function chargeTableOrder(params: {
   await assignRegisterToTableOrder(tenantId, orderId, cashRegisterId);
   const paid = await chargeOpenOrder({ tenantId, orderId, paymentMethod, cashReceived, channel: 'pos' });
   return prisma.order.findUniqueOrThrow({ where: { id: paid.id }, include: tableOrderInclude });
+}
+
+
+export type MoveItemsParams = {
+  tenantId: number;
+  profileId: number;
+  sourceOrderId: number;
+  /** A table: its open order is the target, or the table is opened when it is free. */
+  targetTableId?: number;
+  targetOrderId?: number;
+  items: Array<{ itemId: number; quantity: number }>;
+};
+
+/**
+ * Moves whole lines, or part of a line's quantity, from one open table/account order to another
+ * (or to a free table, which is opened). A partial move splits the line: the moved part keeps the
+ * snapshots, note, station and prep state. Both orders are locked lower id first, so two crossed
+ * moves cannot deadlock; the table row (when given) is always locked before the orders.
+ */
+export async function moveTableItems(params: MoveItemsParams) {
+  const { tenantId, profileId, sourceOrderId, targetTableId, targetOrderId, items } = params;
+
+  const run = () =>
+    prisma.$transaction(async (tx) => {
+      let targetId = targetOrderId ?? null;
+      let freeTableId: number | null = null;
+      if (targetTableId !== undefined) {
+        const locked = await tx.$queryRaw<Array<{ id: number; is_active: boolean }>>`
+          SELECT id, is_active FROM tables WHERE id = ${targetTableId} AND tenant_id = ${tenantId} FOR UPDATE`;
+        const table = locked[0];
+        if (!table) throw new AppError(404, 'Table not found');
+        const open = await tx.order.findFirst({
+          where: { tenantId, tableId: targetTableId, status: 'open' },
+          select: { id: true },
+        });
+        if (open) targetId = open.id;
+        else if (!table.is_active) throw new AppError(409, 'La mesa está desactivada', 'TABLE_INACTIVE');
+        else freeTableId = targetTableId;
+      }
+      if (targetId === sourceOrderId) throw new AppError(400, 'El destino es la misma cuenta');
+
+      const lockIds = [sourceOrderId, ...(targetId !== null ? [targetId] : [])].sort((x, y) => x - y);
+      for (const id of lockIds) await lockOrder(tx, tenantId, id);
+
+      const source = await tx.order.findFirst({
+        where: { id: sourceOrderId, tenantId, ...tableOrderScope },
+        include: { items: true },
+      });
+      if (!source) throw new AppError(404, 'Order not found');
+      if (source.status !== 'open') throw new AppError(409, `Order is ${source.status} and cannot be modified`);
+
+      let target: { id: number } | null = null;
+      if (targetId !== null) {
+        const found = await tx.order.findFirst({ where: { id: targetId, tenantId, ...tableOrderScope } });
+        if (!found) throw new AppError(404, 'Target order not found');
+        if (found.status !== 'open') throw new AppError(409, `Target order is ${found.status} and cannot receive items`);
+        if (targetTableId !== undefined && found.tableId !== targetTableId) {
+          throw new AppError(409, 'La mesa cambió mientras se movían los ítems');
+        }
+        target = found;
+      }
+      for (const id of [sourceOrderId, ...(target ? [target.id] : [])]) {
+        if (await hasPendingAttempt(tx, tenantId, id)) throw paymentInProgressError();
+        await ensureNoSplits(tx, tenantId, id);
+      }
+
+      const byId = new Map(source.items.map((i) => [i.id, i]));
+      for (const req of items) {
+        const line = byId.get(req.itemId);
+        if (!line) throw new AppError(404, `Item ${req.itemId} not found in the order`);
+        if (req.quantity > line.quantity) {
+          throw new AppError(400, `No se pueden mover ${req.quantity} unidades de "${line.productNameSnapshot}"`);
+        }
+      }
+
+      if (!target) {
+        const ticketNumber = await nextTicketNumber(tx, tenantId);
+        target = await tx.order.create({
+          data: {
+            tenantId,
+            channel: 'pos',
+            status: 'open',
+            createdById: profileId,
+            ticketNumber,
+            totalAmount: 0,
+            tableId: freeTableId,
+          },
+          select: { id: true },
+        });
+      }
+      const destinationId = target.id;
+
+      for (const req of items) {
+        const line = byId.get(req.itemId)!;
+        if (req.quantity === line.quantity) {
+          await tx.orderItem.update({ where: { id: line.id }, data: { orderId: destinationId } });
+          continue;
+        }
+        await tx.orderItem.update({
+          where: { id: line.id },
+          data: {
+            quantity: line.quantity - req.quantity,
+            subtotal: line.unitPrice.mul(line.quantity - req.quantity),
+          },
+        });
+        await tx.orderItem.create({
+          data: {
+            tenantId,
+            orderId: destinationId,
+            productId: line.productId,
+            productNameSnapshot: line.productNameSnapshot,
+            unitPrice: line.unitPrice,
+            quantity: req.quantity,
+            subtotal: line.unitPrice.mul(req.quantity),
+            note: line.note,
+            station: line.station,
+            prepStatus: line.prepStatus,
+            sentAt: line.sentAt,
+            readyAt: line.readyAt,
+            deliveredAt: line.deliveredAt,
+          },
+        });
+      }
+
+      for (const id of [sourceOrderId, destinationId]) {
+        const sum = await tx.orderItem.aggregate({ where: { orderId: id }, _sum: { subtotal: true } });
+        await tx.order.update({ where: { id }, data: { totalAmount: sum._sum.subtotal ?? 0 } });
+      }
+
+      return {
+        source: await tx.order.findUniqueOrThrow({ where: { id: sourceOrderId }, include: tableOrderInclude }),
+        target: await tx.order.findUniqueOrThrow({ where: { id: destinationId }, include: tableOrderInclude }),
+      };
+    });
+
+  const MAX_ATTEMPTS = 5;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run();
+    } catch (err) {
+      if (isOpenTableConflict(err)) throw tableOccupiedError();
+      if (!isTicketNumberConflict(err)) throw err;
+      if (attempt >= MAX_ATTEMPTS) {
+        throw new AppError(503, 'Could not move the items right now. Please try again.', 'ORDER_RETRY');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 80));
+    }
+  }
 }

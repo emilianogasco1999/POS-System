@@ -22,10 +22,22 @@ async function getShiftTotals(
   cashShiftId: number,
   db: Prisma.TransactionClient | typeof prisma = prisma,
 ) {
-  const [cashSales, inAgg, outAgg] = await Promise.all([
+  const [cashSales, cashParts, inAgg, outAgg] = await Promise.all([
+    // Split bills are counted by their parts below, so their order total is left out here.
     db.order.aggregate({
-      where: { tenantId, cashShiftId, status: 'paid', paymentMethod: 'cash' },
+      where: { tenantId, cashShiftId, status: 'paid', paymentMethod: 'cash', splits: { none: {} } },
       _sum: { totalAmount: true },
+    }),
+    // Cash parts of a split bill belong to the shift where the part was collected.
+    db.orderSplit.aggregate({
+      where: {
+        tenantId,
+        cashShiftId,
+        status: 'paid',
+        paymentMethod: 'cash',
+        order: { status: { not: 'cancelled' } },
+      },
+      _sum: { amount: true },
     }),
     db.cashMovement.aggregate({
       where: { tenantId, cashShiftId, type: 'in' },
@@ -38,7 +50,7 @@ async function getShiftTotals(
   ]);
 
   return {
-    paidCashSales: Number(cashSales._sum.totalAmount ?? 0),
+    paidCashSales: Number(cashSales._sum.totalAmount ?? 0) + Number(cashParts._sum.amount ?? 0),
     movementsIn: Number(inAgg._sum.amount ?? 0),
     movementsOut: Number(outAgg._sum.amount ?? 0),
   };

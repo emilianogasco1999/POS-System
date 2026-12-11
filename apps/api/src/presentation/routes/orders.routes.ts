@@ -8,6 +8,7 @@ import {
   type PaymentMethod,
 } from '@tano/shared';
 import { buildOrderItems, nextTicketNumber } from '../../application/order-builder.js';
+import { ensureNoSplits } from '../../application/table-splits.js';
 import {
   chargeOpenOrder,
   createQrAttempt,
@@ -183,6 +184,8 @@ ordersRouter.post(
     }
     // A QR on screen carries the old total: the buyer could pay it and the sale would be short.
     if (await hasPendingAttempt(tx, req.tenantId, id)) throw paymentInProgressError();
+    // Split parts were priced on the current total; new items would leave them short.
+    await ensureNoSplits(tx, req.tenantId, id);
 
     const { data, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
 
@@ -252,27 +255,43 @@ ordersRouter.post(
       await lockOrder(tx, req.tenantId, id);
       const existing = await tx.order.findFirst({
         where: { id, tenantId: req.tenantId },
-        select: { status: true, cashShift: { select: { status: true } } },
+        select: {
+          status: true,
+          channel: true,
+          tableId: true,
+          accountName: true,
+          cashShift: { select: { status: true } },
+        },
       });
       if (!existing) throw new AppError(404, 'Order not found');
 
-      if (!existing.cashShift) throw new AppError(409, 'Order has no cash shift yet');
+      // An open table/account order has no shift until it is charged: it can be cancelled without one
+      // (frees the table) as long as no part of a split bill was collected.
+      const isTableOrder = existing.channel === 'pos' && (existing.tableId !== null || existing.accountName !== null);
+      const noShiftVoid = !existing.cashShift && isTableOrder && existing.status === 'open';
+      if (!existing.cashShift && !noShiftVoid) throw new AppError(409, 'Order has no cash shift yet');
+      if (isTableOrder && (await tx.orderSplit.count({ where: { orderId: id, status: 'paid' } })) > 0) {
+        throw new AppError(409, 'Ya hay partes cobradas: no se puede anular la cuenta', 'SPLIT_PARTS_PAID');
+      }
       // A QR created after the cancel step above would still be payable.
       if (existing.status === 'open' && (await hasPendingAttempt(tx, req.tenantId, id))) {
         throw paymentInProgressError();
       }
-      const check = canVoidOrder({
-        status: existing.status,
-        cashShiftStatus: existing.cashShift.status,
-      });
-      if (!check.ok) throw new AppError(409, check.reason);
+      if (!noShiftVoid) {
+        const check = canVoidOrder({
+          status: existing.status,
+          cashShiftStatus: existing.cashShift!.status,
+        });
+        if (!check.ok) throw new AppError(409, check.reason);
+      }
 
       const { count } = await tx.order.updateMany({
         where: {
           id,
           tenantId: req.tenantId,
-          status: { in: ['open', 'paid'] },
-          cashShift: { status: 'open' },
+          ...(noShiftVoid
+            ? { status: 'open', cashShiftId: null }
+            : { status: { in: ['open', 'paid'] }, cashShift: { status: 'open' } }),
         },
         data: {
           status: 'cancelled',

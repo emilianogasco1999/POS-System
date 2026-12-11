@@ -54,4 +54,25 @@ describe('daily report domain', () => {
     expect(report.topProducts[0]!.productId).toBe(1);
     expect(report.topProducts[9]!.productId).toBe(10);
   });
+
+  it('counts a split order by its paid parts in the payment breakdown, totals stay per order', () => {
+    const report = buildDailyReport([
+      {
+        paymentMethod: 'card',
+        totalAmount: 10000,
+        splits: [
+          { paymentMethod: 'cash', amount: 3333.33 },
+          { paymentMethod: 'cash', amount: 3333.33 },
+          { paymentMethod: 'card', amount: 3333.34 },
+        ],
+        items: [{ productId: 1, productNameSnapshot: 'Fernet', quantity: 1, subtotal: 10000 }],
+      },
+      { paymentMethod: 'transfer', totalAmount: 500, items: [] },
+    ]);
+    expect(report.totalSales).toBe(10500);
+    expect(report.ordersCount).toBe(2);
+    expect(report.byPaymentMethod.cash).toBeCloseTo(6666.66, 2);
+    expect(report.byPaymentMethod.card).toBeCloseTo(3333.34, 2);
+    expect(report.byPaymentMethod.transfer).toBe(500);
+  });
 });

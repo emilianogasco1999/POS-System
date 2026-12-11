@@ -12,6 +12,15 @@ export interface TableOrderItem {
   sentAt: string;
 }
 
+export interface TableOrderSplit {
+  id: number;
+  partNumber: number;
+  amount: string | number;
+  status: 'pending' | 'paid';
+  paymentMethod: 'cash' | 'transfer' | 'card' | 'qr' | 'mp_qr' | null;
+  paidAt: string | null;
+}
+
 export interface TableOrder {
   id: number;
   ticketNumber: number;
@@ -22,6 +31,8 @@ export interface TableOrder {
   table: { id: number; name: string; area: string | null } | null;
   cashRegister: { id: number; name: string } | null;
   items: TableOrderItem[];
+  /** Equal parts of a split bill; empty when the bill is not split. */
+  splits: TableOrderSplit[];
 }
 
 export interface OrderItemInput {
@@ -63,6 +74,38 @@ export async function chargeTable(
   body: { cashRegisterId: number; paymentMethod: 'cash' | 'transfer' | 'card' | 'qr'; cashReceived?: number },
 ): Promise<void> {
   await apiClient.post(`/api/tables/orders/${orderId}/charge`, body);
+}
+
+export interface MoveItemsBody {
+  targetTableId?: number;
+  targetOrderId?: number;
+  items: Array<{ itemId: number; quantity: number }>;
+}
+
+export async function moveItems(orderId: number, body: MoveItemsBody): Promise<void> {
+  await apiClient.post(`/api/tables/orders/${orderId}/move`, body);
+}
+
+export async function splitOrder(orderId: number, parts: number): Promise<TableOrder> {
+  const res = await apiClient.post<{ data: TableOrder }>(`/api/tables/orders/${orderId}/split`, { parts });
+  return res.data.data;
+}
+
+export async function undoSplit(orderId: number): Promise<TableOrder> {
+  const res = await apiClient.delete<{ data: TableOrder }>(`/api/tables/orders/${orderId}/split`);
+  return res.data.data;
+}
+
+export async function chargeSplitPart(
+  orderId: number,
+  partNumber: number,
+  body: { cashRegisterId: number; paymentMethod: 'cash' | 'transfer' | 'card' | 'qr'; cashReceived?: number },
+): Promise<TableOrder> {
+  const res = await apiClient.post<{ data: TableOrder }>(
+    `/api/tables/orders/${orderId}/splits/${partNumber}/charge`,
+    body,
+  );
+  return res.data.data;
 }
 
 export interface TableConfig {

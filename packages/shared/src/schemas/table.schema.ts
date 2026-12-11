@@ -40,6 +40,41 @@ export const chargeTableOrderSchema = z.object({
   cashReceived: z.number().nonnegative().optional(),
 });
 
+/** Move items (whole lines or part of a line's quantity) to another table/account order or a free table. */
+export const moveItemsSchema = z
+  .object({
+    targetTableId: z.number().int().positive().optional(),
+    targetOrderId: z.number().int().positive().optional(),
+    items: z
+      .array(
+        z.object({
+          itemId: z.number().int().positive(),
+          quantity: z.number().int().min(1).max(999),
+        }),
+      )
+      .min(1, 'Select at least one item'),
+  })
+  .refine((v) => (v.targetTableId === undefined) !== (v.targetOrderId === undefined), {
+    message: 'Provide exactly one of targetTableId or targetOrderId',
+  })
+  .refine((v) => new Set(v.items.map((i) => i.itemId)).size === v.items.length, {
+    message: 'Each item can only appear once',
+    path: ['items'],
+  });
+
+export const MAX_SPLIT_PARTS = 20;
+
+/** Split the bill into equal parts (2..20). */
+export const splitOrderSchema = z.object({
+  parts: z.number().int().min(2).max(MAX_SPLIT_PARTS),
+});
+
+/** Charge one part of a split bill with a manual method (Mercado Pago QR is not available per part). */
+export const chargeSplitPartSchema = chargeTableOrderSchema;
+
+export type MoveItemsInput = z.infer<typeof moveItemsSchema>;
+export type SplitOrderInput = z.infer<typeof splitOrderSchema>;
+export type ChargeSplitPartInput = z.infer<typeof chargeSplitPartSchema>;
 export type CreateTableInput = z.infer<typeof createTableSchema>;
 export type UpdateTableInput = z.infer<typeof updateTableSchema>;
 export type OpenTableInput = z.infer<typeof openTableSchema>;

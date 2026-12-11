@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Banknote, ArrowLeftRight, CreditCard, Plus, QrCode, Search, Wallet } from 'lucide-react';
+import { Banknote, ArrowLeftRight, CreditCard, MoveRight, Plus, QrCode, Search, Split, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { MpQrDialog } from '@/components/pos/mp-qr-dialog';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,10 @@ import { apiClient } from '@/core/api/api.client';
 import { errorText, fetchMpEnabled, type ManualChargeMethod } from '@/core/api/payments';
 import { formatARS, hasPermission, usePosStore } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
+import { DeliverItemButton } from './deliver-item-button';
+import { MoveItemsDialog } from './move-items-dialog';
 import { PrepBadge } from './prep-badge';
+import { SplitBillDialog } from './split-bill-dialog';
 import {
   addItems,
   assignRegister,
@@ -54,6 +57,8 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
   const profile = usePosStore((s) => s.profile);
   const canOpen = hasPermission(profile, 'tables.open');
   const canCharge = hasPermission(profile, 'tables.charge');
+  const canMove = hasPermission(profile, 'tables.move');
+  const canSplit = hasPermission(profile, 'tables.split');
 
   const [order, setOrder] = useState<TableOrder | null>(null);
   const [products, setProducts] = useState<ProductOption[]>([]);
@@ -69,6 +74,8 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
   const [cashReceived, setCashReceived] = useState('');
   const [mpEnabled, setMpEnabled] = useState(false);
   const [mpOpen, setMpOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (orderId === null) return;
@@ -119,6 +126,7 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
   );
 
   const isOpen = order?.status === 'open';
+  const hasSplit = (order?.splits.length ?? 0) > 0;
   const total = order ? Number(order.totalAmount) : 0;
   const title = order ? (order.table?.name ?? order.accountName ?? `Cuenta #${order.ticketNumber}`) : 'Cuenta';
 
@@ -229,7 +237,9 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
                   {item.note && <p className="mt-0.5 text-xs italic text-muted-foreground">“{item.note}”</p>}
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <PrepBadge status={item.prepStatus} />
-                    {/* T2: "Marcar entregado" button goes here (visible when prepStatus === 'ready'). */}
+                    {item.prepStatus === 'ready' && (
+                      <DeliverItemButton itemId={item.id} onDone={() => void load()} />
+                    )}
                   </div>
                 </li>
               ))}
@@ -239,8 +249,17 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
               <span className="text-xl font-bold">{formatARS(total)}</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              {/* T3: "Mover ítems" and "Dividir cuenta" buttons go here. */}
-              {isOpen && canCharge && (
+              {isOpen && canMove && !hasSplit && (order?.items.length ?? 0) > 0 && (
+                <Button variant="outline" onClick={() => setMoveOpen(true)} disabled={busy} className="gap-1.5">
+                  <MoveRight className="h-4 w-4" aria-hidden /> Mover ítems
+                </Button>
+              )}
+              {isOpen && canSplit && (hasSplit || total > 0) && (
+                <Button variant="outline" onClick={() => setSplitOpen(true)} disabled={busy} className="gap-1.5">
+                  <Split className="h-4 w-4" aria-hidden /> {hasSplit ? 'Ver división' : 'Dividir cuenta'}
+                </Button>
+              )}
+              {isOpen && canCharge && !hasSplit && (
                 <Button onClick={startCharge} disabled={busy || total <= 0} className="flex-1">
                   Cobrar {formatARS(total)}
                 </Button>
@@ -248,7 +267,7 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
             </div>
           </section>
 
-          {isOpen && canOpen && (
+          {isOpen && canOpen && !hasSplit && (
             <section className="space-y-3" aria-label="Agregar productos">
               <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Agregar productos</h3>
               <div className="relative">
@@ -375,6 +394,35 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
           </div>
         </div>
       </ResponsiveDialog>
+
+      {order && (
+        <MoveItemsDialog
+          order={order}
+          open={moveOpen}
+          onClose={() => setMoveOpen(false)}
+          onMoved={() => {
+            void load();
+            onChanged();
+          }}
+        />
+      )}
+
+      {order && (
+        <SplitBillDialog
+          order={order}
+          open={splitOpen}
+          canCharge={canCharge}
+          onClose={() => setSplitOpen(false)}
+          onOrderChange={(updated) => {
+            setOrder(updated);
+            onChanged();
+            if (updated.status === 'paid') {
+              setSplitOpen(false);
+              onClose();
+            }
+          }}
+        />
+      )}
 
       {mpOpen && order && (
         <MpQrDialog

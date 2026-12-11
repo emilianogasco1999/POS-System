@@ -29,8 +29,8 @@ Rama: `feat/mvp2-own-channels` · Entrega: `ask-on-risk` · Runner: Vitest (`app
 | ID | Specs | Descripción | Ruta | Estado | Commit |
 |---|---|---|---|---|---|
 | T0 | — | Dependencia `qrcode` en la web (la instala el orquestador) | inline | ✅ hecho | `d272e82` |
-| T1 | S0 | PIN que se autorrepara. Risk: item 2 | delegado (Sonnet), paralelo con T2 | pendiente | — |
-| T2 | S1 + modelo | Migración (slug, WhatsApp, pedido web), configuración del negocio con QR, carta pública `/m/[slug]`. Risk: item 1 | delegado (Sonnet), paralelo con T1 | pendiente | — |
+| T1 | S0 | PIN que se autorrepara. Risk: item 2 | delegado (Sonnet), paralelo con T2 | ✅ hecho | `fd970e5` |
+| T2 | S1 + modelo | Migración (slug, WhatsApp, pedido web), configuración del negocio con QR, carta pública `/m/[slug]`. Risk: item 1 | delegado (Sonnet), paralelo con T1 | ✅ hecho | `968b857` |
 | T3 | S2 | Alta pública del pedido web + carrito y envío por WhatsApp. Risk: item 2 (endpoint público) | delegado (Sonnet), paralelo con T4, después de T2 | pendiente | — |
 | T4 | S3 | Bandeja de entrantes: API (aceptar/rechazar con bloqueo del turno) y UI con polling. Risk: item 4 | delegado (Sonnet), paralelo con T3, después de T2 | pendiente | — |
 | T5 | S0–S3 | Verificación independiente de la feature completa | delegado (Haiku) | pendiente | — |
@@ -42,3 +42,5 @@ Ruta: T1 ∥ T2 y luego T3 ∥ T4. Son unidades independientes con superficies d
 - **L1 (2026-12-11, usuario):** "Revisa las tareas realizadas. En principio deberiamos continuar con el MVP2 correspondiente a las conexiones de whatsapp. Controla que todo este en orden y si mi afirmacion es correcta antes de continuar"
 - **L2 (2026-12-11):** Control previo: `main` = `origin/main` (`86afca1`) con MVP0, sus correcciones y MVP1. Haiku: `tsc` OK en `shared`, `api` y `web`; 80/80 tests; 9 migraciones al día. MVP2 es "Canales propios" (carta QR, pedido web por WhatsApp, bandeja de entrantes), no solo WhatsApp. El bug del PIN trabado sigue en `pin-verifier.ts`.
 - **L3 (2026-12-11, usuario):** "Si por favor" (arrancar MVP2 con el bug del PIN como primera tarea).
+- **L4 (2026-12-11):** T1 (`fd970e5`): RED con 2 fallos (423 en lugar de 401/200). Se cambió el enfoque: el quinto intento reserva y bloquea en el mismo UPDATE, así no queda la ventana transitoria que otro pedido concurrente podría tomar como ventana nueva. Los contadores trabados de antes se autorreparan. GREEN: 82/82.
+- **L5 (2026-12-11):** T2 (`968b857`): RED 23/25 → GREEN 107/107 en 18 archivos. `migrate diff` vacío. `tsc` OK en shared, api y web. Las FKs opcionales de `Order` quedan con `ON DELETE SET NULL`. El seed fuerza `slug = bar-demo` en el tenant demo; el WhatsApp demo solo se carga al crear el tenant. Se crearon de antemano los stubs `web-order.schema.ts` e `incoming-order.schema.ts` para que T3 y T4 no editen el mismo `index.ts`.

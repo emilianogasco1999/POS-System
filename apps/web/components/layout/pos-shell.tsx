@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Armchair,
+  ClipboardList,
   BarChart3,
   ChefHat,
   CupSoda,
@@ -31,6 +32,7 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premiu
   { href: '/pos', label: 'Caja', icon: Store, permission: 'orders.create' },
   { href: '/incoming', label: 'Pedidos web', icon: Inbox, permission: 'web_orders.view' },
   { href: '/cash-registers', label: 'Cajas', icon: Armchair },
+  { href: '/cash-shifts', label: 'Turnos', icon: ClipboardList, permission: 'cash.view_expected' },
   { href: '/products', label: 'Productos', icon: CupSoda, permission: 'catalog.edit' },
   { href: '/reports', label: 'Reportes', icon: BarChart3, permission: 'reports.daily' },
   { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck, permission: 'settings.roles' },

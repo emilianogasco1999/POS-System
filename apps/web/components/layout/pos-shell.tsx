@@ -107,6 +107,18 @@ export function PosShell({
         .catch(() => undefined);
     }
 
+    // A shift remembered by this device may have been closed elsewhere (or the data reset): drop it if so.
+    const rememberedShiftId = usePosStore.getState().shift?.id ?? null;
+    if (rememberedShiftId !== null) {
+      apiClient
+        .get<{ data: Array<{ id: number }> }>('/api/cash-shifts/open')
+        .then((res) => {
+          if (ignore || usePosStore.getState().shift?.id !== rememberedShiftId) return;
+          if (!res.data.data.some((s) => s.id === rememberedShiftId)) usePosStore.getState().setShift(null);
+        })
+        .catch(() => undefined);
+    }
+
     return () => {
       ignore = true;
     };

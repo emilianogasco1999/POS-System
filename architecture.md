@@ -574,6 +574,15 @@ pnpm test               # tests de la API (Vitest)
 pnpm dev                # api :4000 y web :3000
 ```
 
+### Superadministrador de plataforma
+
+```bash
+pnpm db:seed            # en desarrollo deja además al superadministrador: superadmin@tano.local / superadmin1234
+PLATFORM_ADMIN_PASSWORD='una-clave-larga' pnpm platform:create-admin -- --email persona@tano.app --name "Nombre"
+```
+
+El comando lee la contraseña de `PLATFORM_ADMIN_PASSWORD` o la pide por consola sin mostrarla (nunca por argumento, para que no quede en el historial del shell); exige al menos 10 caracteres y rechaza emails repetidos. El seed omite al superadministrador de prueba cuando `NODE_ENV=production`. La sesión usa la cookie `tano_platform`, independiente de `tano_session`, y dura 12 horas.
+
 Los tests de integración usan la base `tano_test` (configurable con `TEST_DATABASE_URL`).
 
 ### Datos demo creíbles

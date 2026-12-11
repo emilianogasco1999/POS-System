@@ -207,6 +207,34 @@ model Session {
   @@map("sessions")
 }
 
+/// Tano staff account. Fully separate from tenants: it has no tenant and never reaches the POS.
+model PlatformAdmin {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique @db.VarChar(150)
+  name         String   @db.VarChar(80)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  sessions PlatformSession[]
+
+  @@map("platform_admins")
+}
+
+/// Platform session. Only the SHA-256 of the token is stored, same as Session.
+model PlatformSession {
+  id        Int      @id @default(autoincrement())
+  tokenHash String   @unique @map("token_hash") @db.VarChar(64)
+  adminId   Int      @map("admin_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  admin PlatformAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@map("platform_sessions")
+}
+
 model CashRegister {
   id              Int      @id @default(autoincrement())
   tenantId        Int      @map("tenant_id")

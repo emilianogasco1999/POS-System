@@ -30,6 +30,19 @@ async function main() {
     },
   });
 
+  // Dev-only platform superadmin; never created with a known password in production.
+  if (process.env.NODE_ENV !== 'production') {
+    await prisma.platformAdmin.upsert({
+      where: { email: 'superadmin@tano.local' },
+      update: {},
+      create: {
+        email: 'superadmin@tano.local',
+        name: 'Superadmin Demo',
+        passwordHash: await bcrypt.hash('superadmin1234', 10),
+      },
+    });
+  }
+
   const roles = await ensureBaseRolesForTenant(prisma, tenant.id);
 
   const existingProfiles = await prisma.profile.count({ where: { tenantId: tenant.id } });

@@ -23,6 +23,7 @@ import { paymentSettingsRouter } from './presentation/routes/payments-settings.r
 import { ordersRouter } from './presentation/routes/orders.routes.js';
 import { profilesRouter } from './presentation/routes/profiles.routes.js';
 import { publicRouter } from './presentation/routes/public.routes.js';
+import { platformAuthRouter } from './presentation/routes/platform-auth.routes.js';
 import { tenantsRouter } from './presentation/routes/tenants.routes.js';
 import { webOrdersRouter } from './presentation/routes/web-orders.routes.js';
 
@@ -50,6 +51,9 @@ export function createApp(): Express {
 
   // Public: Mercado Pago notifications (the tenant comes from the query, authenticity from x-signature).
   app.use('/api/webhooks', webhookLimiter, webhooksRouter);
+
+  // Platform (Tano staff): its own cookie and middleware, never a business session.
+  app.use('/api/platform/auth', apiLimiter, platformAuthRouter);
 
   // Everything else needs a business session; the tenant always comes from it.
   app.use('/api', apiLimiter, requireSession);

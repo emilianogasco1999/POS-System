@@ -1,0 +1,48 @@
+# Panel de superadministrador (Plataforma)
+
+Objetivo: que el equipo de Tano dé de alta bares, cree sus administradores y blanquee PINs sin tocar la base de datos (HU-R.1 reducida).
+Rama: `feat/platform-admin` · Entrega: `ask-on-risk` (previsión ~1.300 líneas, se pregunta la estrategia de cadena al publicar) · Runner: Vitest (`apps/api`), `tsc --noEmit` · Roles: Opus orquesta, Sonnet desarrolla, Haiku prueba.
+
+## Specs
+
+- **S1 Acceso de superadministrador separado.** Pedido: "Me interesa poder tener un panel supardmin para poder crear nuevos bares". Un superadministrador entra con email y contraseña en `/platform/login`. Su sesión es independiente de la de los negocios: no entra al POS de ningún bar ni ve sus ventas, y una sesión de negocio no puede llamar a `/api/platform/*` (responde `401`). Los superadministradores no se crean desde la web: se crean por consola (`pnpm platform:create-admin`). El seed de desarrollo deja uno de prueba.
+- **S2 Listado de bares.** El panel lista los negocios: nombre, email de acceso, slug, plan, estado de suscripción, cantidad de perfiles y fecha de alta.
+- **S3 Crear bar.** Pedido: "algo sencillo como poder crear bares". Un formulario crea un negocio con nombre, email y contraseña de acceso, slug de la carta (sugerido a partir del nombre y editable), WhatsApp opcional, plan (Estándar o Premium) y tope de cajas. En la misma operación crea los 6 roles base (`createTenantWithBaseRoles`), una caja "Caja Principal" y el primer perfil Administrador con su nombre y PIN. Si el email o el slug ya existen, no crea nada y explica cuál choca.
+- **S4 Crear administradores.** Pedido: "usuarios administradores". En el detalle de un bar se ven sus perfiles (nombre, rol, activo, bloqueado). El superadministrador puede agregar un perfil con rol Administrador indicando su nombre y PIN.
+- **S5 Blanqueo de PIN.** Pedido: "+ blanqueo de pin". El superadministrador define un PIN nuevo (de 4 a 6 dígitos) para cualquier perfil de un bar. El blanqueo borra los intentos fallidos y el bloqueo, y desconecta ese perfil de los dispositivos donde estaba en uso, que vuelven al selector de perfiles.
+- **S6 Registro de acciones.** *Fuera de alcance por ahora (usuario, 2026-12-11: "dejemos S6 afuera de momento").* Cada alta de bar, alta de administrador y blanqueo quedaría registrado: quién lo hizo, cuándo y sobre qué negocio y perfil.
+- Fuera de alcance de esta entrega (quedan en HU-R.1): registro de acciones (S6), suspender o cancelar un bar, cambiar de plan desde el panel, blanquear la contraseña del negocio, facturación de la suscripción.
+
+## Decisiones de diseño
+
+- **Identidad propia.** Tablas nuevas `PlatformAdmin` (email, hash de contraseña, nombre) y `PlatformSession`, con el mismo esquema que `Session` (solo se guarda el SHA-256 del token). Cookie `tano_platform` aparte de `tano_session`. No se reutiliza `Tenant` con un indicador especial: así un error en los permisos de un negocio no puede escalar a la plataforma.
+- **Rutas.** `/api/platform/auth/{login,logout,me}` y `/api/platform/tenants[...]`. Se montan antes de `app.use('/api', requireSession)` con su propio middleware `requirePlatformAdmin` y el `authLimiter` en el login. El `tenantId` de estas rutas viene de la URL, no de una sesión de negocio: es la única parte del sistema donde pasa eso.
+- **Reutilización.** El alta usa `createTenantWithBaseRoles` (`apps/api/src/application/roles/seed-base-roles.ts:42`). Los PINs y las contraseñas usan los mismos esquemas de `@tano/shared` (PIN `^\d{4,6}$`) y `bcrypt` con 10 rondas. El blanqueo hace lo mismo que el cambio de PIN de `profiles.routes.ts:215-222` (hash nuevo, `failedPinAttempts: 0`, `lockedUntil: null`) y además desvincula el perfil de sus sesiones.
+- **Web.** Una sección `/platform` fuera de `PosShell`, con su propio layout, que no usa `usePosStore`. Pantallas: login, listado, formulario de alta, detalle con perfiles, y el diálogo de blanqueo.
+
+## Tasks
+
+| ID | Specs | Tarea | Ruta | Riesgo | Estado | Commit |
+|---|---|---|---|---|---|---|
+| T1 | S1 | Migración `PlatformAdmin`, `PlatformSession`; auth de plataforma (login, logout, me, middleware); comando `platform:create-admin`; superadmin en el seed de desarrollo; tests | delegado (Sonnet, rol de desarrollador pedido por el usuario) | ítems 1 y 2 | hecho, verificación independiente en curso | — |
+| T2 | S2–S5 | API `/api/platform/tenants`: listar, crear (transacción completa), detalle con perfiles, crear administrador, blanquear PIN; tests | inline (Sonnet) | ítem 2 | pendiente | — |
+| T3 | S1–S5 | Web `/platform`: login, listado, alta, detalle y blanqueo | inline (Sonnet) | ninguno | pendiente | — |
+| T4 | S1–S5 | Verificación independiente (todo el documento) y recorrido e2e con Haiku: crear un bar, entrar con su admin, bloquear un PIN y blanquearlo | Haiku | — | pendiente | — |
+
+T1 y T2 llevan verificador independiente porque tocan autenticación y migración.
+
+## Criterios de verificación
+
+- Sesión de negocio → `/api/platform/*` = `401`. Sesión de plataforma → `/api/orders` = `401`.
+- Login de plataforma con contraseña mala = `401` con el mismo tiempo de respuesta que un email inexistente (como `tenants.routes.ts`).
+- Alta con email o slug repetido = `409` y la base sin cambios (ni roles ni caja huérfanos).
+- Bar recién creado: login con su email, selector con el perfil Administrador, PIN correcto entra y el menú completo aparece.
+- Blanqueo sobre un perfil bloqueado: el PIN nuevo entra al primer intento; el PIN viejo falla; la sesión previa de ese perfil vuelve al selector.
+- `pnpm --filter @tano/api test` completo y `tsc --noEmit` en shared, api y web.
+
+## Log
+
+- **L1 (2026-12-11, usuario):** "Me interesa poder tener un panel supardmin para poder crear nuevos bares, inclusive algo sencillo como poder crear bares y usuarios administradores + blanqueo de pin, planifiquemos esta mejora y documentemos"
+- **L2 (2026-12-11, análisis):** hoy no existe rol de plataforma ni ruta que cree negocios; solo los seeds. Ya existen `createTenantWithBaseRoles` y, dentro de cada bar, el alta de perfiles y el cambio de PIN con `settings.users` (`profiles.routes.ts:160-230`). Plan escrito; la implementación espera la confirmación del usuario.
+- **L3 (2026-12-11, usuario):** "Arranquemos con T1, dejemos S6 afuera de momento"
+- **L4 (2026-12-11, T1):** Sonnet implementó T1. RED: 9/10 tests fallaron antes de implementar. GREEN: `platform-auth.test.ts` 10/10 y suite completa 300/300; `tsc` de shared y api OK. Migración generada con `prisma migrate diff` (no hay `.env` en el repo) y aplicada a la base de desarrollo con `DATABASE_URL` explícita. Chequeo del orquestador: consola crea `superadmin@tano.local`, rechaza el email repetido (sin distinguir mayúsculas); en la API en vivo login y `/me` responden 200, la cookie de plataforma recibe 401 en `/api/orders` y la contraseña errónea, 401.

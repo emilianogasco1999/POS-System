@@ -16,11 +16,19 @@ Rama: `feat/demo-closing` · Entrega: `ask-on-risk` · Runner: Vitest (`apps/api
 | ID | Specs | Descripción | Ruta | Estado | Commit |
 |---|---|---|---|---|---|
 | T1 | S2, S3 | Login y turno recordado | inline (Opus) | ✅ hecho | ver rama |
-| T2 | S1 | Historial de turnos (API + web) | delegado (Sonnet), paralelo con T3 | pendiente | — |
-| T3 | S4 | Negocio Estándar en el seed demo | delegado (Sonnet), paralelo con T2 | pendiente | — |
-| T4 | S1–S4 | Recorrido en navegador por plan | delegado (Haiku) | pendiente | — |
+| T2 | S1 | Historial de turnos (API + web) | delegado (Sonnet), paralelo con T3 | ✅ hecho (RED 5/5) | `df774d1` |
+| T3 | S4 | Negocio Estándar en el seed demo | delegado (Sonnet), paralelo con T2 | ✅ hecho (sin RED: refactor antes de tests) | `dc838db` |
+| T4 | S1–S4 | Recorrido en navegador por plan | delegado (Haiku) | ✅ sin fallas | — |
 
 ## Log
 
 - **L1 (2026-12-11, usuario):** "No es necesario mostrar en produccion como tal, luego realizare un despliegue. Necesito solucionar estos puntos y luego me vas a brindar un detalle de cada plan del sistema (que tiene cada uno) y usuarios de prueba con cada plan para hacer un recorrido"
 - **L2:** "Lucía aparece dos veces" era el selector desplegado debajo de la tarjeta del perfil elegido, con la etiqueta errónea "Turno activo". "Turno #1 vs #47" venía de un turno guardado en el navegador antes de regenerar la demo.
+- **L3 (2026-12-11):** T4 (Haiku) sin fallas en los dos planes.
+  - Login, turno recordado y Turnos: el arqueo del turno #105 es coherente.
+  - Roles: el Cajero y el Mozo no ven Turnos.
+  - En el negocio Estándar, Mesas, Barra y Cocina aparecen bloqueadas con la invitación a Premium.
+  - Ajuste: el reporte oculta "QR Mercado Pago" cuando no se usó.
+  - "Pago QR" es el QR manual, distinto del de Mercado Pago.
+  - La lista de perfiles desplegada debajo del perfil elegido es el comportamiento normal de un selector.
+  - Suite: 290/290.

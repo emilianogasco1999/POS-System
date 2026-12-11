@@ -29,9 +29,21 @@ Rama: `feat/demo-data` · Entrega: `ask-on-risk` · Runner: Vitest (`apps/api`),
 
 | ID | Specs | Descripción | Ruta | Estado | Commit |
 |---|---|---|---|---|---|
-| T1 | S1, S2 | Script `seed-demo` y jornada del reporte | delegado (Sonnet) | pendiente | — |
-| T2 | S1–S2 | Verificación con el navegador recorriendo la demo | delegado (Haiku) | pendiente | — |
+| T1 | S1, S2 | Script `seed-demo` y jornada del reporte | delegado (Sonnet) | ✅ hecho | `c012be4` |
+| T2 | S1–S2 | Verificación con el navegador recorriendo la demo | delegado (Haiku) | ✅ con observaciones | navegación por permisos en el commit de cierre |
 
 ## Log
 
 - **L1 (2026-12-11, usuario):** "si" (seguir con la Demo después de mergear MVP4, PR #3 `b40b5d5`).
+- **L2 (2026-12-11):** T1 (`c012be4`).
+  - RED: 3/3 tests de jornada fallando antes de implementar; GREEN 279/279.
+  - Seed en ~1 s, determinista. 1.284 pedidos en 15 jornadas, 23 turnos (8 con diferencia), 171 cobros por QR de Mercado Pago aprobados.
+- **L3 (2026-12-11):** QA de T2 (Haiku).
+  - Pasan catálogo, mesas, comandas, bandeja web, reportes por jornada y los chequeos SQL (totales, partes, tickets y QR con 0 inconsistencias).
+  - Corregido: Mozo y Cocina veían todo el menú. Ahora la navegación se filtra por permiso y "Nueva Caja" exige `settings.cash_registers`.
+  - Pendiente para el Cierre:
+    - No hay historial de turnos cerrados en la UI.
+    - La tarjeta ilustrativa del login muestra cifras fijas.
+    - Lucía aparece dos veces en el selector del login.
+    - "Turno #1" en el banner y "Turno #47" en la tarjeta.
+    - La demo debe presentarse con un build de producción.

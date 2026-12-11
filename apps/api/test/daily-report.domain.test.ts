@@ -30,6 +30,7 @@ describe('daily report domain', () => {
       transfer: 0,
       card: 0,
       qr: 5000,
+      mp_qr: 0,
     });
     expect(report.topProducts[0]).toMatchObject({
       productId: 1,

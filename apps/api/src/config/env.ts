@@ -10,6 +10,11 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  /** Base64 of 32 bytes (AES-256-GCM key for stored Mercado Pago credentials). Without it, linking answers 503. */
+  MP_CREDENTIALS_KEY: z.string().min(1).optional(),
+  MP_API_BASE_URL: z.string().url().default('https://api.mercadopago.com'),
+  /** Public base URL of this API, used to show the webhook URL to paste in Mercado Pago. */
+  PUBLIC_API_URL: z.string().url().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

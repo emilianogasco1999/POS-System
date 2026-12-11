@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PaymentMethod } from '@tano/shared';
 import { toast } from 'sonner';
+import { MpQrDialog } from '@/components/pos/mp-qr-dialog';
 import { PosShell } from '@/components/layout/pos-shell';
 import { IncomingOrderCard, type IncomingOrder } from '@/components/pos/incoming-order-card';
 import { Button } from '@/components/ui/button';
@@ -10,15 +11,25 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { apiClient } from '@/core/api/api.client';
+import { fetchMpEnabled, type MpPayment } from '@/core/api/payments';
 import { formatARS, hasPermission, usePosStore } from '@/core/store/pos.store';
 
 const POLL_INTERVAL_MS = 10_000;
+
+/** mp_qr is not a manual method: it opens the Mercado Pago QR dialog instead. */
+const MANUAL_METHODS = (Object.keys({
+  cash: 0,
+  transfer: 0,
+  card: 0,
+  qr: 0,
+}) as PaymentMethod[]);
 
 const METHOD_LABELS: Record<PaymentMethod, string> = {
   cash: 'Efectivo',
   transfer: 'Transferencia',
   card: 'Tarjeta',
   qr: 'QR',
+  mp_qr: 'QR Mercado Pago',
 };
 
 interface OpenShiftRegister {
@@ -54,6 +65,21 @@ export default function IncomingOrdersPage() {
   const [chargeTarget, setChargeTarget] = useState<IncomingOrder | null>(null);
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [cashReceived, setCashReceived] = useState('');
+
+  const [mpEnabled, setMpEnabled] = useState(false);
+  const [mpTarget, setMpTarget] = useState<{ order: IncomingOrder; payment: MpPayment | null } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let ignore = false;
+    void fetchMpEnabled().then((enabled) => {
+      if (!ignore) setMpEnabled(enabled);
+    });
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -138,6 +164,11 @@ export default function IncomingOrdersPage() {
 
   const confirmCharge = async () => {
     if (!chargeTarget) return;
+    if (method === 'mp_qr') {
+      setMpTarget({ order: chargeTarget, payment: null });
+      setChargeTarget(null);
+      return;
+    }
     const total = Number(chargeTarget.totalAmount);
     const received = Number.parseFloat(cashReceived);
     if (method === 'cash' && !(received >= total)) {
@@ -291,7 +322,7 @@ export default function IncomingOrdersPage() {
       >
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2">
-            {(Object.keys(METHOD_LABELS) as PaymentMethod[]).map((m) => (
+            {(mpEnabled ? [...MANUAL_METHODS, 'mp_qr' as PaymentMethod] : MANUAL_METHODS).map((m) => (
               <Button
                 key={m}
                 type="button"
@@ -319,11 +350,27 @@ export default function IncomingOrdersPage() {
               Cancelar
             </Button>
             <Button onClick={confirmCharge} disabled={busyId !== null}>
-              Confirmar cobro
+              {method === 'mp_qr' ? 'Mostrar QR' : 'Confirmar cobro'}
             </Button>
           </div>
         </div>
       </ResponsiveDialog>
+
+      {mpTarget && (
+        <MpQrDialog
+          open
+          orderId={mpTarget.order.id}
+          amount={Number(mpTarget.order.totalAmount)}
+          payment={mpTarget.payment}
+          onPaymentChange={(payment) => setMpTarget((cur) => (cur ? { ...cur, payment } : cur))}
+          onPaid={() => {
+            toast.success(`Pedido #${mpTarget.order.ticketNumber} cobrado`);
+            setMpTarget(null);
+            void load();
+          }}
+          onClose={() => setMpTarget(null)}
+        />
+      )}
     </PosShell>
   );
 }

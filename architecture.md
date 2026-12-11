@@ -99,17 +99,25 @@ flowchart LR
 | GET | `/api/cash-shifts/:id/summary` | Resumen del turno (respeta arqueo ciego sin `cash.view_expected`) |
 | GET · POST | `/api/cash-shifts/:id/movements` | Ingresos y egresos de efectivo del turno |
 | POST | `/api/cash-shifts/:id/close` | Cerrar turno; bloquea la fila del turno y responde `409 OPEN_ORDERS` si quedan pedidos `open` o `pending` |
-| GET · POST | `/api/orders` | Listar ventas y crear una venta de mostrador (nace `paid`) |
+| GET · POST | `/api/orders` | Listar ventas y crear una venta de mostrador (nace `paid`; con `paymentMethod: mp_qr` nace `open` hasta que se apruebe el pago) |
 | POST | `/api/orders/:id/items` | Agregar ítems a un pedido `open` o `pending`; `409` si está `paid` o `cancelled` |
+| POST | `/api/orders/:id/mp-qr` | Crea (o devuelve el vigente) intento de cobro QR de Mercado Pago de una venta `open`: `201 { id, orderId, status, amount, qrData, expiresAt }`; crea la caja (POS) de Mercado Pago de forma perezosa; `409 MP_NOT_LINKED` sin vínculo, `409` si el turno cerró |
+| POST | `/api/orders/:id/charge` | Cobra una venta `open` (POS o web aceptada) con `cash\|transfer\|card\|qr` (nunca `mp_qr`); cancela antes cualquier QR pendiente; `400` si el efectivo no cubre el total, `409` si el turno cerró |
+| GET | `/api/payments/:id` | Estado del intento (`pending\|approved\|cancelled\|expired\|failed`); si está `pending` consulta a Mercado Pago y, si pagó, aprueba (la venta pasa a `paid` con medio `mp_qr`); una caída de Mercado Pago no rompe la consulta |
+| POST | `/api/payments/:id/cancel` | Cancela un intento `pending` (la venta sigue `open` para cobrarla con otro medio); `409 PAYMENT_ALREADY_APPROVED` con el pago aprobado si el cliente pagó antes |
+| — | Cobrar con otro medio, anular una venta `open` o agregar ítems con un QR `pending` | Cobrar/anular cancelan antes el QR en Mercado Pago: `409 PAYMENT_ALREADY_APPROVED` si ya pagó, `503 MP_CANCEL_FAILED` si no se pudo cancelar (no se cobra). Agregar ítems: `409 PAYMENT_IN_PROGRESS`. Un pago aprobado sin venta cerrable queda con `needsReview` |
+| POST | `/api/webhooks/mercadopago?tenant=<slug>` | Notificación pública de Mercado Pago: valida `x-signature` si el negocio guardó secret (`401`), nunca confía en el cuerpo (relee la orden con `getOrder`), idempotente; `404` si el negocio no existe, `503` si Mercado Pago no responde (para que reintente) |
 | POST | `/api/orders/:id/void` | Anular una venta (`orders.void` o PIN supervisor) |
 | GET | `/api/reports/daily` | Reporte del día por medio de pago y top 10 productos |
 | GET · PATCH | `/api/tenants/settings` | Slug de la carta y número de WhatsApp del negocio (`settings.business`; `409 SLUG_TAKEN`) |
 | GET | `/api/public/menu/:slug` | Carta pública sin sesión: productos disponibles por categoría; `404` si el slug no existe o el negocio está cancelado |
 | POST | `/api/public/menu/:slug/orders` | Pedido web sin sesión: se guarda `pending` (canal `web`, sin caja ni turno) y devuelve `whatsappUrl` (`wa.me`); `409 ORDERING_DISABLED` sin WhatsApp |
+| GET | `/api/payment-settings/status` | `{ mercadoPagoEnabled }`: si el POS puede ofrecer "QR Mercado Pago" (cualquier operador) |
+| GET · PUT · DELETE | `/api/payment-settings/mercadopago` | Estado del vínculo (solo últimos 4 del token, nunca el token ni el secret), vincular con token pegado (valida contra Mercado Pago, crea la sucursal, guarda cifrado) y desvincular (`settings.business`; `400 MP_INVALID_TOKEN`, `502 MP_UNAVAILABLE`, `503 MP_NOT_CONFIGURED`) |
 | GET | `/api/web-orders` | Bandeja de pedidos web `pending` y `open` (`web_orders.view`); la web la consulta cada 10 s |
 | POST | `/api/web-orders/:id/accept` | Acepta (`pending` → `open`) asignando caja, turno abierto y cajero; bloquea la fila del turno (`FOR UPDATE`) para no cruzarse con el cierre |
 | POST | `/api/web-orders/:id/reject` | Rechaza (`pending` → `cancelled`) con motivo opcional |
-| POST | `/api/web-orders/:id/charge` | Cobra un pedido web aceptado (`open` → `paid`); `409` si su turno ya cerró |
+| POST | `/api/web-orders/:id/charge` | Cobra un pedido web aceptado (`open` → `paid`) con la misma lógica que `/api/orders/:id/charge`; `409` si su turno ya cerró |
 
 ### 4.3 Esquema de datos actual
 
@@ -136,6 +144,7 @@ erDiagram
   CashShift ||--o{ Order : agrupa
   Profile ||--o{ CashShift : "abre/cierra"
   Profile ||--o{ Order : crea
+  Order ||--o{ Payment : cobra
   Order ||--|{ OrderItem : contiene
   Product ||--o{ OrderItem : vendido_en
   Tenant {
@@ -204,13 +213,27 @@ erDiagram
     int id PK
     int cashRegisterId FK
     int ticketNumber "único por negocio"
-    enum paymentMethod "cash|transfer|card|qr"
+    enum paymentMethod "cash|transfer|card|qr|mp_qr"
     decimal totalAmount
     enum status "open|pending|paid|cancelled"
     datetime cancelledAt
     int cancelledById FK
     int authorizedById FK
     string cancelReason
+  }
+  Payment {
+    int id PK
+    int tenantId FK
+    int orderId FK
+    enum method "mp_qr"
+    enum status "pending|approved|cancelled|expired|failed"
+    decimal amount
+    string mpOrderId UK "orden de Mercado Pago"
+    string idempotencyKey UK
+    string qrData "texto EMVCo que la web dibuja como QR"
+    datetime expiresAt
+    datetime approvedAt
+    string mpPaymentId
   }
   OrderItem {
     int id PK
@@ -427,10 +450,10 @@ erDiagram
   Payment {
     int id PK
     int orderId FK
-    enum method "cash|transfer|card|mp_qr"
+    enum method "mp_qr"
     decimal amount
-    enum status "pending|approved|rejected|cancelled"
-    string externalId "id de Mercado Pago"
+    enum status "pending|approved|cancelled|expired|failed"
+    string mpOrderId "id de Mercado Pago"
   }
 ```
 
@@ -498,6 +521,9 @@ POSTGRES_PORT=5433          # 5433 si ya hay un Postgres local en 5432
 DATABASE_URL=postgresql://postgres:postgres@localhost:5433/tano?schema=public
 PORT=4000
 CORS_ORIGIN=http://localhost:3000
+MP_CREDENTIALS_KEY=            # base64 de 32 bytes (openssl rand -base64 32); sin ella no se puede vincular Mercado Pago (503)
+# PUBLIC_API_URL=https://api.tudominio.com   # opcional: base de la URL del webhook que se muestra en /settings
+# MP_API_BASE_URL=https://api.mercadopago.com
 ```
 
 ```bash

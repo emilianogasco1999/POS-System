@@ -1,11 +1,23 @@
-import { Router, type Router as ExpressRouter } from 'express';
+import { Router, type Response, type Router as ExpressRouter } from 'express';
 import {
   addOrderItemsSchema,
+  chargeOrderSchema,
   createOrderSchema,
   EDITABLE_ORDER_STATUS,
   voidOrderSchema,
+  type PaymentMethod,
 } from '@tano/shared';
 import { buildOrderItems, nextTicketNumber } from '../../application/order-builder.js';
+import {
+  chargeOpenOrder,
+  createQrAttempt,
+  ensureNoPayableAttempts,
+  hasPendingAttempt,
+  lockOrder,
+  PaymentAlreadyApprovedError,
+  paymentInProgressError,
+  toPaymentView,
+} from '../../application/qr-payments.js';
 import { canVoidOrder, normalizeItemNote } from '../../domain/order.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
@@ -13,6 +25,11 @@ import { requirePermission, requirePermissionOrPin } from '../middlewares/permis
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const ordersRouter: ExpressRouter = Router();
+
+/** 409 carrying the approved payment, so the client can show the sale as paid. */
+function sendAlreadyApproved(res: Response, err: PaymentAlreadyApprovedError): void {
+  res.status(409).json({ error: err.message, code: err.code, data: toPaymentView(err.payment) });
+}
 
 const orderInclude = {
   cashRegister: { select: { id: true, name: true } },
@@ -49,7 +66,7 @@ ordersRouter.get('/', requirePermission('orders.create', 'orders.reprint', 'orde
  * /api/orders:
  *   post:
  *     tags: [Orders]
- *     summary: Create a counter sale paid on the spot (status paid) with a correlative ticket number
+ *     summary: Create a counter sale with a correlative ticket number (paid on the spot, or open when paymentMethod is mp_qr)
  *     requestBody:
  *       required: true
  *       content:
@@ -60,7 +77,7 @@ ordersRouter.get('/', requirePermission('orders.create', 'orders.reprint', 'orde
  *             properties:
  *               cashRegisterId: { type: integer, example: 1 }
  *               cashShiftId: { type: integer, example: 1 }
- *               paymentMethod: { type: string, enum: [cash, transfer, card, qr], example: "cash" }
+ *               paymentMethod: { type: string, enum: [cash, transfer, card, qr, mp_qr], example: "cash" }
  *               items:
  *                 type: array
  *                 items:
@@ -80,7 +97,7 @@ ordersRouter.post(
   const { cashRegisterId, cashShiftId, paymentMethod, items } = req.body as {
     cashRegisterId: number;
     cashShiftId: number;
-    paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
+    paymentMethod: PaymentMethod;
     items: Array<{ productId: number; quantity: number; note?: string | null }>;
   };
 
@@ -105,7 +122,8 @@ ordersRouter.post(
         ticketNumber,
         paymentMethod,
         totalAmount,
-        status: 'paid',
+        // A Mercado Pago QR sale is only paid once the buyer's payment is approved.
+        status: paymentMethod === 'mp_qr' ? 'open' : 'paid',
         items: { create: orderItemsData },
       },
       include: orderInclude,
@@ -146,6 +164,7 @@ ordersRouter.post(
   };
 
   const updated = await prisma.$transaction(async (tx) => {
+    await lockOrder(tx, req.tenantId, id);
     // Resolve the order first so a missing or foreign order is a 404 regardless of the products sent.
     const order = await tx.order.findFirst({
       where: { id, tenantId: req.tenantId },
@@ -158,6 +177,8 @@ ordersRouter.post(
     if (order.cashShift?.status !== 'open') {
       throw new AppError(409, 'The cash shift of this order is closed');
     }
+    // A QR on screen carries the old total: the buyer could pay it and the sale would be short.
+    if (await hasPendingAttempt(tx, req.tenantId, id)) throw paymentInProgressError();
 
     const { data, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
 
@@ -208,7 +229,20 @@ ordersRouter.post(
     if (!Number.isInteger(id)) throw new AppError(400, 'Invalid order ID');
     const { reason } = req.body as { reason?: string | null };
 
+    // An open order may have a QR the buyer could still pay: end it at the gateway before voiding.
+    try {
+      const current = await prisma.order.findFirst({ where: { id, tenantId: req.tenantId }, select: { status: true } });
+      if (current?.status === 'open') await ensureNoPayableAttempts(req.tenantId, id);
+    } catch (err) {
+      if (err instanceof PaymentAlreadyApprovedError) {
+        sendAlreadyApproved(res, err);
+        return;
+      }
+      throw err;
+    }
+
     const voided = await prisma.$transaction(async (tx) => {
+      await lockOrder(tx, req.tenantId, id);
       const existing = await tx.order.findFirst({
         where: { id, tenantId: req.tenantId },
         select: { status: true, cashShift: { select: { status: true } } },
@@ -216,6 +250,10 @@ ordersRouter.post(
       if (!existing) throw new AppError(404, 'Order not found');
 
       if (!existing.cashShift) throw new AppError(409, 'Order has no cash shift yet');
+      // A QR created after the cancel step above would still be payable.
+      if (existing.status === 'open' && (await hasPendingAttempt(tx, req.tenantId, id))) {
+        throw paymentInProgressError();
+      }
       const check = canVoidOrder({
         status: existing.status,
         cashShiftStatus: existing.cashShift.status,
@@ -245,5 +283,70 @@ ordersRouter.post(
     });
 
     res.json({ data: voided });
+  },
+);
+
+/**
+ * @openapi
+ * /api/orders/{id}/mp-qr:
+ *   post:
+ *     tags: [Orders]
+ *     summary: Creates (or returns the live) Mercado Pago QR attempt of an open order
+ *     responses:
+ *       201:
+ *         description: "{ data: { id, orderId, status: pending, amount, qrData, expiresAt } }"
+ *       404: { description: Order not found }
+ *       409: { description: "Order not open, shift closed, or MP_NOT_LINKED" }
+ */
+ordersRouter.post('/:id/mp-qr', requirePermission('orders.create'), async (req, res) => {
+  const id = Number.parseInt(String(req.params.id), 10);
+  if (!Number.isInteger(id)) throw new AppError(400, 'Invalid order ID');
+  const { payment } = await createQrAttempt(req.tenantId, id);
+  res.status(201).json({ data: toPaymentView(payment) });
+});
+
+/**
+ * @openapi
+ * /api/orders/{id}/charge:
+ *   post:
+ *     tags: [Orders]
+ *     summary: Charges an open order with a manual method (open -> paid) while its shift is open
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [paymentMethod]
+ *             properties:
+ *               paymentMethod: { type: string, enum: [cash, transfer, card, qr] }
+ *               cashReceived: { type: number }
+ *     responses:
+ *       200: { description: Order paid }
+ *       400: { description: Cash received is lower than the total, or mp_qr requested }
+ *       404: { description: Order not found }
+ *       409: { description: Order not open, or its cash shift is closed }
+ */
+ordersRouter.post(
+  '/:id/charge',
+  requirePermission('orders.create'),
+  validateRequest(chargeOrderSchema),
+  async (req, res) => {
+    const id = Number.parseInt(String(req.params.id), 10);
+    if (!Number.isInteger(id)) throw new AppError(400, 'Invalid order ID');
+    const { paymentMethod, cashReceived } = req.body as {
+      paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
+      cashReceived?: number;
+    };
+    try {
+      const paid = await chargeOpenOrder({ tenantId: req.tenantId, orderId: id, paymentMethod, cashReceived });
+      res.json({ data: paid });
+    } catch (err) {
+      if (err instanceof PaymentAlreadyApprovedError) {
+        sendAlreadyApproved(res, err);
+        return;
+      }
+      throw err;
+    }
   },
 );

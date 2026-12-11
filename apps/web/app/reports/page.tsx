@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { PaymentMethod } from '@tano/shared';
+import { PAYMENT_METHOD, type PaymentMethod } from '@tano/shared';
 import { BarChart3, Lock, Receipt, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { PosShell } from '@/components/layout/pos-shell';
@@ -29,6 +29,7 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
   transfer: 'Transferencia',
   card: 'Tarjeta',
   qr: 'QR',
+  mp_qr: 'QR Mercado Pago',
 };
 
 function todayLocalDate(): string {
@@ -134,8 +135,8 @@ export default function ReportsPage() {
 
             <section className="rounded-2xl border border-border bg-card p-5">
               <h2 className="mb-3 text-base font-bold">Ventas por medio de pago</h2>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {(['cash', 'transfer', 'card', 'qr'] as const).map((method) => (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {PAYMENT_METHOD.map((method) => (
                   <div
                     key={method}
                     className="rounded-xl border border-border bg-background p-3.5"

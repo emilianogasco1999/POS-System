@@ -6,7 +6,10 @@ export function authErrorMessage(err: unknown, kind: 'business' | 'pin'): string
   const status = (err as { response?: { status?: number } })?.response?.status;
 
   if (status === 429) {
-    return 'Demasiados intentos fallidos desde este dispositivo. Se podrá volver a intentar en unos minutos.';
+    // The PIN limit counts per device; the business login limit counts per network (IP).
+    return kind === 'pin'
+      ? 'Demasiados intentos fallidos desde este dispositivo. Se podrá volver a intentar en unos minutos.'
+      : 'Demasiados intentos fallidos desde esta red. Se podrá volver a intentar en unos minutos.';
   }
   if (status === 423) {
     return 'Este perfil está bloqueado por demasiados PIN incorrectos. Se desbloquea en unos minutos, o un administrador de Tano puede blanquear el PIN.';

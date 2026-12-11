@@ -24,10 +24,10 @@ Rama: `feat/mvp3-mercadopago-qr` · Entrega: `ask-on-risk` · Runner: Vitest (`a
 
 | ID | Specs | Descripción | Ruta | Estado | Commit |
 |---|---|---|---|---|---|
-| T1 | S1 | Cifrado de credenciales, puerto y adaptador de Mercado Pago, vinculación y desvinculación (API), sección Mercado Pago en `/settings`. Risk: item 2 (credenciales) | delegado (Sonnet) | pendiente | — |
-| T2 | S2 | API de cobro con QR: intentos de pago, consulta de estado, cancelación, cobro de ventas abiertas con otro medio, webhook idempotente. Risk: item 2, item 4 | delegado (Sonnet), paralelo con T3, después de T1 | pendiente | — |
-| T3 | S1.1, S2 | Web: medio "QR Mercado Pago" en el POS, modal con el QR, consulta cada 3 s, cancelar e imprimir | delegado (Sonnet), paralelo con T2, después de T1 | pendiente | — |
-| T4 | S1–S2 | Verificación independiente y prueba en navegador | delegado (Haiku) | pendiente | — |
+| T1 | S1 | Cifrado de credenciales, puerto y adaptador de Mercado Pago, vinculación y desvinculación (API), sección Mercado Pago en `/settings`. Risk: item 2 (credenciales) | delegado (Sonnet) | ✅ hecho | `d39f53a`, `c8ddbe2` |
+| T2 | S2 | API de cobro con QR: intentos de pago, consulta de estado, cancelación, cobro de ventas abiertas con otro medio, webhook idempotente. Risk: item 2, item 4 | delegado (Sonnet), paralelo con T3, después de T1 | ✅ hecho | `e36a6f6`, `c484c04` |
+| T3 | S1.1, S2 | Web: medio "QR Mercado Pago" en el POS, modal con el QR, consulta cada 3 s, cancelar e imprimir | delegado (Sonnet), paralelo con T2, después de T1 | ✅ hecho | `5f7d258`, `c484c04` |
+| T4 | S1–S2 | Verificación independiente y prueba en navegador | delegado (Haiku) | ✅ con mock; falta la prueba real en sandbox | — |
 
 Ruta: T1 primero (T2 y T3 dependen del adaptador y del contrato), después T2 ∥ T3 con superficies disjuntas. Cada desarrollador usa su propia base de tests.
 
@@ -44,3 +44,22 @@ Ruta: T1 primero (T2 y T3 dependen del adaptador y del contrato), después T2 �
   - Para pruebas no hay simulador de pago: se escanea con la app logueada como comprador de prueba.
   - OAuth queda en el roadmap.
 - **L4 (2026-12-11):** MVP2 mergeado a `main` como squash (`1ff26f1`, PR #1).
+- **L5 (2026-12-11):** T1 (`d39f53a`): vinculación con token cifrado AES-256-GCM, puerto `PaymentGateway`, adaptador HTTP y registro con fake. Suite en 147/147. `c8ddbe2` agrega `mp_qr` a los enums y las etiquetas compartidas. T3 (`5f7d258`): POS y bandeja con el modal del QR. T2 (`e36a6f6`): cobro con QR, consulta, cancelación, cobro con otro medio y webhook con firma. Suite en 182/182.
+- **L6 (2026-12-11):** verificación de T4 (Haiku). S1 cumple; S2 parcial, con tres bloqueantes de dinero:
+  - D1: el cobro manual seguía aunque fallara la cancelación del QR.
+  - D2: anular dejaba vivo el QR.
+  - D3: agregar ítems dejaba el QR con el monto viejo.
+  También salieron no bloqueantes: D4 (dos QR concurrentes), D5 (vencimiento local sin consultar a Mercado Pago), D6 (sin consulta con el modal cerrado) y D7 (webhook sin límite). La prueba en navegador contra un Mercado Pago simulado local, que vive en el scratchpad y no en el repo, sumó E1 ("Ver QR" deja de consultar) y E2 (Reportes no muestra `mp_qr`).
+- **L7 (2026-12-11):** un solo lote de corrección en `c484c04`. RED con 11 tests, GREEN con 195/195:
+  - Se cancela en Mercado Pago antes de cobrar con otro medio o anular. Si ya se pagó, se aprueba y responde `409 PAYMENT_ALREADY_APPROVED`; si la cancelación falla, responde `503 MP_CANCEL_FAILED`.
+  - Agregar ítems con un QR pendiente responde `409 PAYMENT_IN_PROGRESS`.
+  - Se toma `FOR UPDATE` sobre la orden al crear el QR.
+  - Se agrega `payments.needs_review`.
+  - El vencimiento se confirma con Mercado Pago antes de marcarse.
+  - El POS consulta el pago desde la página.
+  - Se agrega `webhookLimiter`.
+  - Los mensajes quedan en castellano y Reportes recorre todos los medios.
+  Recheck (Haiku): D1, D2 y D3 corregidos con tests; E1/D6 y E2 bien en el navegador. Una aprobación por polling tardó unos 20 s, cuando lo esperado eran 3 a 6 s; queda para revisar en la prueba real.
+- **L8 (2026-12-11):** notas para producción:
+  - Si cambia `MP_CREDENTIALS_KEY`, los tokens guardados dejan de descifrarse y cada negocio tiene que volver a vincularse. Hay que documentarlo y decidir si se agrega rotación.
+  - Pendiente: prueba real en el sandbox de Mercado Pago, con el token del vendedor de prueba pegado en Configuración y el pago escaneando con el comprador de prueba. Sirve para confirmar el cuerpo real de `/v1/orders`, la sucursal y la caja (`street_name` y `fixed_amount`), y qué pasa si se paga después de cancelar.

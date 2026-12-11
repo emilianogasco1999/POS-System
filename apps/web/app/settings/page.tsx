@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Copy, Download } from 'lucide-react';
 import QRCode from 'qrcode';
 import { toast } from 'sonner';
-import { updateBusinessSettingsSchema } from '@tano/shared';
+import { linkMercadoPagoSchema, updateBusinessSettingsSchema, type MercadoPagoLinkStatus } from '@tano/shared';
 import { PosShell } from '@/components/layout/pos-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,6 +15,167 @@ interface BusinessSettings {
   slug: string;
   whatsappNumber: string | null;
   businessName: string;
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  const data = (err as { response?: { data?: { code?: string; error?: string } } })?.response?.data;
+  if (data?.code === 'MP_INVALID_TOKEN') return 'Mercado Pago no aceptó el access token. Revisá que sea el de producción.';
+  if (data?.code === 'MP_NOT_CONFIGURED') return 'Mercado Pago no está configurado en el servidor.';
+  if (data?.code === 'MP_UNAVAILABLE') return 'Mercado Pago no responde. Probá de nuevo en unos minutos.';
+  return data?.error ?? fallback;
+}
+
+function MercadoPagoSection() {
+  const [link, setLink] = useState<MercadoPagoLinkStatus | null>(null);
+  const [accessToken, setAccessToken] = useState('');
+  const [webhookSecret, setWebhookSecret] = useState('');
+  const [city, setCity] = useState('San Miguel de Tucumán');
+  const [state, setState] = useState('Tucumán');
+  const [latitude, setLatitude] = useState('-26.8241');
+  const [longitude, setLongitude] = useState('-65.2226');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    apiClient
+      .get<{ data: MercadoPagoLinkStatus }>('/api/payment-settings/mercadopago')
+      .then((res) => setLink(res.data.data))
+      .catch(() => toast.error('No se pudo cargar Mercado Pago'));
+  }, []);
+
+  const handleLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = linkMercadoPagoSchema.safeParse({
+      accessToken,
+      webhookSecret: webhookSecret.trim() === '' ? undefined : webhookSecret,
+      store: { city, state, latitude: Number(latitude), longitude: Number(longitude) },
+    });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? 'Datos inválidos');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await apiClient.put<{ data: MercadoPagoLinkStatus }>('/api/payment-settings/mercadopago', parsed.data);
+      setLink(res.data.data);
+      // Never keep the token in the page after saving.
+      setAccessToken('');
+      setWebhookSecret('');
+      toast.success('Mercado Pago vinculado');
+    } catch (err: unknown) {
+      toast.error(errorMessage(err, 'No se pudo vincular Mercado Pago'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUnlink = async () => {
+    if (!window.confirm('¿Desvincular Mercado Pago? Dejarás de poder cobrar con QR hasta volver a vincularlo.')) return;
+    try {
+      const res = await apiClient.delete<{ data: MercadoPagoLinkStatus }>('/api/payment-settings/mercadopago');
+      setLink(res.data.data);
+      toast.success('Mercado Pago desvinculado');
+    } catch (err: unknown) {
+      toast.error(errorMessage(err, 'No se pudo desvincular'));
+    }
+  };
+
+  const copyWebhook = async () => {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.webhookUrl);
+      toast.success('Dirección copiada');
+    } catch {
+      toast.error('No se pudo copiar');
+    }
+  };
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-border bg-card p-5 lg:col-span-2">
+      <div>
+        <h2 className="text-base font-bold">Mercado Pago</h2>
+        <p className="text-sm text-muted-foreground">Cobrá con QR por el monto exacto de cada venta.</p>
+      </div>
+
+      {link?.linked ? (
+        <div className="space-y-4">
+          <div className="grid gap-1 text-sm">
+            <p className="font-semibold text-emerald-600">Vinculado · token terminado en ••••{link.tokenLast4}</p>
+            <p className="text-muted-foreground">Usuario de Mercado Pago: {link.userId}</p>
+            {link.linkedAt && (
+              <p className="text-muted-foreground">Vinculado el {new Date(link.linkedAt).toLocaleString('es-AR')}</p>
+            )}
+            <p className="text-muted-foreground">
+              {link.webhookSecretSet ? 'Clave secreta del webhook guardada.' : 'Sin clave secreta del webhook (las notificaciones no se validan).'}
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="mp-webhook-url">Dirección de notificaciones (webhook)</Label>
+            <div className="flex gap-2">
+              <Input id="mp-webhook-url" value={link.webhookUrl} readOnly />
+              <Button type="button" variant="outline" onClick={copyWebhook}>
+                <Copy className="mr-2 h-4 w-4" />
+                Copiar
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Pegala en Mercado Pago &gt; Tus integraciones &gt; Webhooks, con el evento &quot;Order&quot;.
+            </p>
+          </div>
+          <Button type="button" variant="outline" onClick={handleUnlink}>
+            Desvincular
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={handleLink} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="mp-token">Access token</Label>
+            <Input
+              id="mp-token"
+              type="password"
+              value={accessToken}
+              onChange={(e) => setAccessToken(e.target.value)}
+              placeholder="APP_USR-…"
+              autoComplete="off"
+            />
+            <p className="text-xs text-muted-foreground">
+              Lo encontrás en Mercado Pago &gt; Tus integraciones &gt; Credenciales de producción. Se guarda cifrado y no se vuelve a mostrar.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="mp-secret">Clave secreta del webhook (opcional)</Label>
+            <Input
+              id="mp-secret"
+              type="password"
+              value={webhookSecret}
+              onChange={(e) => setWebhookSecret(e.target.value)}
+              autoComplete="off"
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="mp-city">Ciudad del local</Label>
+              <Input id="mp-city" value={city} onChange={(e) => setCity(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="mp-state">Provincia</Label>
+              <Input id="mp-state" value={state} onChange={(e) => setState(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="mp-lat">Latitud</Label>
+              <Input id="mp-lat" value={latitude} onChange={(e) => setLatitude(e.target.value)} inputMode="decimal" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="mp-lng">Longitud</Label>
+              <Input id="mp-lng" value={longitude} onChange={(e) => setLongitude(e.target.value)} inputMode="decimal" />
+            </div>
+          </div>
+          <Button type="submit" disabled={saving || !link} className="w-full sm:w-auto">
+            {saving ? 'Vinculando…' : 'Vincular Mercado Pago'}
+          </Button>
+        </form>
+      )}
+    </section>
+  );
 }
 
 export default function SettingsPage() {
@@ -154,6 +315,8 @@ export default function SettingsPage() {
             Descargar QR
           </Button>
         </section>
+
+        <MercadoPagoSection />
       </div>
     </PosShell>
   );

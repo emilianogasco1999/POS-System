@@ -106,6 +106,8 @@ flowchart LR
 | GET · PATCH | `/api/tenants/settings` | Slug de la carta y número de WhatsApp del negocio (`settings.business`; `409 SLUG_TAKEN`) |
 | GET | `/api/public/menu/:slug` | Carta pública sin sesión: productos disponibles por categoría; `404` si el slug no existe o el negocio está cancelado |
 | POST | `/api/public/menu/:slug/orders` | Pedido web sin sesión: se guarda `pending` (canal `web`, sin caja ni turno) y devuelve `whatsappUrl` (`wa.me`); `409 ORDERING_DISABLED` sin WhatsApp |
+| GET | `/api/payment-settings/status` | `{ mercadoPagoEnabled }`: si el POS puede ofrecer "QR Mercado Pago" (cualquier operador) |
+| GET · PUT · DELETE | `/api/payment-settings/mercadopago` | Estado del vínculo (solo últimos 4 del token, nunca el token ni el secret), vincular con token pegado (valida contra Mercado Pago, crea la sucursal, guarda cifrado) y desvincular (`settings.business`; `400 MP_INVALID_TOKEN`, `502 MP_UNAVAILABLE`, `503 MP_NOT_CONFIGURED`) |
 | GET | `/api/web-orders` | Bandeja de pedidos web `pending` y `open` (`web_orders.view`); la web la consulta cada 10 s |
 | POST | `/api/web-orders/:id/accept` | Acepta (`pending` → `open`) asignando caja, turno abierto y cajero; bloquea la fila del turno (`FOR UPDATE`) para no cruzarse con el cierre |
 | POST | `/api/web-orders/:id/reject` | Rechaza (`pending` → `cancelled`) con motivo opcional |
@@ -498,6 +500,9 @@ POSTGRES_PORT=5433          # 5433 si ya hay un Postgres local en 5432
 DATABASE_URL=postgresql://postgres:postgres@localhost:5433/tano?schema=public
 PORT=4000
 CORS_ORIGIN=http://localhost:3000
+MP_CREDENTIALS_KEY=            # base64 de 32 bytes (openssl rand -base64 32); sin ella no se puede vincular Mercado Pago (503)
+# PUBLIC_API_URL=https://api.tudominio.com   # opcional: base de la URL del webhook que se muestra en /settings
+# MP_API_BASE_URL=https://api.mercadopago.com
 ```
 
 ```bash

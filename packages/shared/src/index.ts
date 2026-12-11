@@ -4,6 +4,7 @@ export * from './schemas/auth.schema.js';
 export * from './schemas/business.schema.js';
 export * from './schemas/cash-register.schema.js';
 export * from './schemas/cash-shift.schema.js';
+export * from './schemas/mercadopago.schema.js';
 export * from './schemas/order.schema.js';
 export * from './schemas/product.schema.js';
 export * from './schemas/profile.schema.js';

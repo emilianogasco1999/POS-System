@@ -20,6 +20,8 @@ export default defineConfig({
       DATABASE_URL:
         process.env.TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5433/tano_test?schema=public',
       CORS_ORIGIN: 'http://localhost:3000',
+      // Fixed 32-byte key (base64) so credential encryption is deterministic in tests.
+      MP_CREDENTIALS_KEY: 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=',
     },
   },
 });

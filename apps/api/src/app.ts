@@ -16,6 +16,7 @@ import { rolesRouter } from './presentation/routes/roles.routes.js';
 import { tablesRouter } from './presentation/routes/tables.routes.js';
 import { requirePlan } from './presentation/middlewares/plan.js';
 import { healthRouter } from './presentation/routes/health.routes.js';
+import { paymentSettingsRouter } from './presentation/routes/payments-settings.routes.js';
 import { ordersRouter } from './presentation/routes/orders.routes.js';
 import { profilesRouter } from './presentation/routes/profiles.routes.js';
 import { publicRouter } from './presentation/routes/public.routes.js';
@@ -57,6 +58,7 @@ export function createApp(): Express {
   app.use('/api/orders', requireOperator, ordersRouter);
   app.use('/api/reports', requireOperator, reportsRouter);
   app.use('/api/web-orders', requireOperator, webOrdersRouter);
+  app.use('/api/payment-settings', requireOperator, paymentSettingsRouter);
 
   // Premium features.
   app.use('/api/tables', requireOperator, requirePlan('premium'), tablesRouter);

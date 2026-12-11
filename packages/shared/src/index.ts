@@ -13,3 +13,4 @@ export * from './schemas/web-order.schema.js';
 export * from './schemas/incoming-order.schema.js';
 export * from './schemas/payment.schema.js';
 export * from './schemas/table.schema.js';
+export * from './schemas/kds.schema.js';

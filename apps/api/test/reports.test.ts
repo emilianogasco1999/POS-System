@@ -106,4 +106,14 @@ describe('HU-1.7 daily sales report', () => {
       { productId: burgerId, productName: 'Burger', quantity: 1, revenue: 2500 },
     ]);
   });
+
+  it('rejects malformed or non-existent calendar dates with 400', async () => {
+    const adminAgent = await loginOperator(app, a);
+    const badFormat = await adminAgent.get('/api/reports/daily?date=10-12-2026');
+    expect(badFormat.status).toBe(400);
+
+    const badCalendar = await adminAgent.get('/api/reports/daily?date=2026-02-31');
+    expect(badCalendar.status).toBe(400);
+  });
 });
+

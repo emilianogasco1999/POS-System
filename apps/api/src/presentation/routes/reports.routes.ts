@@ -26,7 +26,15 @@ reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res)
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  const startMs = Date.UTC(year, month - 1, day) + tzOffsetMinutes * 60_000;
+  const utcCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utcCheck.getUTCFullYear() !== year ||
+    utcCheck.getUTCMonth() !== month - 1 ||
+    utcCheck.getUTCDate() !== day
+  ) {
+    throw new AppError(400, 'Invalid calendar date');
+  }
+  const startMs = utcCheck.getTime() + tzOffsetMinutes * 60_000;
   const start = new Date(startMs);
   const end = new Date(startMs + 24 * 60 * 60 * 1000);
 

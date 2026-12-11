@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import type { PaymentMethod, PinAuthorizationInput } from '@tano/shared';
 import {
@@ -761,7 +762,7 @@ export default function PosPage() {
       >
         {completedOrder && (
           <div className="max-h-[50vh] overflow-y-auto py-1">
-            <ThermalReceipt order={completedOrder} cashReceived={lastCashReceived} printable />
+            <ThermalReceipt order={completedOrder} cashReceived={lastCashReceived} />
           </div>
         )}
 
@@ -779,6 +780,15 @@ export default function PosPage() {
           </Button>
         </div>
       </ResponsiveDialog>
+
+      {completedOrder &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div id="thermal-receipt-print-root" className="hidden print:block">
+            <ThermalReceipt order={completedOrder} cashReceived={lastCashReceived} printable />
+          </div>,
+          document.body,
+        )}
 
       {/* Modal/Drawer: Ventas recientes (Reimprimir / Anular) */}
       <ResponsiveDialog

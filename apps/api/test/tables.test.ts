@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { buildOrderItems } from '../src/application/order-builder.js';
+import { chargeOpenOrder, lockOrder } from '../src/application/qr-payments.js';
+import { assignRegisterToTableOrder } from '../src/application/table-orders.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
 import {
   createTable,
@@ -364,5 +366,43 @@ describe('buildOrderItems snapshot', () => {
     expect(data.map((d) => d.station)).toEqual(['bar', 'kitchen']);
     expect(data.every((d) => d.prepStatus === 'pending')).toBe(true);
     expect(data.every((d) => d.sentAt instanceof Date)).toBe(true);
+  });
+});
+
+describe('cash received is validated under the order lock', () => {
+  it('refuses a cash charge whose total grew while it waited for the lock (400, order stays open)', async () => {
+    const agent = await loginOperator(app, a);
+    const table = await createTable(a.tenantId, 'Mesa 1');
+    await openShiftFor(a);
+    const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a, 2)] });
+    const orderId = opened.body.data.id as number;
+    await assignRegisterToTableOrder(a.tenantId, orderId, a.cashRegisterId);
+
+    // A concurrent "add items" holds the order row, then raises the total after the charge passed its pre-check.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const holder = prisma.$transaction(async (tx) => {
+      await lockOrder(tx, a.tenantId, orderId);
+      await gate;
+      await tx.order.update({ where: { id: orderId }, data: { totalAmount: 5000 } });
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    const charging = chargeOpenOrder({
+      tenantId: a.tenantId,
+      orderId,
+      paymentMethod: 'cash',
+      cashReceived: 2000,
+      channel: 'pos',
+    }).then(
+      () => null,
+      (err: unknown) => err as { statusCode?: number },
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await holder;
+
+    const err = await charging;
+    expect(err?.statusCode).toBe(400);
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe('open');
   });
 });

@@ -22,7 +22,7 @@ ALTER TABLE "orders" ADD COLUMN "account_name" VARCHAR(60),
 ADD COLUMN "table_id" INTEGER;
 
 -- AlterTable: order_items. Existing rows are sales that were already served: they are backfilled as
--- 'delivered' (so they never reach the kitchen display) and their station comes from the product.
+-- 'delivered' (except those of orders still 'pending', see below) (so they never reach the kitchen display) and their station comes from the product.
 ALTER TABLE "order_items" ADD COLUMN "station" "ProductStation",
 ADD COLUMN "prep_status" "PrepStatus" NOT NULL DEFAULT 'delivered',
 ADD COLUMN "sent_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -32,6 +32,10 @@ ADD COLUMN "delivered_at" TIMESTAMP(3);
 UPDATE "order_items" oi SET "station" = p."station" FROM "products" p WHERE p."id" = oi."product_id";
 UPDATE "order_items" oi SET "sent_at" = o."created_at", "delivered_at" = o."created_at"
   FROM "orders" o WHERE o."id" = oi."order_id";
+-- Items of web orders still waiting to be accepted ('pending') were never served: they stay 'pending'
+-- so they reach the kitchen/bar display once the order is accepted.
+UPDATE "order_items" oi SET "prep_status" = 'pending', "delivered_at" = NULL
+  FROM "orders" o WHERE o."id" = oi."order_id" AND o."status" = 'pending';
 
 ALTER TABLE "order_items" ALTER COLUMN "station" SET NOT NULL;
 -- New items start pending in the kitchen/bar.

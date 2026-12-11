@@ -76,6 +76,13 @@ export async function chargeTable(
   await apiClient.post(`/api/tables/orders/${orderId}/charge`, body);
 }
 
+export async function voidTableOrder(
+  orderId: number,
+  body: { reason?: string; authorization?: { profileId: number; pin: string } },
+): Promise<void> {
+  await apiClient.post(`/api/orders/${orderId}/void`, body);
+}
+
 export interface MoveItemsBody {
   targetTableId?: number;
   targetOrderId?: number;

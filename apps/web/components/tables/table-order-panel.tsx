@@ -1,9 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Banknote, ArrowLeftRight, CreditCard, MoveRight, Plus, QrCode, Search, Split, Wallet } from 'lucide-react';
+import type { PinAuthorizationInput } from '@tano/shared';
+import { Banknote, ArrowLeftRight, CreditCard, MoveRight, Plus, QrCode, Search, Split, Trash2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { MpQrDialog } from '@/components/pos/mp-qr-dialog';
+import { PinOverrideDialog } from '@/components/pos/pin-override-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,6 +24,7 @@ import {
   chargeTable,
   fetchTableOrder,
   minutesSince,
+  voidTableOrder,
   type TableOrder,
 } from './tables-api';
 
@@ -76,6 +79,9 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
   const [mpOpen, setMpOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
+  const [voidOpen, setVoidOpen] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
+  const [pinOverrideOpen, setPinOverrideOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (orderId === null) return;
@@ -127,6 +133,7 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
 
   const isOpen = order?.status === 'open';
   const hasSplit = (order?.splits.length ?? 0) > 0;
+  const hasPaidParts = order?.splits.some((p) => p.status === 'paid') ?? false;
   const total = order ? Number(order.totalAmount) : 0;
   const title = order ? (order.table?.name ?? order.accountName ?? `Cuenta #${order.ticketNumber}`) : 'Cuenta';
 
@@ -204,6 +211,34 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
     }
   };
 
+  /** Voids the open account. Without the orders.void permission the API answers 403 and a supervisor PIN is asked. */
+  const submitVoid = async (authorization?: PinAuthorizationInput) => {
+    if (!order) return;
+    setBusy(true);
+    try {
+      await voidTableOrder(order.id, {
+        ...(voidReason.trim() ? { reason: voidReason.trim() } : {}),
+        ...(authorization ? { authorization } : {}),
+      });
+      toast.success(`${title} anulada`);
+      setVoidOpen(false);
+      onChanged();
+      onClose();
+    } catch (err: unknown) {
+      const res = (err as { response?: { status?: number; data?: { code?: string; error?: string } } })?.response;
+      if (!authorization && res?.status === 403 && res?.data?.code === 'PERMISSION_REQUIRED') {
+        setPinOverrideOpen(true);
+        return;
+      }
+      if (authorization) throw err;
+      toast.error(res?.data?.error ?? 'No se pudo anular la cuenta');
+      await load();
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <ResponsiveDialog
@@ -262,6 +297,19 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
               {isOpen && canCharge && !hasSplit && (
                 <Button onClick={startCharge} disabled={busy || total <= 0} className="flex-1">
                   Cobrar {formatARS(total)}
+                </Button>
+              )}
+              {isOpen && !hasPaidParts && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setVoidReason('');
+                    setVoidOpen(true);
+                  }}
+                  disabled={busy}
+                  className="gap-1.5 text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden /> Anular cuenta
                 </Button>
               )}
             </div>
@@ -394,6 +442,49 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
           </div>
         </div>
       </ResponsiveDialog>
+
+      <ResponsiveDialog
+        open={voidOpen}
+        onOpenChange={(o) => !o && setVoidOpen(false)}
+        title={`Anular ${title}`}
+        description="La cuenta se cancela con todos sus consumos y la mesa queda libre. No se puede deshacer."
+        className="sm:max-w-sm"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitVoid();
+          }}
+          className="space-y-4"
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="table-void-reason">Motivo (opcional)</Label>
+            <Input
+              id="table-void-reason"
+              maxLength={255}
+              value={voidReason}
+              onChange={(e) => setVoidReason(e.target.value)}
+              placeholder="Ej: Se retiraron sin pedir"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setVoidOpen(false)}>
+              Volver
+            </Button>
+            <Button type="submit" variant="destructive" disabled={busy}>
+              {busy ? 'Anulando...' : 'Confirmar anulación'}
+            </Button>
+          </div>
+        </form>
+      </ResponsiveDialog>
+
+      <PinOverrideDialog
+        open={pinOverrideOpen}
+        onOpenChange={setPinOverrideOpen}
+        title="Autorizar anulación"
+        description="Tu rol no permite anular cuentas. Un usuario autorizado debe ingresar su PIN."
+        onAuthorize={submitVoid}
+      />
 
       {order && (
         <MoveItemsDialog

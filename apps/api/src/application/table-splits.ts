@@ -75,8 +75,8 @@ export async function undoTableSplit(tenantId: number, orderId: number) {
 /**
  * Charges one part of a split bill with a manual method. One transaction, under the register's
  * shift lock and then the order lock (same order as assigning a register): the part goes
- * pending -> paid conditionally, the order gets its register/shift when it had none, and the last
- * paid part closes the order, so concurrent charges of the last parts pay it exactly once.
+ * pending -> paid conditionally, the order stays detached from any shift (so closing a shift is never blocked by a
+ * partially paid bill) until the last paid part closes it and attaches it to that part's shift, so concurrent charges of the last parts pay it exactly once.
  */
 export async function chargeSplitPart(params: {
   tenantId: number;
@@ -99,7 +99,7 @@ export async function chargeSplitPart(params: {
     await lockOrder(tx, tenantId, orderId);
     const order = await tx.order.findFirst({
       where: { id: orderId, tenantId, ...tableOrderScope },
-      select: { status: true, cashShiftId: true },
+      select: { status: true },
     });
     if (!order) throw new AppError(404, 'Order not found');
     if (order.status !== 'open') throw new AppError(409, `Order is ${order.status} and cannot be charged`);
@@ -118,17 +118,13 @@ export async function chargeSplitPart(params: {
     });
     if (count === 0) throw new AppError(409, 'Esa parte ya está cobrada', 'SPLIT_PART_PAID');
 
-    if (order.cashShiftId === null) {
-      await tx.order.update({ where: { id: orderId }, data: { cashRegisterId, cashShiftId: shift.id } });
-    }
-
     const pending = await tx.orderSplit.count({ where: { orderId, status: 'pending' } });
     if (pending === 0) {
       // Every part shares one method -> that method; mixed -> the method of the part that closed the bill.
       // Reports and cash use the parts themselves, so this field is only informational for split orders.
       const closed = await tx.order.updateMany({
         where: { id: orderId, tenantId, status: 'open' },
-        data: { status: 'paid', paymentMethod },
+        data: { status: 'paid', paymentMethod, cashRegisterId, cashShiftId: shift.id },
       });
       if (closed.count === 0) throw new AppError(409, 'The order can no longer be charged');
     }

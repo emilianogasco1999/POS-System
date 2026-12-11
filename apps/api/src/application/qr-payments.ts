@@ -416,6 +416,13 @@ export async function chargeOpenOrder(params: ChargeOrderParams) {
     if (await hasPendingAttempt(tx, tenantId, orderId)) throw paymentInProgressError();
     // A split bill is charged part by part; charging it whole would double-count the parts.
     if ((await tx.orderSplit.count({ where: { tenantId, orderId } })) > 0) throw splitInProgressError();
+    // Re-validate under the lock: items added after the check above may have raised the total.
+    if (paymentMethod === 'cash' && cashReceived !== undefined) {
+      const fresh = await tx.order.findFirst({ where: scope, select: { totalAmount: true } });
+      if (fresh && cashReceived < Number(fresh.totalAmount)) {
+        throw new AppError(400, 'Cash received is lower than the order total');
+      }
+    }
     const { count } = await tx.order.updateMany({
       where: { ...scope, status: 'open', cashShift: { status: 'open' } },
       data: { status: 'paid', paymentMethod },

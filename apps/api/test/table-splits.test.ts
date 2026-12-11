@@ -146,7 +146,7 @@ describe('S2.2 charge by part', () => {
 
     const first = await charge(agent, order.id, 1, { paymentMethod: 'cash', cashReceived: 5000 });
     expect(first.status).toBe(200);
-    expect(first.body.data).toMatchObject({ status: 'open', cashShiftId: shiftId, cashRegisterId: a.cashRegisterId });
+    expect(first.body.data).toMatchObject({ status: 'open', cashShiftId: null, cashRegisterId: null });
     expect(first.body.data.splits[0]).toMatchObject({ status: 'paid', paymentMethod: 'cash', cashShiftId: shiftId, paidById: a.profileId });
     expect(first.body.data.splits[0].paidAt).toBeTruthy();
     const occupied = await agent.get('/api/tables');
@@ -154,7 +154,7 @@ describe('S2.2 charge by part', () => {
 
     const last = await charge(agent, order.id, 2, { paymentMethod: 'card' });
     expect(last.status).toBe(200);
-    expect(last.body.data).toMatchObject({ status: 'paid', paymentMethod: 'card' });
+    expect(last.body.data).toMatchObject({ status: 'paid', paymentMethod: 'card', cashShiftId: shiftId, cashRegisterId: a.cashRegisterId });
 
     const free = await agent.get('/api/tables');
     expect(free.body.data.tables.find((t: { id: number }) => t.id === table.id)).toMatchObject({ status: 'free', order: null });
@@ -299,5 +299,50 @@ describe('S2 reports and shift cash count split bills by their parts', () => {
 
     expect((await agent.get(`/api/cash-shifts/${shiftA}/summary`)).body.data.expectedCash).toBe(1000);
     expect((await agent.get(`/api/cash-shifts/${shiftB}/summary`)).body.data.expectedCash).toBe(1000);
+  });
+});
+
+describe('S2 partially paid bills do not block the shift and are reported by part', () => {
+  it('closing the shift works with a partly paid split; the last part attaches the order to its shift', async () => {
+    const agent = await loginOperator(app, a);
+    const shiftS = await openShiftFor(a);
+    const { order } = await openTable(agent, 'Mesa 1', 2);
+    await agent.post(`/api/tables/orders/${order.id}/split`).send({ parts: 2 });
+    expect((await charge(agent, order.id, 1, { paymentMethod: 'cash' })).status).toBe(200);
+
+    const summary = await agent.get(`/api/cash-shifts/${shiftS}/summary`);
+    expect(summary.body.data.expectedCash).toBe(1000);
+    const closed = await agent.post(`/api/cash-shifts/${shiftS}/close`).send({ declaredCash: 1000, pin: '1234' });
+    expect(closed.status).toBe(200);
+    expect(Number(closed.body.data.expectedCash)).toBe(1000);
+
+    const shiftS2 = await openShiftFor(a);
+    const last = await charge(agent, order.id, 2, { paymentMethod: 'cash' });
+    expect(last.status).toBe(200);
+    expect(last.body.data).toMatchObject({ status: 'paid', cashShiftId: shiftS2 });
+    expect((await agent.get(`/api/cash-shifts/${shiftS2}/summary`)).body.data.expectedCash).toBe(1000);
+    expect((await agent.get(`/api/cash-shifts/${shiftS}/summary`)).body.data.expectedCash).toBe(1000);
+  });
+
+  it('daily report counts paid parts while the order is open, and the order once when it is paid', async () => {
+    const agent = await loginOperator(app, a);
+    await openShiftFor(a);
+    const { order } = await openTable(agent, 'Mesa 1', 3);
+    await agent.post(`/api/tables/orders/${order.id}/split`).send({ parts: 3 });
+
+    await charge(agent, order.id, 1, { paymentMethod: 'cash' });
+    let report = (await agent.get('/api/reports/daily')).body.data;
+    expect(report.totalSales).toBe(1000);
+    expect(report.byPaymentMethod.cash).toBe(1000);
+    expect(report.ordersCount).toBe(0);
+
+    await charge(agent, order.id, 2, { paymentMethod: 'card' });
+    await charge(agent, order.id, 3, { paymentMethod: 'cash' });
+    report = (await agent.get('/api/reports/daily')).body.data;
+    expect(report.totalSales).toBe(3000);
+    expect(report.ordersCount).toBe(1);
+    expect(report.averageTicket).toBe(3000);
+    expect(report.byPaymentMethod).toMatchObject({ cash: 2000, card: 1000 });
+    expect(report.topProducts[0]).toMatchObject({ quantity: 3, revenue: 3000 });
   });
 });

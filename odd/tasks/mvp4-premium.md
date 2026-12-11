@@ -40,3 +40,4 @@ Ruta: T1 primero porque es dueño del esquema; después T2 ∥ T3, con superfici
 
 - **L1 (2026-12-11, usuario):** "No podemos hacer pruebas reales de momento. Las pruebas quedan pendiente, avancemos como veniamos trabajando"
 - **L2 (2026-12-11):** MVP3 mergeado a `main` como squash (`6b33f32`, PR #2). La prueba real en el sandbox de Mercado Pago queda pendiente. Se arranca MVP4 según `planning.md` §8.
+- Corrección post-verificación: una cuenta dividida con partes cobradas no se asocia a ningún turno hasta cobrar la última parte (queda en el turno de esa parte); el reporte del día suma cada parte cobrada por su `paidAt` y cuenta el pedido una sola vez, el día en que se cobra la última parte (el ticket promedio es ventas / pedidos completados). El backfill de la migración deja `pending` los ítems de pedidos web aún `pending`.

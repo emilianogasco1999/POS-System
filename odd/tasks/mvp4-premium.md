@@ -29,10 +29,10 @@ Rama: `feat/mvp4-premium` · Entrega: `ask-on-risk` · Runner: Vitest (`apps/api
 
 | ID | Specs | Descripción | Ruta | Estado | Commit |
 |---|---|---|---|---|---|
-| T1 | S1 + modelo | Modelo completo de MVP4 (mesas, pedido con mesa o cuenta, estación y estado de preparación por ítem, partes de cobro) y su migración; ABM de mesas; mapa; abrir mesa o cuenta; cobrar con asignación de caja y turno; páginas web de mesas. Risk: item 1, item 4 | delegado (Sonnet) | pendiente | — |
-| T2 | S3 | Comandas: API por estación, marcar listo y entregado; pantallas de barra y cocina con polling; el mozo ve "listo para llevar". Risk: none | delegado (Sonnet), paralelo con T3, después de T1 | pendiente | — |
-| T3 | S2 | Mover ítems entre mesas, dividir en partes iguales, cobro por parte; reporte y cierre de turno con partes. Risk: item 1, item 4 | delegado (Sonnet), paralelo con T2, después de T1 | pendiente | — |
-| T4 | S1–S3 | Verificación independiente y prueba en navegador | delegado (Haiku) | pendiente | — |
+| T1 | S1 + modelo | Modelo completo de MVP4 (mesas, pedido con mesa o cuenta, estación y estado de preparación por ítem, partes de cobro) y su migración; ABM de mesas; mapa; abrir mesa o cuenta; cobrar con asignación de caja y turno; páginas web de mesas. Risk: item 1, item 4 | delegado (Sonnet) | ✅ hecho | `603eb59` |
+| T2 | S3 | Comandas: API por estación, marcar listo y entregado; pantallas de barra y cocina con polling; el mozo ve "listo para llevar". Risk: none | delegado (Sonnet), paralelo con T3, después de T1 | ✅ hecho | `8c484de` |
+| T3 | S2 | Mover ítems entre mesas, dividir en partes iguales, cobro por parte; reporte y cierre de turno con partes. Risk: item 1, item 4 | delegado (Sonnet), paralelo con T2, después de T1 | ✅ hecho | `5348811`, `0357f50` |
+| T4 | S1–S3 | Verificación independiente y prueba en navegador | delegado (Haiku) | ✅ S1–S3 cumplen, sin blockers; navegador OK | `0357f50` |
 
 Ruta: T1 primero porque es dueño del esquema; después T2 ∥ T3, con superficies disjuntas y bases de tests separadas.
 
@@ -41,3 +41,14 @@ Ruta: T1 primero porque es dueño del esquema; después T2 ∥ T3, con superfici
 - **L1 (2026-12-11, usuario):** "No podemos hacer pruebas reales de momento. Las pruebas quedan pendiente, avancemos como veniamos trabajando"
 - **L2 (2026-12-11):** MVP3 mergeado a `main` como squash (`6b33f32`, PR #2). La prueba real en el sandbox de Mercado Pago queda pendiente. Se arranca MVP4 según `planning.md` §8.
 - Corrección post-verificación: una cuenta dividida con partes cobradas no se asocia a ningún turno hasta cobrar la última parte (queda en el turno de esa parte); el reporte del día suma cada parte cobrada por su `paidAt` y cuenta el pedido una sola vez, el día en que se cobra la última parte (el ticket promedio es ventas / pedidos completados). El backfill de la migración deja `pending` los ítems de pedidos web aún `pending`.
+- **L10 (2026-12-11):** Implementación de T1 a T3.
+  - T1 (`603eb59`): 219/219.
+  - T2 (`8c484de`): RED 13/13 con el montaje desactivado; GREEN 232/232.
+  - T3 (`5348811`): los tests se escribieron después del código, así que no hubo RED. Es un desvío del test-first, compensado con la verificación independiente.
+  - El orquestador conectó `ensureNoSplits` en `/items` con su RED (201 → 409 `SPLIT_IN_PROGRESS`) y el botón "Entregado" del panel. Suite en 258/258.
+- **L11 (2026-12-11):** Verificación de T4 (Haiku): S1.1–S3.3 cumplen, sin blockers. El navegador da OK en mesas, comandas, mover, dividir y cobrar, sin errores de consola. Corregidos en `0357f50` (261/261):
+  - El backfill deja `pending` los ítems de pedidos web no aceptados.
+  - El reporte cuenta las partes cobradas por `paidAt`; el pedido entra una sola vez, cuando se cobra la última parte.
+  - El efectivo recibido se revalida dentro de la transacción (RED observado).
+  - La cuenta dividida toma caja y turno recién con la última parte, así que ya no bloquea el cierre.
+  - Se agrega "Anular cuenta" en el panel.

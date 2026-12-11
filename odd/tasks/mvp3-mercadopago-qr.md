@@ -63,3 +63,4 @@ Ruta: T1 primero (T2 y T3 dependen del adaptador y del contrato), después T2 �
 - **L8 (2026-12-11):** notas para producción:
   - Si cambia `MP_CREDENTIALS_KEY`, los tokens guardados dejan de descifrarse y cada negocio tiene que volver a vincularse. Hay que documentarlo y decidir si se agrega rotación.
   - Pendiente: prueba real en el sandbox de Mercado Pago, con el token del vendedor de prueba pegado en Configuración y el pago escaneando con el comprador de prueba. Sirve para confirmar el cuerpo real de `/v1/orders`, la sucursal y la caja (`street_name` y `fixed_amount`), y qué pasa si se paga después de cancelar.
+- **L9 (2026-12-11, usuario):** "No podemos hacer pruebas reales de momento. Las pruebas quedan pendiente, avancemos como veniamos trabajando". La prueba real en el sandbox de Mercado Pago queda pendiente (ver L8) y MVP3 se mergea validado con tests y con el Mercado Pago simulado.

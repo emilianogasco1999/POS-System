@@ -6,7 +6,9 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Armchair,
   BarChart3,
+  ChefHat,
   CupSoda,
+  GlassWater,
   Inbox,
   LayoutGrid,
   Lock,
@@ -17,6 +19,7 @@ import {
   Store,
   X,
 } from 'lucide-react';
+import type { Permission } from '@tano/shared';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -24,7 +27,7 @@ import { apiClient } from '@/core/api/api.client';
 import { hasPermission, usePosStore, type ActiveProfile, type ActiveTenant } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
 
-const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premium?: boolean }> = [
+const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premium?: boolean; permission?: Permission }> = [
   { href: '/pos', label: 'Caja', icon: Store },
   { href: '/incoming', label: 'Pedidos web', icon: Inbox },
   { href: '/cash-registers', label: 'Cajas', icon: Armchair },
@@ -33,6 +36,8 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premiu
   { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck },
   { href: '/settings', label: 'Configuración', icon: Settings },
   { href: '/tables', label: 'Mesas', icon: LayoutGrid, premium: true },
+  { href: '/kds/bar', label: 'Barra', icon: GlassWater, premium: true, permission: 'kds.bar' },
+  { href: '/kds/kitchen', label: 'Cocina', icon: ChefHat, premium: true, permission: 'kds.kitchen' },
 ];
 
 export function PosShell({
@@ -193,7 +198,7 @@ export function PosShell({
 
               {/* Nav Links */}
               <nav className="flex flex-col gap-1.5">
-                {NAV_ITEMS.map((item) => {
+                {NAV_ITEMS.filter((item) => !item.permission || hasPermission(profile, item.permission)).map((item) => {
                   const Icon = item.icon;
                   const active = pathname === item.href;
                   return (

@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import { toast } from 'sonner';
 import { linkMercadoPagoSchema, updateBusinessSettingsSchema, type MercadoPagoLinkStatus } from '@tano/shared';
 import { PosShell } from '@/components/layout/pos-shell';
+import { TablesSettingsSection } from '@/components/tables/tables-settings-section';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -316,6 +317,8 @@ export default function SettingsPage() {
         </section>
 
         <MercadoPagoSection />
+
+        <TablesSettingsSection />
       </div>
     </PosShell>
   );

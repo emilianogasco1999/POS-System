@@ -1,0 +1,136 @@
+import type { PrepStatus, TableMap } from '@tano/shared';
+import { apiClient } from '@/core/api/api.client';
+
+export interface TableOrderItem {
+  id: number;
+  productNameSnapshot: string;
+  quantity: number;
+  subtotal: string | number;
+  note: string | null;
+  station: 'bar' | 'kitchen';
+  prepStatus: PrepStatus;
+  sentAt: string;
+}
+
+export interface TableOrderSplit {
+  id: number;
+  partNumber: number;
+  amount: string | number;
+  status: 'pending' | 'paid';
+  paymentMethod: 'cash' | 'transfer' | 'card' | 'qr' | 'mp_qr' | null;
+  paidAt: string | null;
+}
+
+export interface TableOrder {
+  id: number;
+  ticketNumber: number;
+  status: 'open' | 'pending' | 'paid' | 'cancelled';
+  totalAmount: string | number;
+  accountName: string | null;
+  createdAt: string;
+  table: { id: number; name: string; area: string | null } | null;
+  cashRegister: { id: number; name: string } | null;
+  items: TableOrderItem[];
+  /** Equal parts of a split bill; empty when the bill is not split. */
+  splits: TableOrderSplit[];
+}
+
+export interface OrderItemInput {
+  productId: number;
+  quantity: number;
+  note?: string;
+}
+
+export async function fetchTableMap(): Promise<TableMap> {
+  const res = await apiClient.get<{ data: TableMap }>('/api/tables');
+  return res.data.data;
+}
+
+export async function fetchTableOrder(orderId: number): Promise<TableOrder> {
+  const res = await apiClient.get<{ data: TableOrder }>(`/api/tables/orders/${orderId}`);
+  return res.data.data;
+}
+
+export async function openTable(tableId: number, items: OrderItemInput[] = []): Promise<TableOrder> {
+  const res = await apiClient.post<{ data: TableOrder }>(`/api/tables/${tableId}/open`, { items });
+  return res.data.data;
+}
+
+export async function openAccount(accountName: string, items: OrderItemInput[] = []): Promise<TableOrder> {
+  const res = await apiClient.post<{ data: TableOrder }>('/api/tables/accounts', { accountName, items });
+  return res.data.data;
+}
+
+export async function addItems(orderId: number, items: OrderItemInput[]): Promise<void> {
+  await apiClient.post(`/api/orders/${orderId}/items`, { items });
+}
+
+export async function assignRegister(orderId: number, cashRegisterId: number): Promise<void> {
+  await apiClient.post(`/api/tables/orders/${orderId}/assign-register`, { cashRegisterId });
+}
+
+export async function chargeTable(
+  orderId: number,
+  body: { cashRegisterId: number; paymentMethod: 'cash' | 'transfer' | 'card' | 'qr'; cashReceived?: number },
+): Promise<void> {
+  await apiClient.post(`/api/tables/orders/${orderId}/charge`, body);
+}
+
+export async function voidTableOrder(
+  orderId: number,
+  body: { reason?: string; authorization?: { profileId: number; pin: string } },
+): Promise<void> {
+  await apiClient.post(`/api/orders/${orderId}/void`, body);
+}
+
+export interface MoveItemsBody {
+  targetTableId?: number;
+  targetOrderId?: number;
+  items: Array<{ itemId: number; quantity: number }>;
+}
+
+export async function moveItems(orderId: number, body: MoveItemsBody): Promise<void> {
+  await apiClient.post(`/api/tables/orders/${orderId}/move`, body);
+}
+
+export async function splitOrder(orderId: number, parts: number): Promise<TableOrder> {
+  const res = await apiClient.post<{ data: TableOrder }>(`/api/tables/orders/${orderId}/split`, { parts });
+  return res.data.data;
+}
+
+export async function undoSplit(orderId: number): Promise<TableOrder> {
+  const res = await apiClient.delete<{ data: TableOrder }>(`/api/tables/orders/${orderId}/split`);
+  return res.data.data;
+}
+
+export async function chargeSplitPart(
+  orderId: number,
+  partNumber: number,
+  body: { cashRegisterId: number; paymentMethod: 'cash' | 'transfer' | 'card' | 'qr'; cashReceived?: number },
+): Promise<TableOrder> {
+  const res = await apiClient.post<{ data: TableOrder }>(
+    `/api/tables/orders/${orderId}/splits/${partNumber}/charge`,
+    body,
+  );
+  return res.data.data;
+}
+
+export interface TableConfig {
+  id: number;
+  name: string;
+  area: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  status: 'free' | 'occupied';
+}
+
+/** Minutes elapsed since an ISO date, never negative. */
+export function minutesSince(iso: string, now = Date.now()): number {
+  return Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
+}
+
+export const PREP_LABELS: Record<PrepStatus, string> = {
+  pending: 'Pendiente',
+  ready: 'Listo para llevar',
+  delivered: 'Entregado',
+};

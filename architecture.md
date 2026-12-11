@@ -85,7 +85,16 @@ flowchart LR
 | POST | `/api/tenants/login` | Login del negocio; crea la sesión y la cookie `tano_session` |
 | POST | `/api/tenants/logout` | Cierra la sesión del dispositivo |
 | GET | `/api/tenants/me` | Negocio de la sesión con su plan actual (la web lo lee en cada carga) |
-| GET | `/api/tables` | Mesas (Premium; `403` con `code: PLAN_REQUIRED` en Estándar). Vacío hasta MVP4 |
+| GET | `/api/tables` | Mapa de mesas (Premium; `403` con `code: PLAN_REQUIRED` en Estándar; permiso `tables.*`): mesas activas `free`/`occupied` con el resumen del pedido abierto (`id`, `ticketNumber`, `total`, `itemsCount`, `openedAt`, `readyCount`) y, aparte, las cuentas abiertas con nombre |
+| GET · POST · PATCH | `/api/tables/config`, `/api/tables/config/:id` | Alta, renombrado, zona, orden y (des)activación de mesas (`settings.business`); `409` por nombre repetido o por desactivar una mesa con pedido abierto |
+| POST | `/api/tables/:id/open` | Abre una mesa libre como pedido `open` del canal `pos`, sin caja ni turno (`tables.open`); `409 TABLE_OCCUPIED` si ya tiene pedido abierto (índice único parcial + bloqueo de la fila de la mesa) |
+| POST | `/api/tables/accounts` | Abre una cuenta con nombre (pedido `open` sin mesa) (`tables.open`) |
+| GET | `/api/tables/orders/:orderId` | Detalle de una mesa o cuenta: ítems con estación y estado de preparación |
+| POST | `/api/tables/orders/:orderId/assign-register` | Asigna la caja y su turno abierto (bloquea la fila del turno `FOR UPDATE`); `409 NO_OPEN_SHIFT`. La web lo usa antes de `POST /api/orders/:id/mp-qr` (`tables.charge`) |
+| POST | `/api/tables/orders/:orderId/charge` | Cobra una mesa o cuenta: asigna caja y turno y reutiliza `chargeOpenOrder`; el pedido pasa a `paid` y la mesa queda libre (`tables.charge`) |
+| POST | `/api/tables/orders/:orderId/move` | Mueve ítems (líneas enteras o parte de la cantidad de una línea, conservando snapshots, nota, estación y estado de preparación) a otra mesa o cuenta abierta, o a una mesa libre que se abre (`tables.move`). Bloquea ambos pedidos con el menor id primero; `409 PAYMENT_IN_PROGRESS` con un QR pendiente y `409 SPLIT_IN_PROGRESS` si alguno está dividido. Recalcula ambos totales |
+| POST · DELETE | `/api/tables/orders/:orderId/split` | Divide la cuenta en 2 a 20 partes iguales (importe en centavos con piso; la última parte absorbe el resto, la suma es exacta) o deshace la división; solo mientras ninguna parte esté cobrada (`409 SPLIT_PARTS_PAID`) (`tables.split`) |
+| POST | `/api/tables/orders/:orderId/splits/:partNumber/charge` | Cobra una parte con medio manual (sin QR de Mercado Pago) en una sola transacción: bloquea el turno de la caja y luego el pedido, pasa la parte `pending` a `paid` de forma condicional (`409 SPLIT_PART_PAID` si ya estaba cobrada) y, al cobrar la última, el pedido pasa a `paid` (`tables.charge`) |
 | GET · POST · PATCH | `/api/profiles`, `/api/profiles/:id` | Usuarios operativos del negocio |
 | GET | `/api/profiles/me` | Perfil y permisos efectivos del operador actual |
 | POST | `/api/profiles/pin-login` | Login del operador con PIN; bloqueo de 5 min tras 5 fallos (`423`) |
@@ -242,8 +251,37 @@ erDiagram
     int quantity
     decimal subtotal
     string note
+    enum station "bar|kitchen (copia del producto al enviar)"
+    enum prepStatus "pending|ready|delivered"
+    datetime sentAt
+    datetime readyAt
+    datetime deliveredAt
   }
+  Table {
+    int id PK
+    int tenantId FK
+    string name UK "único por negocio"
+    string area
+    int sortOrder
+    bool isActive
+  }
+  OrderSplit {
+    int id PK
+    int orderId FK
+    int partNumber UK "único por pedido"
+    decimal amount
+    enum status "pending|paid"
+    enum paymentMethod
+    datetime paidAt
+    int cashShiftId FK
+    int paidById FK
+  }
+  Tenant ||--o{ Table : tiene
+  Table ||--o{ Order : "pedido abierto"
+  Order ||--o{ OrderSplit : "partes de cobro"
 ```
+
+**Modelo de mesas (MVP4, Premium).** Una mesa o cuenta abierta es un `Order` `open` del canal `pos` con `tableId` o con `accountName` (cuenta sin mesa). Nace sin caja ni turno (`cashRegisterId` y `cashShiftId` nulos), por eso no bloquea el cierre de un turno; al cobrar se le asigna la caja con turno abierto que elige el cajero. Cada mesa tiene como máximo un pedido abierto: índice único parcial `orders_open_table_key` sobre `(tenant_id, table_id) WHERE status = 'open' AND table_id IS NOT NULL` (solo en la migración: Prisma no modela índices parciales, y `prisma migrate diff` queda vacío igualmente). `OrderItem.station` es una copia del producto al crear el ítem (`buildOrderItems`) y `prepStatus` arranca en `pending`; la migración dejó los ítems existentes en `delivered` para que las ventas viejas no lleguen a comandas. `OrderSplit` guarda las partes de una cuenta dividida: mientras exista alguna parte no se pueden agregar ni mover ítems ni cobrar el pedido entero (`SPLIT_IN_PROGRESS`). El reporte del día (`byPaymentMethod`) y el efectivo esperado del turno suman los pedidos divididos por sus partes cobradas (cada parte en efectivo cuenta en el turno donde se cobró; el pedido dividido se excluye de la suma por pedido). Anular una mesa o cuenta abierta sin turno está permitido (libera la mesa) si no tiene partes cobradas. `POST /api/orders/:id/items` acepta pedidos sin turno solo si son mesa o cuenta; el resto sigue exigiendo turno abierto.
 
 ### 4.4 Brechas conocidas
 

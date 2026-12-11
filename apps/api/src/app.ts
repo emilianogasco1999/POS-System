@@ -13,6 +13,7 @@ import { categoriesRouter } from './presentation/routes/categories.routes.js';
 import { productsRouter } from './presentation/routes/products.routes.js';
 import { reportsRouter } from './presentation/routes/reports.routes.js';
 import { rolesRouter } from './presentation/routes/roles.routes.js';
+import { kdsRouter } from './presentation/routes/kds.routes.js';
 import { tablesRouter } from './presentation/routes/tables.routes.js';
 import { requirePlan } from './presentation/middlewares/plan.js';
 import { healthRouter } from './presentation/routes/health.routes.js';
@@ -68,6 +69,7 @@ export function createApp(): Express {
 
   // Premium features.
   app.use('/api/tables', requireOperator, requirePlan('premium'), tablesRouter);
+  app.use('/api/kds', requireOperator, requirePlan('premium'), kdsRouter);
 
   app.use(errorHandler);
 

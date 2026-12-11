@@ -1,0 +1,133 @@
+import type { Prisma } from '@prisma/client';
+import type { ManualPaymentMethod } from '@tano/shared';
+import { prisma } from '../infrastructure/database/prisma.client.js';
+import { AppError } from '../presentation/middlewares/error-handler.js';
+import {
+  hasPendingAttempt,
+  lockOrder,
+  paymentInProgressError,
+} from './qr-payments.js';
+import { noOpenShiftError, tableOrderInclude, tableOrderScope } from './table-orders.js';
+
+/** Re-exported so routes that change an order's items (POST /api/orders/:id/items) can refuse while split. */
+export { ensureNoSplits, splitInProgressError } from './table-orders.js';
+
+/**
+ * Equal parts of a total, in cents: every part is floor(total / parts) and the last absorbs the
+ * remainder, so the parts always add up to the total exactly. Returns amounts in currency units.
+ */
+export function splitAmounts(total: number, parts: number): number[] {
+  const totalCents = Math.round(total * 100);
+  const base = Math.floor(totalCents / parts);
+  const amounts = Array.from({ length: parts }, () => base);
+  amounts[parts - 1] = totalCents - base * (parts - 1);
+  return amounts.map((cents) => cents / 100);
+}
+
+async function loadOpenTableOrder(tx: Prisma.TransactionClient, tenantId: number, orderId: number) {
+  const order = await tx.order.findFirst({
+    where: { id: orderId, tenantId, ...tableOrderScope },
+    include: { splits: true },
+  });
+  if (!order) throw new AppError(404, 'Order not found');
+  if (order.status !== 'open') throw new AppError(409, `Order is ${order.status} and cannot be split`);
+  return order;
+}
+
+function partsPaidError(): AppError {
+  return new AppError(409, 'Ya hay partes cobradas: no se puede cambiar la división', 'SPLIT_PARTS_PAID');
+}
+
+/** Splits an open table/account order into equal parts. Replaces the parts while none is paid. */
+export async function splitTableOrder(params: { tenantId: number; orderId: number; parts: number }) {
+  const { tenantId, orderId, parts } = params;
+  return prisma.$transaction(async (tx) => {
+    await lockOrder(tx, tenantId, orderId);
+    const order = await loadOpenTableOrder(tx, tenantId, orderId);
+    if (await hasPendingAttempt(tx, tenantId, orderId)) throw paymentInProgressError();
+    if (order.splits.some((s) => s.status === 'paid')) throw partsPaidError();
+
+    const total = Number(order.totalAmount);
+    const amounts = splitAmounts(total, parts);
+    if (total <= 0 || amounts[0]! < 0.01) {
+      throw new AppError(400, 'El total es demasiado chico para dividirlo en esa cantidad de partes');
+    }
+
+    await tx.orderSplit.deleteMany({ where: { orderId, tenantId } });
+    await tx.orderSplit.createMany({
+      data: amounts.map((amount, i) => ({ tenantId, orderId, partNumber: i + 1, amount })),
+    });
+    return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: tableOrderInclude });
+  });
+}
+
+/** Undoes the division while no part is paid. */
+export async function undoTableSplit(tenantId: number, orderId: number) {
+  return prisma.$transaction(async (tx) => {
+    await lockOrder(tx, tenantId, orderId);
+    const order = await loadOpenTableOrder(tx, tenantId, orderId);
+    if (order.splits.some((s) => s.status === 'paid')) throw partsPaidError();
+    await tx.orderSplit.deleteMany({ where: { orderId, tenantId } });
+    return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: tableOrderInclude });
+  });
+}
+
+/**
+ * Charges one part of a split bill with a manual method. One transaction, under the register's
+ * shift lock and then the order lock (same order as assigning a register): the part goes
+ * pending -> paid conditionally, the order stays detached from any shift (so closing a shift is never blocked by a
+ * partially paid bill) until the last paid part closes it and attaches it to that part's shift, so concurrent charges of the last parts pay it exactly once.
+ */
+export async function chargeSplitPart(params: {
+  tenantId: number;
+  profileId: number;
+  orderId: number;
+  partNumber: number;
+  cashRegisterId: number;
+  paymentMethod: ManualPaymentMethod;
+  cashReceived?: number;
+}) {
+  const { tenantId, profileId, orderId, partNumber, cashRegisterId, paymentMethod, cashReceived } = params;
+  return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM cash_shifts
+      WHERE tenant_id = ${tenantId} AND cash_register_id = ${cashRegisterId} AND status = 'open'
+      FOR UPDATE`;
+    const shift = locked[0];
+    if (!shift) throw noOpenShiftError();
+
+    await lockOrder(tx, tenantId, orderId);
+    const order = await tx.order.findFirst({
+      where: { id: orderId, tenantId, ...tableOrderScope },
+      select: { status: true },
+    });
+    if (!order) throw new AppError(404, 'Order not found');
+    if (order.status !== 'open') throw new AppError(409, `Order is ${order.status} and cannot be charged`);
+    if (await hasPendingAttempt(tx, tenantId, orderId)) throw paymentInProgressError();
+
+    const part = await tx.orderSplit.findUnique({ where: { orderId_partNumber: { orderId, partNumber } } });
+    if (!part || part.tenantId !== tenantId) throw new AppError(404, 'Part not found');
+    if (part.status === 'paid') throw new AppError(409, 'Esa parte ya está cobrada', 'SPLIT_PART_PAID');
+    if (paymentMethod === 'cash' && cashReceived !== undefined && cashReceived < Number(part.amount)) {
+      throw new AppError(400, 'Cash received is lower than the part amount');
+    }
+
+    const { count } = await tx.orderSplit.updateMany({
+      where: { id: part.id, status: 'pending' },
+      data: { status: 'paid', paymentMethod, paidAt: new Date(), cashShiftId: shift.id, paidById: profileId },
+    });
+    if (count === 0) throw new AppError(409, 'Esa parte ya está cobrada', 'SPLIT_PART_PAID');
+
+    const pending = await tx.orderSplit.count({ where: { orderId, status: 'pending' } });
+    if (pending === 0) {
+      // Every part shares one method -> that method; mixed -> the method of the part that closed the bill.
+      // Reports and cash use the parts themselves, so this field is only informational for split orders.
+      const closed = await tx.order.updateMany({
+        where: { id: orderId, tenantId, status: 'open' },
+        data: { status: 'paid', paymentMethod, cashRegisterId, cashShiftId: shift.id },
+      });
+      if (closed.count === 0) throw new AppError(409, 'The order can no longer be charged');
+    }
+    return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: tableOrderInclude });
+  });
+}

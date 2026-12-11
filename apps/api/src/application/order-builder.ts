@@ -35,6 +35,7 @@ export async function buildOrderItems(
   });
   const productMap = new Map(products.map((p) => [p.id, p]));
 
+  const now = new Date();
   let totalAmount = 0;
   const data = items.map((item) => {
     const product = productMap.get(item.productId);
@@ -53,8 +54,20 @@ export async function buildOrderItems(
       quantity: item.quantity,
       subtotal,
       note: normalizeItemNote(item.note),
+      // Snapshot of where the item is prepared, and its start in the kitchen/bar queue.
+      station: product.station,
+      prepStatus: 'pending' as const,
+      sentAt: now,
     };
   });
 
   return { data, totalAmount };
+}
+
+/** True when the error is the partial unique index that allows one open order per table. */
+export function isOpenTableConflict(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null || (err as { code?: string }).code !== 'P2002') return false;
+  const target = (err as { meta?: { target?: unknown } }).meta?.target;
+  const fields = Array.isArray(target) ? target.map(String) : [String(target ?? '')];
+  return fields.some((f) => f.includes('orders_open_table_key') || f.includes('table_id') || f.includes('tableId'));
 }

@@ -7,9 +7,26 @@ export interface ReportOrderItemInput {
   subtotal: number | string;
 }
 
+/** One paid part of a split bill. */
+export interface ReportOrderSplitInput {
+  paymentMethod: PaymentMethod | null;
+  amount: number | string;
+}
+
 export interface ReportOrderInput {
   paymentMethod: PaymentMethod;
   totalAmount: number | string;
+  /**
+   * Paid parts of a split bill that fall in the report's day: when present, the sales total and the
+   * payment method breakdown count them instead of the order total.
+   */
+  splits?: readonly ReportOrderSplitInput[];
+  /**
+   * Whether the order counts as a sale of the day (orders count, ticket average, top products).
+   * Default true. A split bill counts once, on the day its last part is paid; its earlier parts
+   * only add money to the totals.
+   */
+  completed?: boolean;
   items: readonly ReportOrderItemInput[];
 }
 
@@ -40,11 +57,21 @@ export function buildDailyReport(orders: readonly ReportOrderInput[]): DailyRepo
   const productMap = new Map<number, TopProductEntry>();
 
   let totalSales = 0;
+  let ordersCount = 0;
   for (const order of orders) {
-    const amount = Number(order.totalAmount);
-    totalSales += amount;
-    byPaymentMethod[order.paymentMethod] += amount;
+    if (order.splits && order.splits.length > 0) {
+      for (const part of order.splits) {
+        totalSales += Number(part.amount);
+        if (part.paymentMethod) byPaymentMethod[part.paymentMethod] += Number(part.amount);
+      }
+    } else {
+      const amount = Number(order.totalAmount);
+      totalSales += amount;
+      byPaymentMethod[order.paymentMethod] += amount;
+    }
 
+    if (order.completed === false) continue;
+    ordersCount += 1;
     for (const item of order.items) {
       const existing = productMap.get(item.productId);
       const revenue = Number(item.subtotal);
@@ -62,7 +89,6 @@ export function buildDailyReport(orders: readonly ReportOrderInput[]): DailyRepo
     }
   }
 
-  const ordersCount = orders.length;
   const averageTicket = ordersCount > 0 ? Math.round((totalSales / ordersCount) * 100) / 100 : 0;
   const topProducts = Array.from(productMap.values())
     .sort((a, b) => b.quantity - a.quantity || b.revenue - a.revenue)

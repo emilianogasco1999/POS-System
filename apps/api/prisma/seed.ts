@@ -16,7 +16,8 @@ async function main() {
   const tenant = await prisma.tenant.upsert({
     where: { email: 'demo@tano.local' },
     // Keep the demo menu reachable at /m/bar-demo on databases seeded before MVP2.
-    update: { slug: 'bar-demo' },
+    // The demo business runs on the Premium plan so tables and the kitchen display are available.
+    update: { slug: 'bar-demo', plan: 'premium' },
     create: {
       businessName: 'Tano Bar Demo',
       email: 'demo@tano.local',
@@ -25,6 +26,7 @@ async function main() {
       passwordHash,
       subscriptionStatus: 'active',
       maxCashRegisters: 6,
+      plan: 'premium',
     },
   });
 
@@ -47,6 +49,14 @@ async function main() {
       where: { tenantId_name: { tenantId: tenant.id, name } },
       update: {},
       create: { tenantId: tenant.id, name, isActive: true },
+    });
+  }
+
+  for (let n = 1; n <= 8; n++) {
+    await prisma.table.upsert({
+      where: { tenantId_name: { tenantId: tenant.id, name: `Mesa ${n}` } },
+      update: {},
+      create: { tenantId: tenant.id, name: `Mesa ${n}`, area: 'Salón', sortOrder: n },
     });
   }
 

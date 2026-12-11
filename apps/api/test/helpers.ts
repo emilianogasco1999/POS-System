@@ -92,3 +92,21 @@ export async function loginOperator(app: Express, fixture: TenantFixture) {
   if (res.status !== 200) throw new Error(`pin login failed: ${res.status} ${JSON.stringify(res.body)}`);
   return agent;
 }
+
+/** Switches the tenant to the premium plan (tables, kitchen display). */
+export async function makePremium(tenantId: number): Promise<void> {
+  await prisma.tenant.update({ where: { id: tenantId }, data: { plan: 'premium' } });
+}
+
+/** Opens a cash shift on the fixture's register and returns its id. */
+export async function openShiftFor(fixture: TenantFixture, cashRegisterId = fixture.cashRegisterId): Promise<number> {
+  const shift = await prisma.cashShift.create({
+    data: { tenantId: fixture.tenantId, cashRegisterId, openedById: fixture.profileId, openingCash: 0 },
+  });
+  return shift.id;
+}
+
+/** Creates a table for the tenant. */
+export async function createTable(tenantId: number, name: string, area: string | null = 'Salón') {
+  return prisma.table.create({ data: { tenantId, name, area } });
+}

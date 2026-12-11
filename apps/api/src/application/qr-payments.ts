@@ -87,6 +87,14 @@ export async function hasPendingAttempt(tx: Tx, tenantId: number, orderId: numbe
   return (await tx.payment.count({ where: { tenantId, orderId, status: 'pending' } })) > 0;
 }
 
+export function splitInProgressError(): AppError {
+  return new AppError(
+    409,
+    'La cuenta está dividida: deshacé la división para modificar los ítems',
+    'SPLIT_IN_PROGRESS',
+  );
+}
+
 export function paymentInProgressError(): AppError {
   return new AppError(409, 'Cancelá el QR antes de modificar la venta', 'PAYMENT_IN_PROGRESS');
 }
@@ -263,6 +271,7 @@ export async function createQrAttempt(
       await lockOrder(tx, tenantId, orderId);
       const current = await tx.order.findFirst({ where: { id: orderId, tenantId }, select: { status: true } });
       if (current?.status !== 'open') throw new AppError(409, `Order is ${current?.status ?? 'missing'} and cannot be charged`);
+      if ((await tx.orderSplit.count({ where: { tenantId, orderId } })) > 0) throw splitInProgressError();
 
       const live = await tx.payment.findFirst({
         where: { tenantId, orderId, status: 'pending', mpOrderId: { not: null } },
@@ -405,6 +414,15 @@ export async function chargeOpenOrder(params: ChargeOrderParams) {
     await lockOrder(tx, tenantId, orderId);
     // A QR created after the cancel step above would still be payable: refuse instead of charging twice.
     if (await hasPendingAttempt(tx, tenantId, orderId)) throw paymentInProgressError();
+    // A split bill is charged part by part; charging it whole would double-count the parts.
+    if ((await tx.orderSplit.count({ where: { tenantId, orderId } })) > 0) throw splitInProgressError();
+    // Re-validate under the lock: items added after the check above may have raised the total.
+    if (paymentMethod === 'cash' && cashReceived !== undefined) {
+      const fresh = await tx.order.findFirst({ where: scope, select: { totalAmount: true } });
+      if (fresh && cashReceived < Number(fresh.totalAmount)) {
+        throw new AppError(400, 'Cash received is lower than the order total');
+      }
+    }
     const { count } = await tx.order.updateMany({
       where: { ...scope, status: 'open', cashShift: { status: 'open' } },
       data: { status: 'paid', paymentMethod },

@@ -1,11 +1,10 @@
 import { addDays, businessDayOf, businessDayRange } from '../../src/domain/business-day.js';
-import { DEMO_PRODUCTS, type DemoProduct, type Station } from './catalog.js';
+import type { DemoProduct, Station } from './catalog.js';
 import { createRng, hashSeed, type Rng } from './prng.js';
 import {
   CUSTOMER_ADDRESSES,
   CUSTOMER_NAMES,
   CUSTOMER_NOTES,
-  DEMO_TABLES,
   ITEM_NOTES,
   MOVEMENT_IN_REASONS,
   MOVEMENT_OUT_REASONS,
@@ -13,12 +12,13 @@ import {
   VOID_REASONS,
   type DemoProfile,
 } from './people.js';
+import { BAR_DEMO, type DemoTenantConfig, type Prep, type TodayRow } from './tenants.js';
 
 export type ProfileKey = DemoProfile['key'];
-export type RegisterName = 'Barra Principal' | 'Terraza';
+export type RegisterName = string;
 export type Method = 'cash' | 'transfer' | 'card' | 'qr' | 'mp_qr';
 export type ManualMethod = Exclude<Method, 'mp_qr'>;
-export type Prep = 'pending' | 'ready' | 'delivered';
+export type { Prep };
 
 export interface PlanItem {
   productIndex: number;
@@ -111,6 +111,16 @@ const DELIVERY_MIX: ReadonlyArray<[Method, number]> = [
   ['mp_qr', 25],
   ['card', 10],
 ];
+// Without Mercado Pago linked there is no mp_qr: the same mix minus that method.
+const PAYMENT_MIX_NO_MP: ReadonlyArray<[Method, number]> = PAYMENT_MIX.filter(([m]) => m !== 'mp_qr');
+const DELIVERY_MIX_NO_MP: ReadonlyArray<[Method, number]> = DELIVERY_MIX.filter(([m]) => m !== 'mp_qr');
+
+function paymentMix(cfg: DemoTenantConfig) {
+  return cfg.mpQr ? PAYMENT_MIX : PAYMENT_MIX_NO_MP;
+}
+function deliveryMix(cfg: DemoTenantConfig) {
+  return cfg.mpQr ? DELIVERY_MIX : DELIVERY_MIX_NO_MP;
+}
 const MANUAL_MIX: ReadonlyArray<[ManualMethod, number]> = [
   ['cash', 45],
   ['card', 25],
@@ -161,8 +171,9 @@ export function splitAmounts(total: number, parts: number): number[] {
   return amounts.map((cents) => cents / 100);
 }
 
-const productIndexByName = new Map(DEMO_PRODUCTS.map((p, i) => [p.name, i]));
-const sellable = DEMO_PRODUCTS.map((p, i) => ({ p, i })).filter(({ p }) => p.isAvailable !== false);
+function sellableOf(cfg: DemoTenantConfig) {
+  return cfg.products.map((p, i) => ({ p, i })).filter(({ p }) => p.isAvailable !== false);
+}
 
 function prepTimes(rng: Rng, station: Station, sentAt: Date, limit: Date | null): { readyAt: Date; deliveredAt: Date } {
   const cap = (d: Date) => (limit && d > limit ? limit : d);
@@ -172,6 +183,7 @@ function prepTimes(rng: Rng, station: Station, sentAt: Date, limit: Date | null)
 }
 
 function makeItem(
+  cfg: DemoTenantConfig,
   rng: Rng,
   productIndex: number,
   quantity: number,
@@ -179,7 +191,23 @@ function makeItem(
   limit: Date | null,
   note?: string | null,
 ): PlanItem {
-  const product = DEMO_PRODUCTS[productIndex]!;
+  const product = cfg.products[productIndex]!;
+  if (!cfg.kds) {
+    // Without a kitchen display the API stores items as sent and never advances them.
+    return {
+      productIndex,
+      name: product.name,
+      unitPrice: product.price,
+      quantity,
+      subtotal: product.price * quantity,
+      note: note ?? null,
+      station: product.station,
+      prepStatus: 'pending',
+      sentAt,
+      readyAt: null,
+      deliveredAt: null,
+    };
+  }
   const { readyAt, deliveredAt } = prepTimes(rng, product.station, sentAt, limit);
   return {
     productIndex,
@@ -197,7 +225,8 @@ function makeItem(
 }
 
 /** Picks distinct sellable products, weighted by popularity (and optionally boosted per station). */
-function pickProducts(rng: Rng, lines: number, boost?: (p: DemoProduct) => number): number[] {
+function pickProducts(cfg: DemoTenantConfig, rng: Rng, lines: number, boost?: (p: DemoProduct) => number): number[] {
+  const sellable = sellableOf(cfg);
   const chosen: number[] = [];
   for (let n = 0; n < lines; n++) {
     const pool = sellable.filter(({ i }) => !chosen.includes(i));
@@ -239,6 +268,7 @@ function withTotal(order: PlanOrder): PlanOrder {
 }
 
 interface ShiftContext {
+  cfg: DemoTenantConfig;
   shift: PlanShift;
   cashier: ProfileKey;
   manager: ProfileKey;
@@ -263,17 +293,17 @@ function touch(ctx: ShiftContext, date: Date): void {
 function genSale(rng: Rng, ctx: ShiftContext): PlanOrder {
   const offset = sampleOffset(rng, ctx.from, ctx.to);
   const chargeAt = at(ctx.dayStart, offset);
-  const isTable = rng.chance(0.3);
+  const isTable = ctx.cfg.hasTables && rng.chance(0.3);
   const order = blankOrder(chargeAt);
   order.registerName = ctx.shift.registerName;
   order.shiftKey = ctx.shift.key;
   order.createdBy = ctx.cashier;
-  order.paymentMethod = pickMethod(rng, PAYMENT_MIX);
+  order.paymentMethod = pickMethod(rng, paymentMix(ctx.cfg));
 
   if (!isTable) {
     const lines = rng.weighted([1, 2, 3, 4], (n) => [40, 35, 18, 7][n - 1]!);
-    order.items = pickProducts(rng, lines).map((index) =>
-      makeItem(rng, index, rng.weighted([1, 2, 3], (n) => [65, 28, 7][n - 1]!), chargeAt, null, rng.chance(0.06) ? rng.pick(ITEM_NOTES) : null),
+    order.items = pickProducts(ctx.cfg, rng, lines).map((index) =>
+      makeItem(ctx.cfg, rng, index, rng.weighted([1, 2, 3], (n) => [65, 28, 7][n - 1]!), chargeAt, null, rng.chance(0.06) ? rng.pick(ITEM_NOTES) : null),
     );
     withTotal(order);
     touch(ctx, chargeAt);
@@ -286,16 +316,17 @@ function genSale(rng: Rng, ctx: ShiftContext): PlanOrder {
       touch(ctx, order.cancelledAt);
     }
   } else {
-    const terrace = ctx.shift.registerName === 'Terraza';
-    const tables = DEMO_TABLES.filter((t) => (t.area === 'Terraza') === terrace);
+    const terrace = ctx.shift.registerName === ctx.cfg.registers[1];
+    const tables = ctx.cfg.tables.filter((t) => (t.area === 'Terraza') === terrace);
     order.tableName = rng.pick(tables).name;
     order.createdBy = 'waiter';
     const openOffset = Math.max((ctx.shift.openedAt.getTime() - ctx.dayStart.getTime()) / MIN + 2, offset - rng.int(25, 90));
     order.createdAt = at(ctx.dayStart, openOffset);
     const spanMin = (chargeAt.getTime() - order.createdAt.getTime()) / MIN;
     const lines = rng.int(3, 8);
-    order.items = pickProducts(rng, lines).map((index) =>
+    order.items = pickProducts(ctx.cfg, rng, lines).map((index) =>
       makeItem(
+        ctx.cfg,
         rng,
         index,
         rng.weighted([1, 2, 3, 4], (n) => [45, 35, 14, 6][n - 1]!),
@@ -305,7 +336,7 @@ function genSale(rng: Rng, ctx: ShiftContext): PlanOrder {
       ),
     );
     withTotal(order);
-    if (rng.chance(0.25)) {
+    if (ctx.cfg.hasSplits && rng.chance(0.25)) {
       const parts = rng.int(2, 4);
       order.splits = splitAmounts(order.totalAmount, parts).map((amount, i) => ({
         partNumber: i + 1,
@@ -333,14 +364,14 @@ function genCustomer(rng: Rng, order: PlanOrder): void {
   order.customerNote = rng.chance(0.3) ? rng.pick(CUSTOMER_NOTES) : null;
 }
 
-function genWebItems(rng: Rng, order: PlanOrder, sentAt: Date, limit: Date | null): void {
+function genWebItems(cfg: DemoTenantConfig, rng: Rng, order: PlanOrder, sentAt: Date, limit: Date | null): void {
   const kitchenLines = rng.int(1, 3);
-  const indexes = pickProducts(rng, kitchenLines, (p) => (p.station === 'kitchen' ? 4 : 0.5));
+  const indexes = pickProducts(cfg, rng, kitchenLines, (p) => (p.station === 'kitchen' ? 4 : 0.5));
   if (rng.chance(0.4)) {
-    const drink = pickProducts(rng, 1, (p) => (p.station === 'bar' ? 3 : 0.01))[0]!;
+    const drink = pickProducts(cfg, rng, 1, (p) => (p.station === 'bar' ? 3 : 0.01))[0]!;
     if (!indexes.includes(drink)) indexes.push(drink);
   }
-  order.items = indexes.map((index) => makeItem(rng, index, rng.weighted([1, 2, 3], (n) => [60, 30, 10][n - 1]!), sentAt, limit));
+  order.items = indexes.map((index) => makeItem(cfg, rng, index, rng.weighted([1, 2, 3], (n) => [60, 30, 10][n - 1]!), sentAt, limit));
   withTotal(order);
 }
 
@@ -354,7 +385,7 @@ function genWebOrder(rng: Rng, ctx: ShiftContext, maxOffset: number): PlanOrder 
   const decidedAt = new Date(createdAt.getTime() + rng.int(2, 8) * MIN);
 
   if (rng.chance(0.1)) {
-    genWebItems(rng, order, createdAt, null);
+    genWebItems(ctx.cfg, rng, order, createdAt, null);
     order.items.forEach((item) => {
       item.prepStatus = 'pending';
       item.readyAt = null;
@@ -369,14 +400,14 @@ function genWebOrder(rng: Rng, ctx: ShiftContext, maxOffset: number): PlanOrder 
   }
 
   const chargeAt = new Date(decidedAt.getTime() + rng.int(20, 55) * MIN);
-  genWebItems(rng, order, decidedAt, chargeAt);
+  genWebItems(ctx.cfg, rng, order, decidedAt, chargeAt);
   order.registerName = ctx.shift.registerName;
   order.shiftKey = ctx.shift.key;
   order.createdBy = ctx.cashier;
   order.paymentMethod =
     order.fulfillment === 'delivery'
-      ? pickMethod<Method>(rng, DELIVERY_MIX)
-      : pickMethod(rng, PAYMENT_MIX);
+      ? pickMethod<Method>(rng, deliveryMix(ctx.cfg))
+      : pickMethod(rng, paymentMix(ctx.cfg));
   if (order.paymentMethod === 'mp_qr') order.approvedAt = chargeAt;
   touch(ctx, chargeAt);
   return order;
@@ -421,22 +452,23 @@ function dayOfWeek(date: string): number {
   return new Date(`${date}T00:00:00Z`).getUTCDay();
 }
 
-function genPastDay(date: string, plan: DemoPlan): void {
-  const rng = createRng(hashSeed(date));
+function genPastDay(cfg: DemoTenantConfig, date: string, plan: DemoPlan): void {
+  const rng = createRng(hashSeed(`${cfg.seedSalt}${date}`));
   const dayStart = businessDayRange(date).start;
   const dow = dayOfWeek(date);
   const busy = dow === 5 || dow === 6;
-  const total = busy ? rng.int(90, 160) : rng.int(40, 80);
-  const terraceOpen = dow === 4 || dow === 5 || dow === 6 || dow === 0;
+  const total = busy ? rng.int(...cfg.volume.busy) : rng.int(...cfg.volume.normal);
+  const terraceOpen = cfg.registers.length > 1 && (dow === 4 || dow === 5 || dow === 6 || dow === 0);
   const terraceSales = terraceOpen ? Math.round(total * 0.35) : 0;
 
-  const registers: Array<{ name: RegisterName; sales: number }> = [{ name: 'Barra Principal', sales: total - terraceSales }];
-  if (terraceOpen) registers.push({ name: 'Terraza', sales: terraceSales });
+  const [mainName, terraceName] = cfg.registers as readonly [RegisterName, RegisterName?];
+  const registers: Array<{ name: RegisterName; sales: number }> = [{ name: mainName, sales: total - terraceSales }];
+  if (terraceOpen) registers.push({ name: terraceName!, sales: terraceSales });
 
   for (const { name, sales } of registers) {
     const openOff = 780 + rng.int(0, 60);
     const plannedCloseOff = 1200 + rng.int(0, 90);
-    const main = name === 'Barra Principal';
+    const main = name === mainName;
     const opener: ProfileKey = main && dow !== 0 ? 'cashier' : 'manager';
     const shift: PlanShift = {
       key: `${date}:${name}`,
@@ -450,6 +482,7 @@ function genPastDay(date: string, plan: DemoPlan): void {
       notes: null,
     };
     const ctx: ShiftContext = {
+      cfg,
       shift,
       cashier: opener,
       manager: 'manager',
@@ -461,7 +494,7 @@ function genPastDay(date: string, plan: DemoPlan): void {
     };
     for (let n = 0; n < sales; n++) plan.orders.push(genSale(rng, ctx));
     if (main) {
-      const webCount = rng.int(5, 15);
+      const webCount = rng.int(...cfg.volume.web);
       for (let n = 0; n < webCount; n++) plan.orders.push(genWebOrder(rng, ctx, plannedCloseOff - 90));
     }
     plan.movements.push(...genMovements(rng, ctx, openOff, plannedCloseOff));
@@ -473,12 +506,13 @@ function genPastDay(date: string, plan: DemoPlan): void {
   }
 }
 
-function orderItems(rng: Rng, rows: Array<[string, number, number, Prep]>, now: Date, floor: Date): PlanItem[] {
+function orderItems(cfg: DemoTenantConfig, rng: Rng, rows: TodayRow[], now: Date, floor: Date): PlanItem[] {
   return rows.map(([name, quantity, ageMin, prep]) => {
-    const index = productIndexByName.get(name);
-    if (index === undefined) throw new Error(`Unknown demo product: ${name}`);
+    const index = cfg.products.findIndex((p) => p.name === name);
+    if (index < 0) throw new Error(`Unknown demo product: ${name}`);
     const sentAt = new Date(Math.max(floor.getTime(), now.getTime() - ageMin * MIN));
-    const item = makeItem(rng, index, quantity, sentAt, new Date(now.getTime() - MIN));
+    const item = makeItem(cfg, rng, index, quantity, sentAt, new Date(now.getTime() - MIN));
+    if (!cfg.kds) return item;
     item.prepStatus = prep;
     if (prep === 'pending') {
       item.readyAt = null;
@@ -490,15 +524,15 @@ function orderItems(rng: Rng, rows: Array<[string, number, number, Prep]>, now: 
   });
 }
 
-function genToday(date: string, now: Date, plan: DemoPlan): void {
-  const rng = createRng(hashSeed(`${date}:today`));
+function genToday(cfg: DemoTenantConfig, date: string, now: Date, plan: DemoPlan): void {
+  const rng = createRng(hashSeed(`${cfg.seedSalt}${date}:today`));
   const dayStart = businessDayRange(date).start;
   const nowOff = (now.getTime() - dayStart.getTime()) / MIN;
   const dow = dayOfWeek(date);
   const openOff = nowOff >= 840 ? 810 : Math.max(0, Math.min(Math.max(15, nowOff - 180), nowOff - 20));
   const shift: PlanShift = {
-    key: `${date}:Barra Principal`,
-    registerName: 'Barra Principal',
+    key: `${date}:${cfg.registers[0]}`,
+    registerName: cfg.registers[0]!,
     openedBy: 'cashier',
     closedBy: null,
     openedAt: at(dayStart, openOff),
@@ -508,6 +542,7 @@ function genToday(date: string, now: Date, plan: DemoPlan): void {
     notes: null,
   };
   const ctx: ShiftContext = {
+    cfg,
     shift,
     cashier: 'cashier',
     manager: 'manager',
@@ -520,75 +555,41 @@ function genToday(date: string, now: Date, plan: DemoPlan): void {
   plan.shifts.push(shift);
 
   if (ctx.to - ctx.from >= 10) {
-    const base = dow === 5 || dow === 6 ? rng.int(100, 150) : rng.int(50, 80);
+    const base = dow === 5 || dow === 6 ? rng.int(...cfg.todayVolume.busy) : rng.int(...cfg.todayVolume.normal);
     const share = curveMass(ctx.from, ctx.to) / curveMass(780, 1260);
     const sales = Math.max(6, Math.round(base * share));
     for (let n = 0; n < sales; n++) plan.orders.push(genSale(rng, ctx));
-    const webDone = ctx.to - ctx.from >= 90 ? Math.max(1, Math.round(rng.int(5, 12) * share)) : 0;
+    const webDone = ctx.to - ctx.from >= 90 ? Math.max(1, Math.round(rng.int(...cfg.todayVolume.web) * share)) : 0;
     for (let n = 0; n < webDone; n++) plan.orders.push(genWebOrder(rng, ctx, ctx.to - 70));
   }
 
-  // Open tables, one named account and the comandas still in the kitchen and the bar.
+  // Open tables, named accounts and the comandas still in the kitchen and the bar (Premium only).
   const floor = new Date(shift.openedAt.getTime() + MIN);
-  const open = (
-    label: { tableName?: string; accountName?: string },
-    ageMin: number,
-    rows: Array<[string, number, number, Prep]>,
-  ) => {
-    const order = blankOrder(new Date(Math.max(floor.getTime(), now.getTime() - ageMin * MIN)));
+  for (const open of cfg.todayOpen) {
+    const order = blankOrder(new Date(Math.max(floor.getTime(), now.getTime() - open.ageMin * MIN)));
     order.status = 'open';
     order.createdBy = 'waiter';
-    order.tableName = label.tableName ?? null;
-    order.accountName = label.accountName ?? null;
-    order.items = orderItems(rng, rows, now, order.createdAt);
+    order.tableName = open.tableName ?? null;
+    order.accountName = open.accountName ?? null;
+    order.items = orderItems(cfg, rng, open.rows, now, order.createdAt);
     plan.orders.push(withTotal(order));
-  };
-  open({ tableName: 'Mesa 2' }, 62, [
-    ['Pinta Lager', 2, 58, 'delivered'],
-    ['Picada para 2', 1, 56, 'delivered'],
-    ['Hamburguesa Clásica', 2, 14, 'pending'],
-    ['Pinta IPA', 1, 12, 'ready'],
-  ]);
-  open({ tableName: 'Mesa 5' }, 48, [
-    ['Fernet con Coca', 4, 44, 'delivered'],
-    ['Provoleta', 1, 9, 'pending'],
-    ['Gin Tonic', 2, 5, 'pending'],
-  ]);
-  open({ tableName: 'Mesa 7' }, 75, [
-    ['Pizza Muzzarella', 1, 70, 'delivered'],
-    ['Copa Malbec', 3, 68, 'delivered'],
-    ['Aperol Spritz', 1, 3, 'pending'],
-  ]);
-  open({ tableName: 'Mesa 10' }, 40, [
-    ['Pinta Honey', 2, 38, 'delivered'],
-    ['Rabas', 1, 11, 'ready'],
-    ['Mojito', 2, 8, 'pending'],
-  ]);
-  open({ accountName: 'Cumple de Caro' }, 95, [
-    ['Jarra Lager 1 L', 3, 90, 'delivered'],
-    ['Picada para 2', 2, 85, 'delivered'],
-    ['Fernet con Coca', 6, 6, 'pending'],
-    ['Empanadas x3', 2, 10, 'ready'],
-  ]);
+  }
 
   // Web orders waiting in the inbox.
-  for (const [ageMin, rows] of [
-    [4, [['Hamburguesa Bacon BBQ', 2, 4, 'pending'], ['Papas con cheddar y panceta', 1, 4, 'pending']]],
-    [9, [['Pizza Calabresa', 1, 9, 'pending'], ['Gaseosa 500 ml', 2, 9, 'pending']]],
-  ] as Array<[number, Array<[string, number, number, Prep]>]>) {
+  for (const { ageMin, rows } of cfg.todayPendingWeb) {
     const order = blankOrder(new Date(Math.max(floor.getTime(), now.getTime() - ageMin * MIN)));
     genCustomer(rng, order);
     order.status = 'pending';
-    order.items = orderItems(rng, rows, now, order.createdAt);
+    order.items = orderItems(cfg, rng, rows, now, order.createdAt);
     plan.orders.push(withTotal(order));
   }
 }
 
 /** Builds the whole demo history (past business days and the current one) without touching the database. */
-export function buildDemoPlan(now: Date, days = 14): DemoPlan {
+export function buildDemoPlan(now: Date, days = 14, cfg: DemoTenantConfig = BAR_DEMO): DemoPlan {
   const today = businessDayOf(now);
   const plan: DemoPlan = { today, shifts: [], orders: [], movements: [] };
-  for (let back = days; back >= 1; back--) genPastDay(addDays(today, -back), plan);
-  genToday(today, now, plan);
+  for (let back = days; back >= 1; back--) genPastDay(cfg, addDays(today, -back), plan);
+  genToday(cfg, today, now, plan);
   return plan;
 }

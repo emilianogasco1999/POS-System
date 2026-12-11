@@ -3,8 +3,10 @@ import type { Prisma } from '@prisma/client';
 import {
   closeCashShiftSchema,
   createCashMovementSchema,
+  listCashShiftsQuerySchema,
   openCashShiftSchema,
 } from '@tano/shared';
+import { businessDayRange } from '../../domain/business-day.js';
 import { computeCashDifference, computeExpectedCash } from '../../domain/cash-shift.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
@@ -55,6 +57,88 @@ async function getShiftTotals(
     movementsOut: Number(outAgg._sum.amount ?? 0),
   };
 }
+
+/** Paid sales of a shift by payment method; split bills count by their parts, like the cash totals. */
+async function getSalesByMethod(tenantId: number, cashShiftId: number) {
+  const [orders, parts, ordersCount] = await Promise.all([
+    prisma.order.groupBy({
+      by: ['paymentMethod'],
+      where: { tenantId, cashShiftId, status: 'paid', splits: { none: {} } },
+      _sum: { totalAmount: true },
+    }),
+    prisma.orderSplit.groupBy({
+      by: ['paymentMethod'],
+      where: {
+        tenantId,
+        cashShiftId,
+        status: 'paid',
+        paymentMethod: { not: null },
+        order: { status: { not: 'cancelled' } },
+      },
+      _sum: { amount: true },
+    }),
+    prisma.order.count({ where: { tenantId, cashShiftId, status: 'paid' } }),
+  ]);
+  const salesByMethod: Record<string, number> = {};
+  for (const row of orders) {
+    salesByMethod[row.paymentMethod] =
+      (salesByMethod[row.paymentMethod] ?? 0) + Number(row._sum.totalAmount ?? 0);
+  }
+  for (const row of parts) {
+    if (!row.paymentMethod) continue;
+    salesByMethod[row.paymentMethod] =
+      (salesByMethod[row.paymentMethod] ?? 0) + Number(row._sum.amount ?? 0);
+  }
+  return { salesByMethod, ordersCount };
+}
+
+const HISTORY_LIMIT = 200;
+
+cashShiftsRouter.get(
+  '/',
+  requirePermission('cash.view_expected', 'cash.close'),
+  async (req, res) => {
+    const parsed = listCashShiftsQuerySchema.safeParse(req.query);
+    if (!parsed.success) throw new AppError(400, 'Invalid filters');
+    const { from, to, cashRegisterId } = parsed.data;
+
+    const closedAt: Prisma.DateTimeNullableFilter = {};
+    if (from) closedAt.gte = businessDayRange(from).start;
+    if (to) closedAt.lt = businessDayRange(to).end;
+
+    const shifts = await prisma.cashShift.findMany({
+      where: {
+        tenantId: req.tenantId,
+        status: 'closed',
+        ...(cashRegisterId ? { cashRegisterId } : {}),
+        ...(from || to ? { closedAt } : {}),
+      },
+      include: {
+        cashRegister: { select: { name: true } },
+        openedBy: { select: { id: true, name: true } },
+        closedBy: { select: { id: true, name: true } },
+      },
+      orderBy: [{ closedAt: 'desc' }, { id: 'desc' }],
+      take: HISTORY_LIMIT,
+    });
+
+    res.json({
+      data: shifts.map((shift) => ({
+        id: shift.id,
+        cashRegisterId: shift.cashRegisterId,
+        cashRegisterName: shift.cashRegister.name,
+        openedBy: shift.openedBy,
+        closedBy: shift.closedBy,
+        openedAt: shift.openedAt,
+        closedAt: shift.closedAt,
+        openingCash: Number(shift.openingCash),
+        expected: Number(shift.expectedCash ?? 0),
+        declared: Number(shift.declaredCash ?? 0),
+        difference: Number(shift.cashDifference ?? 0),
+      })),
+    });
+  },
+);
 
 cashShiftsRouter.get('/open', async (req, res) => {
   const shifts = await prisma.cashShift.findMany({
@@ -181,7 +265,11 @@ cashShiftsRouter.get(
 
     const shift = await prisma.cashShift.findFirst({
       where: { id, tenantId: req.tenantId },
-      include: { cashRegister: { select: { id: true, name: true } } },
+      include: {
+        cashRegister: { select: { id: true, name: true } },
+        openedBy: { select: { id: true, name: true } },
+        closedBy: { select: { id: true, name: true } },
+      },
     });
     if (!shift) throw new AppError(404, 'Cash shift not found');
 
@@ -207,7 +295,19 @@ cashShiftsRouter.get(
     }
 
     const totals = await getShiftTotals(req.tenantId, id);
-    const expectedCash = computeExpectedCash({ openingCash, ...totals });
+    // A closed shift shows the arqueo stored at close, not a recomputation.
+    const expectedCash =
+      shift.status === 'closed' && shift.expectedCash !== null
+        ? Number(shift.expectedCash)
+        : computeExpectedCash({ openingCash, ...totals });
+    const [{ salesByMethod, ordersCount }, movements] = await Promise.all([
+      getSalesByMethod(req.tenantId, id),
+      prisma.cashMovement.findMany({
+        where: { tenantId: req.tenantId, cashShiftId: id },
+        include: { createdBy: { select: { id: true, name: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
 
     res.json({
       data: {
@@ -221,6 +321,23 @@ cashShiftsRouter.get(
         movementsIn: totals.movementsIn,
         movementsOut: totals.movementsOut,
         expectedCash,
+        declaredCash: shift.declaredCash === null ? null : Number(shift.declaredCash),
+        cashDifference: shift.cashDifference === null ? null : Number(shift.cashDifference),
+        notes: shift.notes,
+        openedAt: shift.openedAt,
+        closedAt: shift.closedAt,
+        openedBy: shift.openedBy,
+        closedBy: shift.closedBy,
+        ordersCount,
+        salesByMethod,
+        movements: movements.map((m) => ({
+          id: m.id,
+          type: m.type,
+          amount: Number(m.amount),
+          reason: m.reason,
+          createdAt: m.createdAt,
+          createdBy: m.createdBy,
+        })),
       },
     });
   },

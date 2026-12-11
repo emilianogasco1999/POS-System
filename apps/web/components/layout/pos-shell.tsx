@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Armchair,
+  ClipboardList,
   BarChart3,
   ChefHat,
   CupSoda,
@@ -31,6 +32,7 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premiu
   { href: '/pos', label: 'Caja', icon: Store, permission: 'orders.create' },
   { href: '/incoming', label: 'Pedidos web', icon: Inbox, permission: 'web_orders.view' },
   { href: '/cash-registers', label: 'Cajas', icon: Armchair },
+  { href: '/cash-shifts', label: 'Turnos', icon: ClipboardList, permission: 'cash.view_expected' },
   { href: '/products', label: 'Productos', icon: CupSoda, permission: 'catalog.edit' },
   { href: '/reports', label: 'Reportes', icon: BarChart3, permission: 'reports.daily' },
   { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck, permission: 'settings.roles' },
@@ -103,6 +105,18 @@ export function PosShell({
           if (ignore || currentProfileId === null || currentProfileId !== requestedProfileId) return;
           if (res.data.data.id !== currentProfileId) return;
           refreshProfile(res.data.data);
+        })
+        .catch(() => undefined);
+    }
+
+    // A shift remembered by this device may have been closed elsewhere (or the data reset): drop it if so.
+    const rememberedShiftId = usePosStore.getState().shift?.id ?? null;
+    if (rememberedShiftId !== null) {
+      apiClient
+        .get<{ data: Array<{ id: number }> }>('/api/cash-shifts/open')
+        .then((res) => {
+          if (ignore || usePosStore.getState().shift?.id !== rememberedShiftId) return;
+          if (!res.data.data.some((s) => s.id === rememberedShiftId)) usePosStore.getState().setShift(null);
         })
         .catch(() => undefined);
     }

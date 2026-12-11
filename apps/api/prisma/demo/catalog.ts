@@ -63,3 +63,33 @@ export const DEMO_PRODUCTS: readonly DemoProduct[] = [
   { category: 'Pizzas', name: 'Pizza Fugazzeta', description: 'Cebolla, muzzarella y orégano', price: 15800, station: 'kitchen', weight: 2, isAvailable: false },
   { category: 'Pizzas', name: 'Pizza Calabresa', description: 'Muzzarella, longaniza calabresa y morrón', price: 16500, station: 'kitchen', weight: 3 },
 ];
+
+export const STANDARD_CATEGORIES = ['Cervezas', 'Sin alcohol', 'Para picar', 'Hamburguesas', 'Sándwiches'] as const;
+
+export const STANDARD_PRODUCTS: readonly DemoProduct[] = [
+  { category: 'Cervezas', name: 'Pinta Rubia', description: 'Cerveza tirada rubia, 500 ml', price: 5800, station: 'bar', weight: 12 },
+  { category: 'Cervezas', name: 'Pinta Roja', description: 'Cerveza tirada roja, 500 ml', price: 6200, station: 'bar', weight: 7 },
+  { category: 'Cervezas', name: 'Pinta IPA', description: 'Cerveza artesanal tirada, 500 ml', price: 6800, station: 'bar', weight: 8 },
+  { category: 'Cervezas', name: 'Pinta Negra', description: 'Cerveza stout tirada, 500 ml', price: 6900, station: 'bar', weight: 3 },
+  { category: 'Cervezas', name: 'Porrón Quilmes', description: 'Botella de 340 ml bien fría', price: 4200, station: 'bar', weight: 5 },
+  { category: 'Cervezas', name: 'Porrón Andes', description: 'Botella de 340 ml bien fría', price: 4400, station: 'bar', weight: 4 },
+  { category: 'Cervezas', name: 'Jarra 1 L', description: 'Jarra de litro para compartir', price: 11000, station: 'bar', weight: 5 },
+  { category: 'Cervezas', name: 'Torre 3 L', description: 'Torre de cerveza rubia para la mesa', price: 31000, station: 'bar', weight: 2 },
+  { category: 'Sin alcohol', name: 'Gaseosa 500 ml', description: 'Coca-Cola, Sprite o Fanta', price: 3500, station: 'bar', weight: 6 },
+  { category: 'Sin alcohol', name: 'Agua mineral 500 ml', description: 'Con o sin gas', price: 2800, station: 'bar', weight: 4 },
+  { category: 'Sin alcohol', name: 'Limonada', description: 'Limonada exprimida con menta', price: 4800, station: 'bar', weight: 3 },
+  { category: 'Para picar', name: 'Papas fritas', description: 'Porción de papas fritas con mayonesa', price: 8500, station: 'kitchen', weight: 8 },
+  { category: 'Para picar', name: 'Papas con cheddar y panceta', description: 'Papas fritas, cheddar fundido y panceta', price: 11500, station: 'kitchen', weight: 7 },
+  { category: 'Para picar', name: 'Provoleta', description: 'Provolone a la parrilla con orégano', price: 10500, station: 'kitchen', weight: 4 },
+  { category: 'Para picar', name: 'Rabas', description: 'Rabas con salsa tártara y limón', price: 16500, station: 'kitchen', weight: 3 },
+  { category: 'Para picar', name: 'Bastones de muzzarella', description: 'Seis bastones con salsa de tomate', price: 9800, station: 'kitchen', weight: 4 },
+  { category: 'Para picar', name: 'Empanadas x3', description: 'Carne cortada a cuchillo, al horno', price: 8800, station: 'kitchen', weight: 4 },
+  { category: 'Para picar', name: 'Tabla de fiambres', description: 'Jamón crudo, salame, quesos y aceitunas', price: 22000, station: 'kitchen', weight: 3, isAvailable: false },
+  { category: 'Hamburguesas', name: 'Hamburguesa Clásica', description: 'Medallón de 180 g, cheddar, lechuga, tomate y papas', price: 12500, station: 'kitchen', weight: 9 },
+  { category: 'Hamburguesas', name: 'Hamburguesa Doble', description: 'Doble medallón, doble cheddar y papas', price: 14500, station: 'kitchen', weight: 6 },
+  { category: 'Hamburguesas', name: 'Hamburguesa Bacon', description: 'Medallón, panceta, cebolla crispy y papas', price: 14800, station: 'kitchen', weight: 5 },
+  { category: 'Hamburguesas', name: 'Hamburguesa Veggie', description: 'Medallón de lentejas, rúcula y mayonesa de ajo, con papas', price: 12200, station: 'kitchen', weight: 2 },
+  { category: 'Sándwiches', name: 'Lomito completo', description: 'Lomo, jamón, queso, huevo, lechuga y tomate, con papas', price: 15500, station: 'kitchen', weight: 5 },
+  { category: 'Sándwiches', name: 'Sándwich de milanesa', description: 'Milanesa de ternera, lechuga, tomate y mayonesa, con papas', price: 13800, station: 'kitchen', weight: 4 },
+  { category: 'Sándwiches', name: 'Choripán', description: 'Chorizo a la parrilla con chimichurri', price: 7800, station: 'kitchen', weight: 4 },
+];

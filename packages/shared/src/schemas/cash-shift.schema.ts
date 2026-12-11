@@ -21,6 +21,16 @@ export const createCashMovementSchema = z.object({
   authorization: pinAuthorizationSchema.optional(),
 });
 
+const businessDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
+
+/** Query of the closed shifts history: business days (inclusive) and an optional cash register. */
+export const listCashShiftsQuerySchema = z.object({
+  status: z.literal('closed').default('closed'),
+  from: businessDaySchema.optional(),
+  to: businessDaySchema.optional(),
+  cashRegisterId: z.coerce.number().int().positive().optional(),
+});
+
 export type OpenCashShiftInput = z.infer<typeof openCashShiftSchema>;
 export type CloseCashShiftInput = z.infer<typeof closeCashShiftSchema>;
 export type CreateCashMovementInput = z.infer<typeof createCashMovementSchema>;

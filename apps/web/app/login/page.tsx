@@ -166,7 +166,7 @@ export default function LoginPage() {
         <div className="space-y-4 rounded-2xl border border-white/25 bg-white/15 p-6 backdrop-blur-sm">
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold">
-              {tenant ? `${tenant.businessName} · Terminal #01` : 'Vista de Caja en Vivo · Terminal #01'}
+              {tenant ? tenant.businessName : 'Tano · Sistema para bares'}
             </span>
             <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-600">
               ● En línea
@@ -174,24 +174,15 @@ export default function LoginPage() {
           </div>
           <div className="grid grid-cols-3 gap-3">
             {[
-              ['Ventas de Hoy', '$284.500'],
-              ['Órdenes Activas', '18 Comandas'],
-              ['Cobro Prom.', '14 seg'],
+              ['Cobros', 'Efectivo, tarjeta y QR'],
+              ['Salón', 'Mesas y comandas'],
+              ['Canales', 'Menú QR y WhatsApp'],
             ].map(([label, value]) => (
               <div key={label} className="rounded-xl bg-white p-3.5 text-zinc-950">
                 <p className="text-[11px] font-medium text-zinc-500">{label}</p>
-                <p className="mt-1 text-lg font-bold">{value}</p>
+                <p className="mt-1 text-sm font-bold leading-snug">{value}</p>
               </div>
             ))}
-          </div>
-          <div className="flex items-center justify-between rounded-xl bg-white p-3.5 text-zinc-950">
-            <div>
-              <p className="text-xs font-semibold">Orden #1042 · Barra Principal</p>
-              <p className="text-[11px] text-zinc-500">
-                Fernet con Coca ×2, Gin Tonic Clásico ×1
-              </p>
-            </div>
-            <span className="text-base font-bold text-primary">$14.200</span>
           </div>
         </div>
 
@@ -290,7 +281,7 @@ export default function LoginPage() {
               <div className="mb-3 hidden h-12 w-12 items-center justify-center rounded-xl bg-primary text-xl font-extrabold text-primary-foreground lg:flex">
                 P
               </div>
-              <h1 className="text-2xl font-bold tracking-tight">Acceso de Cajero</h1>
+              <h1 className="text-2xl font-bold tracking-tight">Acceso del equipo</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 {tenant.businessName} · Seleccioná tu perfil e ingresá tu PIN.
               </p>
@@ -308,14 +299,14 @@ export default function LoginPage() {
               >
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-900 text-xs font-bold text-white">
-                    {(selected?.name ?? '??').slice(0, 2).toUpperCase()}
+                    {selected ? selected.name.slice(0, 2).toUpperCase() : '…'}
                   </div>
                   <div>
                     <p className="text-sm font-semibold">
                       {selected?.name ?? 'Cargando perfiles...'}
                     </p>
                     <p className="text-xs capitalize text-muted-foreground">
-                      Rol: {selected?.role ?? '—'} · Turno activo
+                      {selected ? `Rol: ${selected.role}` : 'Elegí tu perfil'}
                     </p>
                   </div>
                 </div>

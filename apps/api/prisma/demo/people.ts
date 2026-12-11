@@ -53,3 +53,11 @@ export const MOVEMENT_OUT_REASONS: ReadonlyArray<{ reason: string; min: number; 
 ];
 
 export const MOVEMENT_IN_REASONS = ['Ingreso de cambio', 'Refuerzo de caja'];
+
+export const STANDARD_PROFILES: readonly DemoProfile[] = [
+  { key: 'admin', name: 'Paula', role: 'Administrador', pin: '123456' },
+  { key: 'manager', name: 'Diego', role: 'Encargado', pin: '222222' },
+  { key: 'cashier', name: 'Vale', role: 'Cajero', pin: '333333' },
+];
+
+export const STANDARD_REGISTERS = ['Caja Principal'] as const;

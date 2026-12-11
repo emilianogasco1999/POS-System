@@ -1,4 +1,5 @@
-import rateLimit from 'express-rate-limit';
+import type { Request } from 'express';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -7,14 +8,35 @@ export const apiLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-export const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 15,
-  skipSuccessfulRequests: true,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many authentication attempts. Please try again later.' },
-});
+const AUTH_LIMIT_MESSAGE = { error: 'Too many authentication attempts. Please try again later.', code: 'RATE_LIMITED' };
+
+/** 15 failed attempts per 15 minutes. Each call has its own counter, so one login form never blocks another. */
+function createAuthLimiter(keyGenerator?: (req: Request) => string) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 15,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: AUTH_LIMIT_MESSAGE,
+    ...(keyGenerator ? { keyGenerator } : {}),
+  });
+}
+
+/** Business login (email and password), per IP. */
+export const authLimiter = createAuthLimiter();
+
+/** Superadmin login, per IP, separate from the business login. */
+export const platformLoginLimiter = createAuthLimiter();
+
+/**
+ * Operator PIN login and supervisor PIN, per device (business session), not per IP: every device of a bar
+ * usually shares one IP, so a waiter's typos must not lock the other devices out. Brute force on a single
+ * profile is already stopped by its own lockout after 5 failures (pin-verifier.ts).
+ */
+export const pinLimiter = createAuthLimiter((req) =>
+  req.sessionId ? `session:${req.sessionId}` : `ip:${ipKeyGenerator(req.ip ?? '')}`,
+);
 
 /** Mercado Pago notifications: a generous per-IP cap (it retries), but never unbounded on a public route. */
 export const webhookLimiter = rateLimit({

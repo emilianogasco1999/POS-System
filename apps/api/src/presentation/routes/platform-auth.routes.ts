@@ -10,7 +10,7 @@ import {
   requirePlatformAdmin,
   setPlatformCookie,
 } from '../middlewares/platform-session.js';
-import { authLimiter } from '../middlewares/rate-limiter.js';
+import { platformLoginLimiter } from '../middlewares/rate-limiter.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const platformAuthRouter: ExpressRouter = Router();
@@ -41,7 +41,7 @@ const DUMMY_HASH = bcrypt.hashSync('tano-dummy-password', 10);
  *       401:
  *         description: Invalid credentials
  */
-platformAuthRouter.post('/login', authLimiter, validateRequest(platformLoginSchema), async (req, res) => {
+platformAuthRouter.post('/login', platformLoginLimiter, validateRequest(platformLoginSchema), async (req, res) => {
   const { email, password } = req.body as { email: string; password: string };
 
   const admin = await prisma.platformAdmin.findUnique({ where: { email: email.toLowerCase() } });

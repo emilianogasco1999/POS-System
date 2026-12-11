@@ -10,6 +10,7 @@ const NOW = new Date('2026-12-12T00:40:00Z');
 
 let other: TenantFixture;
 let tenantId: number;
+let standardId: number;
 
 async function counts(id: number) {
   const [orders, items, splits, payments, shifts, movements, products, tables] = await Promise.all([
@@ -30,6 +31,7 @@ beforeAll(async () => {
   other = await createTenant('otro');
   await seedDemo(prisma, { now: NOW, bcryptRounds: 4 }).then((r) => {
     tenantId = r.tenantId;
+    standardId = r.standard.tenantId;
   });
 }, 120_000);
 
@@ -204,5 +206,136 @@ describe('seed-demo (S1)', () => {
     expect(tenantAfter.id).toBe(tenantBefore.id);
     expect(tenantAfter.passwordHash).toBe(tenantBefore.passwordHash);
     expect(await prisma.profile.count({ where: { tenantId } })).toBe(6);
+  }, 120_000);
+
+  it('keeps bar-demo output identical to the pre-refactor generator for a fixed date', async () => {
+    expect(await counts(tenantId)).toEqual({
+      orders: 1297,
+      items: 3788,
+      splits: 284,
+      payments: 172,
+      shifts: 23,
+      movements: 20,
+      products: 38,
+      tables: 12,
+    });
+    const total = await prisma.order.aggregate({ where: { tenantId }, _sum: { totalAmount: true } });
+    expect(Number(total._sum.totalAmount)).toBe(67231300);
+  });
+});
+
+describe('seed-demo Standard business (S4)', () => {
+  it('creates the Standard tenant with its six base roles, one register, ~25 products and three profiles', async () => {
+    const tenant = await prisma.tenant.findUniqueOrThrow({ where: { id: standardId } });
+    expect(tenant).toMatchObject({
+      email: 'estandar@tano.local',
+      slug: 'cerveceria-estandar',
+      businessName: 'La Esquina Cervecería',
+      plan: 'standard',
+      whatsappNumber: '5493810000001',
+    });
+    expect(standardId).not.toBe(tenantId);
+    expect(await prisma.role.count({ where: { tenantId: standardId } })).toBe(6);
+    const registers = await prisma.cashRegister.findMany({ where: { tenantId: standardId } });
+    expect(registers.map((r) => r.name)).toEqual(['Caja Principal']);
+    const products = await prisma.product.count({ where: { tenantId: standardId } });
+    expect(products).toBeGreaterThanOrEqual(22);
+    expect(products).toBeLessThanOrEqual(30);
+    const profiles = await prisma.profile.findMany({ where: { tenantId: standardId }, include: { role: true } });
+    expect(profiles.map((p) => `${p.name}:${p.role.name}`).sort()).toEqual(
+      ['Paula:Administrador', 'Diego:Encargado', 'Vale:Cajero'].sort(),
+    );
+  });
+
+  it('has no Premium features: no tables, splits, named accounts, Mercado Pago payments or kitchen states', async () => {
+    expect(await prisma.table.count({ where: { tenantId: standardId } })).toBe(0);
+    expect(await prisma.orderSplit.count({ where: { tenantId: standardId } })).toBe(0);
+    expect(await prisma.payment.count({ where: { tenantId: standardId } })).toBe(0);
+    expect(await prisma.order.count({ where: { tenantId: standardId, tableId: { not: null } } })).toBe(0);
+    expect(await prisma.order.count({ where: { tenantId: standardId, accountName: { not: null } } })).toBe(0);
+    expect(await prisma.order.count({ where: { tenantId: standardId, paymentMethod: 'mp_qr' } })).toBe(0);
+    expect(await prisma.order.count({ where: { tenantId: standardId, status: 'open' } })).toBe(0);
+    // Items stay as the API stores them for counter sales: sent, never advanced.
+    expect(
+      await prisma.orderItem.count({
+        where: { tenantId: standardId, OR: [{ prepStatus: { not: 'pending' } }, { readyAt: { not: null } }, { deliveredAt: { not: null } }] },
+      }),
+    ).toBe(0);
+  });
+
+  it('has believable Standard history: paid sales with several methods, voids, movements, closes with differences, web orders', async () => {
+    const paid = await prisma.order.findMany({ where: { tenantId: standardId, status: 'paid' } });
+    expect(paid.length).toBeGreaterThan(200);
+    expect(new Set(paid.map((o) => o.paymentMethod))).toEqual(new Set(['cash', 'card', 'transfer', 'qr']));
+    for (const order of paid) {
+      expect(order.cashRegisterId).not.toBeNull();
+      expect(order.cashShiftId).not.toBeNull();
+      expect(order.createdById).not.toBeNull();
+    }
+    const voided = await prisma.order.findMany({ where: { tenantId: standardId, status: 'cancelled', channel: 'pos' } });
+    expect(voided.length).toBeGreaterThan(0);
+    for (const order of voided) {
+      expect(order.authorizedById).not.toBeNull();
+      expect(order.cancelReason).toBeTruthy();
+    }
+    expect(await prisma.cashMovement.count({ where: { tenantId: standardId } })).toBeGreaterThan(0);
+    expect(await prisma.order.count({ where: { tenantId: standardId, channel: 'web', status: 'cancelled' } })).toBeGreaterThan(0);
+    expect(await prisma.order.count({ where: { tenantId: standardId, channel: 'web', status: 'paid' } })).toBeGreaterThan(0);
+    expect(await prisma.order.count({ where: { tenantId: standardId, channel: 'web', status: 'pending' } })).toBe(2);
+
+    const closed = await prisma.cashShift.findMany({ where: { tenantId: standardId, status: 'closed' } });
+    expect(closed).toHaveLength(14);
+    expect(closed.some((s) => Number(s.cashDifference) !== 0)).toBe(true);
+    expect(closed.some((s) => Number(s.cashDifference) === 0)).toBe(true);
+    const open = await prisma.cashShift.findMany({ where: { tenantId: standardId, status: 'open' }, include: { cashRegister: true } });
+    expect(open).toHaveLength(1);
+    expect(open[0]!.cashRegister.name).toBe('Caja Principal');
+    expect(await prisma.order.count({ where: { tenantId: standardId, createdAt: { gt: NOW } } })).toBe(0);
+  });
+
+  it('keeps invariants: ticket numbers, totals and expected cash', async () => {
+    const orders = await prisma.order.findMany({
+      where: { tenantId: standardId },
+      orderBy: { ticketNumber: 'asc' },
+      include: { items: true },
+    });
+    orders.forEach((order, i) => {
+      expect(order.ticketNumber).toBe(i + 1);
+      if (i > 0) expect(order.createdAt.getTime()).toBeGreaterThanOrEqual(orders[i - 1]!.createdAt.getTime());
+      expect(Number(order.totalAmount)).toBe(order.items.reduce((acc, item) => acc + Number(item.subtotal), 0));
+    });
+    const shifts = await prisma.cashShift.findMany({ where: { tenantId: standardId, status: 'closed' } });
+    for (const shift of shifts) {
+      const [cash, movementsIn, movementsOut] = await Promise.all([
+        prisma.order.aggregate({
+          where: { tenantId: standardId, cashShiftId: shift.id, status: 'paid', paymentMethod: 'cash' },
+          _sum: { totalAmount: true },
+        }),
+        prisma.cashMovement.aggregate({ where: { tenantId: standardId, cashShiftId: shift.id, type: 'in' }, _sum: { amount: true } }),
+        prisma.cashMovement.aggregate({ where: { tenantId: standardId, cashShiftId: shift.id, type: 'out' }, _sum: { amount: true } }),
+      ]);
+      const expected = computeExpectedCash({
+        openingCash: Number(shift.openingCash),
+        paidCashSales: Number(cash._sum.totalAmount ?? 0),
+        movementsIn: Number(movementsIn._sum.amount ?? 0),
+        movementsOut: Number(movementsOut._sum.amount ?? 0),
+      });
+      expect(Number(shift.expectedCash)).toBeCloseTo(expected, 2);
+      expect(Number(shift.cashDifference)).toBeCloseTo(Number(shift.declaredCash) - expected, 2);
+    }
+  });
+
+  it('is idempotent and leaves the Premium bar and other tenants alone', async () => {
+    const before = { standard: await counts(standardId), bar: await counts(tenantId), other: await counts(other.tenantId) };
+    const tenantBefore = await prisma.tenant.findUniqueOrThrow({ where: { id: standardId } });
+    await seedDemo(prisma, { now: NOW, bcryptRounds: 4 });
+    expect(await counts(standardId)).toEqual(before.standard);
+    expect(await counts(tenantId)).toEqual(before.bar);
+    expect(await counts(other.tenantId)).toEqual(before.other);
+    const tenantAfter = await prisma.tenant.findUniqueOrThrow({ where: { id: standardId } });
+    expect(tenantAfter.id).toBe(tenantBefore.id);
+    expect(tenantAfter.passwordHash).toBe(tenantBefore.passwordHash);
+    expect(await prisma.profile.count({ where: { tenantId: standardId } })).toBe(3);
+    expect(await prisma.tenant.count({ where: { slug: { in: ['bar-demo', 'cerveceria-estandar'] } } })).toBe(2);
   }, 120_000);
 });

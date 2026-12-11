@@ -579,19 +579,14 @@ Los tests de integración usan la base `tano_test` (configurable con `TEST_DATAB
 ### Datos demo creíbles
 
 ```bash
-pnpm db:seed:demo       # regenera el negocio demo (tarda ~1-2 s; determinista e idempotente)
+pnpm db:seed:demo       # regenera los negocios demo (tarda ~1-2 s; determinista e idempotente)
 ```
 
-Borra y regenera solo los datos del negocio `bar-demo` (catálogo, mesas, turnos, ventas, pedidos web); nunca toca otros negocios ni la fila del negocio (login y vínculo de Mercado Pago). Genera 14 jornadas de historia y la jornada actual en curso (turno abierto, mesas ocupadas, cuenta "Cumple de Caro", comandas pendientes y 2 pedidos web pendientes).
+Borra y regenera solo los datos de los negocios `bar-demo` (Premium) y `cerveceria-estandar` (Estándar): catálogo, mesas, turnos, ventas y pedidos web; nunca toca otros negocios ni la fila del negocio (login y vínculo de Mercado Pago). Cada uno genera 14 jornadas de historia y la jornada actual en curso. `bar-demo` suma mesas ocupadas, cuenta "Cumple de Caro", comandas pendientes y pago con QR de Mercado Pago; `cerveceria-estandar` solo usa funciones del plan Estándar (ventas de mostrador, anulaciones, movimientos de caja, cierres a ciegas con diferencias, pedidos web por QR de menú/WhatsApp y 2 pendientes hoy; sin mesas, cuentas, división de cuenta ni `mp_qr`).
 
-| Acceso | Usuario / PIN |
-|---|---|
-| Login del negocio | `demo@tano.local` / `admin1234` |
-| Lucía (Administrador) | PIN `123456` |
-| Martín (Encargado) | PIN `222222` |
-| Sofi (Cajero) | PIN `333333` |
-| Nico (Mozo) | PIN `444444` |
-| Juli (Barra) | PIN `555555` |
-| Rami (Cocina) | PIN `666666` |
+| Negocio | Login del negocio | Perfiles (PIN) |
+|---|---|---|
+| Tano Bar Demo (`bar-demo`, Premium) | `demo@tano.local` / `admin1234` | Lucía (Administrador) `123456` · Martín (Encargado) `222222` · Sofi (Cajero) `333333` · Nico (Mozo) `444444` · Juli (Barra) `555555` · Rami (Cocina) `666666` |
+| La Esquina Cervecería (`cerveceria-estandar`, Estándar) | `estandar@tano.local` / `admin1234` | Paula (Administrador) `123456` · Diego (Encargado) `222222` · Vale (Cajero) `333333` |
 
 El reporte del día usa la jornada del bar: de 06:00 a 06:00 hora de Argentina (`apps/api/src/domain/business-day.ts`), no el día calendario.

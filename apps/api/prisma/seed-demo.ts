@@ -5,12 +5,9 @@ import dotenv from 'dotenv';
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { ensureBaseRolesForTenant } from '../src/application/roles/seed-base-roles.js';
 import { computeCashDifference, computeExpectedCash } from '../src/domain/cash-shift.js';
-import { DEMO_CATEGORIES, DEMO_PRODUCTS } from './demo/catalog.js';
 import { buildDemoPlan, type DemoPlan, type PlanShift, type ProfileKey } from './demo/generate.js';
-import { DEMO_PROFILES, DEMO_REGISTERS, DEMO_TABLES } from './demo/people.js';
+import { DEMO_TENANTS, type DemoTenantConfig } from './demo/tenants.js';
 
-const DEMO_EMAIL = 'demo@tano.local';
-const DEMO_PASSWORD = 'admin1234';
 const CHUNK = 1000;
 
 export interface SeedDemoOptions {
@@ -22,13 +19,18 @@ export interface SeedDemoOptions {
   bcryptRounds?: number;
 }
 
-export interface SeedDemoResult {
+export interface TenantSeedResult {
   tenantId: number;
   today: string;
   orders: number;
   shifts: number;
   products: number;
   payments: number;
+}
+
+/** The Premium bar (`bar-demo`) stays at the top level; the Standard business is under `standard`. */
+export interface SeedDemoResult extends TenantSeedResult {
+  standard: TenantSeedResult;
 }
 
 async function createInChunks<T>(rows: T[], create: (chunk: T[]) => Promise<unknown>): Promise<void> {
@@ -64,32 +66,49 @@ function expectedCashOf(plan: DemoPlan, shift: PlanShift): number {
 }
 
 /**
- * Rebuilds the demo business: deletes only the demo tenant's catalog and transactional data and
- * regenerates it deterministically (14 business days plus the current one). Other tenants and the
- * tenant row itself (login, Mercado Pago link) are never touched.
+ * Rebuilds the demo businesses (Premium `bar-demo` and Standard `cerveceria-estandar`): deletes only
+ * their catalog and transactional data and regenerates it deterministically (14 business days plus
+ * the current one). Other tenants are never touched, nor are the tenant rows' login and Mercado Pago link.
  */
 export async function seedDemo(prisma: PrismaClient, options: SeedDemoOptions = {}): Promise<SeedDemoResult> {
   const now = options.now ?? new Date();
   const rounds = options.bcryptRounds ?? 10;
-  const plan = buildDemoPlan(now, options.days ?? 14);
-  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, rounds);
+  const results: TenantSeedResult[] = [];
+  for (const config of DEMO_TENANTS) results.push(await seedTenant(prisma, config, now, options.days ?? 14, rounds));
+  return { ...results[0]!, standard: results[1]! };
+}
+
+async function seedTenant(
+  prisma: PrismaClient,
+  config: DemoTenantConfig,
+  now: Date,
+  days: number,
+  rounds: number,
+): Promise<TenantSeedResult> {
+  const plan = buildDemoPlan(now, days, config);
+  const passwordHash = await bcrypt.hash(config.loginPassword, rounds);
   const pinHashes = new Map<ProfileKey, string>();
-  for (const profile of DEMO_PROFILES) pinHashes.set(profile.key, await bcrypt.hash(profile.pin, rounds));
+  for (const profile of config.profiles) pinHashes.set(profile.key, await bcrypt.hash(profile.pin, rounds));
 
   return prisma.$transaction(
     async (tx) => {
       const tenant = await tx.tenant.upsert({
-        where: { email: DEMO_EMAIL },
-        update: { slug: 'bar-demo', plan: 'premium', subscriptionStatus: 'active', whatsappNumber: '5493810000000' },
+        where: { email: config.email },
+        update: {
+          slug: config.slug,
+          plan: config.plan,
+          subscriptionStatus: 'active',
+          whatsappNumber: config.whatsappNumber,
+        },
         create: {
-          businessName: 'Tano Bar Demo',
-          email: DEMO_EMAIL,
-          slug: 'bar-demo',
-          whatsappNumber: '5493810000000',
+          businessName: config.businessName,
+          email: config.email,
+          slug: config.slug,
+          whatsappNumber: config.whatsappNumber,
           passwordHash,
           subscriptionStatus: 'active',
-          maxCashRegisters: 6,
-          plan: 'premium',
+          maxCashRegisters: config.maxCashRegisters,
+          plan: config.plan,
         },
       });
       const tenantId = tenant.id;
@@ -110,7 +129,7 @@ export async function seedDemo(prisma: PrismaClient, options: SeedDemoOptions = 
       const existingProfiles = await tx.profile.findMany({ where: { tenantId } });
       const claimed = new Set<number>();
       const profileIds = new Map<ProfileKey, number>();
-      for (const demo of DEMO_PROFILES) {
+      for (const demo of config.profiles) {
         const roleId = roles[demo.role]!.id;
         const reusable =
           existingProfiles.find((p) => p.name === demo.name && !claimed.has(p.id)) ??
@@ -133,7 +152,7 @@ export async function seedDemo(prisma: PrismaClient, options: SeedDemoOptions = 
 
       // Cash registers: keep rows with the demo names (and their Mercado Pago POS), drop the rest.
       const registerIds = new Map<string, number>();
-      for (const name of DEMO_REGISTERS) {
+      for (const name of config.registers) {
         const row = await tx.cashRegister.upsert({
           where: { tenantId_name: { tenantId, name } },
           update: { isActive: true },
@@ -141,17 +160,17 @@ export async function seedDemo(prisma: PrismaClient, options: SeedDemoOptions = 
         });
         registerIds.set(name, row.id);
       }
-      await tx.cashRegister.deleteMany({ where: { tenantId, name: { notIn: [...DEMO_REGISTERS] } } });
+      await tx.cashRegister.deleteMany({ where: { tenantId, name: { notIn: [...config.registers] } } });
 
       await tx.table.createMany({
-        data: DEMO_TABLES.map((t, i) => ({ tenantId, name: t.name, area: t.area, sortOrder: i + 1 })),
+        data: config.tables.map((t, i) => ({ tenantId, name: t.name, area: t.area, sortOrder: i + 1 })),
       });
       const tableIds = new Map((await tx.table.findMany({ where: { tenantId } })).map((t) => [t.name, t.id]));
 
-      await tx.category.createMany({ data: DEMO_CATEGORIES.map((name, i) => ({ tenantId, name, sortOrder: i })) });
+      await tx.category.createMany({ data: config.categories.map((name, i) => ({ tenantId, name, sortOrder: i })) });
       const categoryIds = new Map((await tx.category.findMany({ where: { tenantId } })).map((c) => [c.name, c.id]));
       await tx.product.createMany({
-        data: DEMO_PRODUCTS.map((p) => ({
+        data: config.products.map((p) => ({
           tenantId,
           categoryId: categoryIds.get(p.category)!,
           name: p.name,
@@ -301,7 +320,7 @@ export async function seedDemo(prisma: PrismaClient, options: SeedDemoOptions = 
         today: plan.today,
         orders: orderRows.length,
         shifts: plan.shifts.length,
-        products: DEMO_PRODUCTS.length,
+        products: config.products.length,
         payments: payments.length,
       };
     },
@@ -317,12 +336,14 @@ async function main(): Promise<void> {
   try {
     const result = await seedDemo(prisma);
     const seconds = ((Date.now() - started) / 1000).toFixed(1);
-    console.log(
-      `Demo data ready for tenant #${result.tenantId} (business day ${result.today}): ` +
-        `${result.orders} orders, ${result.shifts} shifts, ${result.payments} Mercado Pago payments, ` +
-        `${result.products} products in ${seconds}s.`,
-    );
-    console.log('Login: demo@tano.local / admin1234 · PINs: Lucía 123456, Martín 222222, Sofi 333333, Nico 444444, Juli 555555, Rami 666666');
+    const line = (label: string, r: TenantSeedResult) =>
+      `${label}: tenant #${r.tenantId}, ${r.orders} orders, ${r.shifts} shifts, ` +
+      `${r.payments} Mercado Pago payments, ${r.products} products`;
+    console.log(`Demo data ready (business day ${result.today}) in ${seconds}s.`);
+    console.log(`  ${line('bar-demo (Premium)', result)}`);
+    console.log(`  ${line('cerveceria-estandar (Standard)', result.standard)}`);
+    console.log('bar-demo: demo@tano.local / admin1234 · PINs: Lucía 123456, Martín 222222, Sofi 333333, Nico 444444, Juli 555555, Rami 666666');
+    console.log('cerveceria-estandar: estandar@tano.local / admin1234 · PINs: Paula 123456, Diego 222222, Vale 333333');
   } finally {
     await prisma.$disconnect();
   }

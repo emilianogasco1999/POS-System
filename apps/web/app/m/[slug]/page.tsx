@@ -299,7 +299,8 @@ function CheckoutSheet({ slug, cart, total, onQuantity, onNote, onClose, onPlace
         window.location.href = body.data.whatsappUrl;
         return;
       }
-      if (res.status === 409) {
+      const errBody = (await res.json().catch(() => null)) as { code?: string } | null;
+      if (res.status === 409 && errBody?.code === 'ORDERING_DISABLED') {
         setSubmitError('Este bar todavía no recibe pedidos online');
       } else if (res.status === 400) {
         setSubmitError('Algún producto ya no está disponible. Revisá tu pedido e intentá de nuevo.');

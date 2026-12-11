@@ -34,7 +34,8 @@ const orderInclude = {
  */
 ordersRouter.get('/', requirePermission('orders.create', 'orders.reprint', 'orders.void'), async (req, res) => {
   const orders = await prisma.order.findMany({
-    where: { tenantId: req.tenantId },
+    // Pending web orders live in the inbox, not in the POS sales list.
+    where: { tenantId: req.tenantId, NOT: { channel: 'web', status: 'pending' } },
     include: orderInclude,
     orderBy: { createdAt: 'desc' },
     take: 50,

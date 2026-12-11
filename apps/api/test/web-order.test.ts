@@ -1,6 +1,8 @@
+import express from 'express';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { createPublicOrderLimiter } from '../src/presentation/middlewares/rate-limiter.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
 import { createTenant, resetDatabase, type TenantFixture } from './helpers.js';
 
@@ -106,5 +108,32 @@ describe('HU-2.2 public web order', () => {
     const res = await request(app).post('/api/public/menu/bar-a/orders').send({ ...customer, items: [{ productId: b.productId, quantity: 1 }] });
     expect(res.status).toBe(400);
     expect(await prisma.order.count()).toBe(0);
+  });
+
+  it('survives concurrent orders: all 201 with distinct ticket numbers (D1)', async () => {
+    const body = { ...customer, items: [{ productId: a.productId, quantity: 1 }] };
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => request(app).post('/api/public/menu/bar-a/orders').send(body)),
+    );
+    expect(results.map((r) => r.status)).toEqual([201, 201, 201, 201, 201]);
+    const tickets = results.map((r) => r.body.data.ticketNumber as number);
+    expect(new Set(tickets).size).toBe(5);
+    expect(await prisma.order.count({ where: { channel: 'web', status: 'pending' } })).toBe(5);
+  });
+
+  it('rate-limits only when the dedicated limiter max is exceeded, with RATE_LIMITED code (D5)', async () => {
+    const limited = express();
+    limited.post('/orders', createPublicOrderLimiter(2), (_req, res) => {
+      res.status(201).json({});
+    });
+    limited.post('/other', (_req, res) => {
+      res.status(201).json({});
+    });
+    expect((await request(limited).post('/orders')).status).toBe(201);
+    expect((await request(limited).post('/orders')).status).toBe(201);
+    const blocked = await request(limited).post('/orders');
+    expect(blocked.status).toBe(429);
+    expect(blocked.body).toEqual({ error: 'Too many orders. Please try again later.', code: 'RATE_LIMITED' });
+    expect((await request(limited).post('/other')).status).toBe(201);
   });
 });

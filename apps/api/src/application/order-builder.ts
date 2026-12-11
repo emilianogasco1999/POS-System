@@ -12,6 +12,14 @@ export async function nextTicketNumber(tx: Prisma.TransactionClient, tenantId: n
   return (lastOrder?.ticketNumber ?? 0) + 1;
 }
 
+/** True when the error is a unique-constraint conflict on the tenant's ticket number. */
+export function isTicketNumberConflict(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null || (err as { code?: string }).code !== 'P2002') return false;
+  const target = (err as { meta?: { target?: unknown } }).meta?.target;
+  const fields = Array.isArray(target) ? target.map(String) : [String(target ?? '')];
+  return fields.some((f) => f.includes('ticketNumber') || f.includes('ticket_number'));
+}
+
 /**
  * Prices the requested items from the tenant's available products and freezes
  * name and price snapshots. Throws 400 if a product is missing or paused.

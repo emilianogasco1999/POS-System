@@ -15,3 +15,16 @@ export const authLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many authentication attempts. Please try again later.' },
 });
+
+/** Per-IP cap for public web order creation (stricter than apiLimiter; menu reads are unaffected). */
+export function createPublicOrderLimiter(max = 20) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many orders. Please try again later.', code: 'RATE_LIMITED' },
+  });
+}
+
+export const publicOrderLimiter = createPublicOrderLimiter();

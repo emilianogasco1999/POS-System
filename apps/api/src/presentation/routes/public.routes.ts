@@ -1,9 +1,10 @@
 import { Router, type Router as ExpressRouter } from 'express';
 import { createWebOrderSchema, type CreateWebOrderInput } from '@tano/shared';
-import { buildOrderItems, nextTicketNumber } from '../../application/order-builder.js';
+import { buildOrderItems, isTicketNumberConflict, nextTicketNumber } from '../../application/order-builder.js';
 import { buildWhatsAppMessage } from '../../domain/whatsapp-message.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
+import { publicOrderLimiter } from '../middlewares/rate-limiter.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const publicRouter: ExpressRouter = Router();
@@ -109,8 +110,12 @@ publicRouter.get('/menu/:slug', async (req, res) => {
  *         description: Unknown business or cancelled subscription
  *       409:
  *         description: The business does not receive online orders (ORDERING_DISABLED)
+ *       429:
+ *         description: Too many orders from this IP (RATE_LIMITED)
+ *       503:
+ *         description: Ticket number conflict persisted after retries (ORDER_RETRY)
  */
-publicRouter.post('/menu/:slug/orders', validateRequest(createWebOrderSchema), async (req, res) => {
+publicRouter.post('/menu/:slug/orders', publicOrderLimiter, validateRequest(createWebOrderSchema), async (req, res) => {
   const slug = String(req.params.slug).toLowerCase();
   const input = req.body as CreateWebOrderInput;
 
@@ -126,26 +131,42 @@ publicRouter.post('/menu/:slug/orders', validateRequest(createWebOrderSchema), a
     throw new AppError(409, 'This business does not receive online orders', 'ORDERING_DISABLED');
   }
 
-  const order = await prisma.$transaction(async (tx) => {
-    const { data: itemsData, totalAmount } = await buildOrderItems(tx, tenant.id, input.items);
-    const ticketNumber = await nextTicketNumber(tx, tenant.id);
-    return tx.order.create({
-      data: {
-        tenantId: tenant.id,
-        ticketNumber,
-        channel: 'web',
-        status: 'pending',
-        totalAmount,
-        fulfillment: input.fulfillment,
-        customerName: input.customerName,
-        customerPhone: input.customerPhone,
-        deliveryAddress: input.fulfillment === 'delivery' ? input.deliveryAddress : null,
-        customerNote: input.customerNote || null,
-        items: { create: itemsData },
-      },
-      include: { items: true },
+  const createOrder = () =>
+    prisma.$transaction(async (tx) => {
+      const { data: itemsData, totalAmount } = await buildOrderItems(tx, tenant.id, input.items);
+      const ticketNumber = await nextTicketNumber(tx, tenant.id);
+      return tx.order.create({
+        data: {
+          tenantId: tenant.id,
+          ticketNumber,
+          channel: 'web',
+          status: 'pending',
+          totalAmount,
+          fulfillment: input.fulfillment,
+          customerName: input.customerName,
+          customerPhone: input.customerPhone,
+          deliveryAddress: input.fulfillment === 'delivery' ? input.deliveryAddress : null,
+          customerNote: input.customerNote || null,
+          items: { create: itemsData },
+        },
+        include: { items: true },
+      });
     });
-  });
+
+  // Concurrent orders can pick the same ticket number: retry the whole transaction with a small jitter.
+  const MAX_ATTEMPTS = 3;
+  let order: Awaited<ReturnType<typeof createOrder>> | undefined;
+  for (let attempt = 1; !order; attempt++) {
+    try {
+      order = await createOrder();
+    } catch (err) {
+      if (!isTicketNumberConflict(err)) throw err;
+      if (attempt >= MAX_ATTEMPTS) {
+        throw new AppError(503, 'Could not place the order right now. Please try again.', 'ORDER_RETRY');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 80));
+    }
+  }
 
   const message = buildWhatsAppMessage({
     ticketNumber: order.ticketNumber,

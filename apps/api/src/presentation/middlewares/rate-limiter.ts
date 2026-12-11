@@ -16,6 +16,15 @@ export const authLimiter = rateLimit({
   message: { error: 'Too many authentication attempts. Please try again later.' },
 });
 
+/** Mercado Pago notifications: a generous per-IP cap (it retries), but never unbounded on a public route. */
+export const webhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please try again later.', code: 'RATE_LIMITED' },
+});
+
 /** Per-IP cap for public web order creation (stricter than apiLimiter; menu reads are unaffected). */
 export function createPublicOrderLimiter(max = 20) {
   return rateLimit({

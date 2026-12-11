@@ -5,7 +5,7 @@ import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
 import { swaggerSpec } from './config/swagger.js';
 import { errorHandler } from './presentation/middlewares/error-handler.js';
-import { apiLimiter } from './presentation/middlewares/rate-limiter.js';
+import { apiLimiter, webhookLimiter } from './presentation/middlewares/rate-limiter.js';
 import { requireOperator, requireSession } from './presentation/middlewares/session.js';
 import { cashRegistersRouter } from './presentation/routes/cash-registers.routes.js';
 import { cashShiftsRouter } from './presentation/routes/cash-shifts.routes.js';
@@ -48,7 +48,7 @@ export function createApp(): Express {
   app.use('/api/public', apiLimiter, publicRouter);
 
   // Public: Mercado Pago notifications (the tenant comes from the query, authenticity from x-signature).
-  app.use('/api/webhooks', webhooksRouter);
+  app.use('/api/webhooks', webhookLimiter, webhooksRouter);
 
   // Everything else needs a business session; the tenant always comes from it.
   app.use('/api', apiLimiter, requireSession);

@@ -22,6 +22,7 @@ import {
 import { formatARS } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
 
+
 const POLL_MS = 3000;
 
 const MANUAL_METHODS: Array<{ id: ManualChargeMethod; label: string; icon: typeof Banknote }> = [
@@ -43,6 +44,13 @@ interface MpQrDialogProps {
   amount: number;
   /** Latest payment attempt known by the caller. When null, the dialog creates one on open. */
   payment: MpPayment | null;
+  /**
+   * Page-controlled mode (all three set): the page owns QR creation, so reopening the dialog never
+   * creates a second one, and polls the attempt itself. Without them the dialog is self-contained.
+   */
+  creating?: boolean;
+  createError?: string | null;
+  onGenerate?: () => void;
   onPaymentChange: (payment: MpPayment | null) => void;
   /** The order is paid (approved QR, or charged with another method). */
   onPaid: (info: MpQrPaidInfo) => void;
@@ -67,19 +75,19 @@ function MpQrDialogBody({
   orderId,
   amount,
   payment,
+  creating: pageCreating,
+  createError: pageCreateError,
+  onGenerate: pageGenerate,
   onPaymentChange,
   onPaid,
   onClose,
 }: MpQrDialogProps) {
   const [busy, setBusy] = useState(false);
-  const [creatingManual, setCreatingManual] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
   const [qr, setQr] = useState<{ data: string; url: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [choosingOther, setChoosingOther] = useState(false);
   const [method, setMethod] = useState<ManualChargeMethod>('cash');
   const [cashInput, setCashInput] = useState(String(amount));
-  const creatingRef = useRef(false);
 
   const onPaidRef = useRef(onPaid);
   const onPaymentChangeRef = useRef(onPaymentChange);
@@ -87,39 +95,50 @@ function MpQrDialogBody({
     onPaidRef.current = onPaid;
     onPaymentChangeRef.current = onPaymentChange;
   });
-  const creating = creatingManual || (!payment && !createError);
+  const pageControlled = pageGenerate !== undefined;
+  const [localCreating, setLocalCreating] = useState(false);
+  const [localCreateError, setLocalCreateError] = useState<string | null>(null);
+  const creatingRef = useRef(false);
+  const createError = pageControlled ? (pageCreateError ?? null) : localCreateError;
+  const creatingNow = pageControlled ? Boolean(pageCreating) : localCreating;
+  const creating = creatingNow || (!payment && !createError);
 
   const qrImage = qr && qr.data === payment?.qrData ? qr.url : null;
   const status = payment?.status;
   const paymentAmount = payment ? Number(payment.amount) : amount;
 
   const generate = useCallback(async () => {
+    setChoosingOther(false);
+    if (pageGenerate) {
+      pageGenerate();
+      return;
+    }
     if (creatingRef.current) return;
     creatingRef.current = true;
-    setCreatingManual(true);
-    setCreateError(null);
-    setChoosingOther(false);
+    setLocalCreating(true);
+    setLocalCreateError(null);
     try {
       onPaymentChangeRef.current(await createMpQr(orderId));
     } catch (err) {
-      setCreateError(
+      setLocalCreateError(
         errorCode(err) === 'MP_NOT_LINKED'
           ? 'Mercado Pago no está vinculado. Cobrá con otro medio.'
           : errorText(err, 'No se pudo generar el QR'),
       );
     } finally {
       creatingRef.current = false;
-      setCreatingManual(false);
+      setLocalCreating(false);
     }
-  }, [orderId]);
+  }, [orderId, pageGenerate]);
 
-  // Create the attempt when the dialog opens without one.
-  const autoCreateRef = useRef(false);
+  // Create the attempt when the dialog opens without one (the page guards against one in flight).
+  const generateRef = useRef(generate);
   useEffect(() => {
-    if (payment || autoCreateRef.current) return;
-    autoCreateRef.current = true;
-    void generate();
-  }, [payment, generate]);
+    generateRef.current = generate;
+  });
+  useEffect(() => {
+    if (!payment && !creatingNow && !createError) void generateRef.current();
+  }, [payment, creatingNow, createError]);
 
   // Render the QR image from qrData.
   const qrData = payment?.qrData;
@@ -143,10 +162,11 @@ function MpQrDialogBody({
     return () => clearInterval(t);
   }, [status]);
 
-  // Poll every 3 s while pending: sequential, so requests never overlap.
+  // Self-contained mode: poll every 3 s while pending, sequentially so requests never overlap. In
+  // page-controlled mode the page polls instead (it keeps running with the dialog closed).
   const paymentId = payment?.id;
   useEffect(() => {
-    if (status !== 'pending' || paymentId === undefined || busy) return;
+    if (pageControlled || status !== 'pending' || paymentId === undefined || busy) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
@@ -171,7 +191,7 @@ function MpQrDialogBody({
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, [status, paymentId, busy]);
+  }, [pageControlled, status, paymentId, busy]);
 
   const handleCancel = async () => {
     if (!payment || busy) return;
@@ -202,6 +222,12 @@ function MpQrDialogBody({
       await chargeOpenOrder(orderId, method, method === 'cash' ? cashReceived : undefined);
       onPaid({ method, ...(method === 'cash' ? { cashReceived } : {}) });
     } catch (err) {
+      if (errorCode(err) === 'PAYMENT_ALREADY_APPROVED') {
+        // The buyer paid the QR first: the sale is already paid, nothing was charged manually.
+        toast.success('Pago aprobado');
+        onPaid({ method: 'mp_qr' });
+        return;
+      }
       toast.error(errorText(err, 'No se pudo cobrar la venta'));
     } finally {
       setBusy(false);

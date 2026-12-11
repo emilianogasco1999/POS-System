@@ -19,9 +19,8 @@ interface BusinessSettings {
 
 function errorMessage(err: unknown, fallback: string): string {
   const data = (err as { response?: { data?: { code?: string; error?: string } } })?.response?.data;
-  if (data?.code === 'MP_INVALID_TOKEN') return 'Mercado Pago no aceptó el access token. Revisá que sea el de producción.';
+  // The API already answers in Spanish; only the server-side configuration error is worded here.
   if (data?.code === 'MP_NOT_CONFIGURED') return 'Mercado Pago no está configurado en el servidor.';
-  if (data?.code === 'MP_UNAVAILABLE') return 'Mercado Pago no responde. Probá de nuevo en unos minutos.';
   return data?.error ?? fallback;
 }
 

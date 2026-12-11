@@ -17,6 +17,8 @@ import {
 
 const QR_EXPIRES_IN = 'PT10M';
 const QR_TTL_MS = 10 * 60_000;
+/** Extra time past `expiresAt` before a QR still `created` at the gateway is expired locally. */
+const EXPIRY_GRACE_MS = 60_000;
 
 export const orderChargeInclude = {
   cashRegister: { select: { id: true, name: true } },
@@ -33,13 +35,14 @@ export function toPaymentView(p: Payment): PaymentAttempt {
     qrData: p.qrData,
     expiresAt: p.expiresAt ? p.expiresAt.toISOString() : null,
     approvedAt: p.approvedAt ? p.approvedAt.toISOString() : null,
+    needsReview: p.needsReview,
   };
 }
 
 /** 409 carrying the approved payment, so the client can show the sale as paid. */
 export class PaymentAlreadyApprovedError extends AppError {
   constructor(public readonly payment: Payment) {
-    super(409, 'The customer already paid with Mercado Pago', 'PAYMENT_ALREADY_APPROVED');
+    super(409, 'El cliente ya pagó con Mercado Pago', 'PAYMENT_ALREADY_APPROVED');
   }
 }
 
@@ -50,12 +53,12 @@ function alreadyApproved(payment: Payment): PaymentAlreadyApprovedError {
 function gatewayFailure(err: unknown): AppError {
   if (err instanceof PaymentGatewayError) {
     if (err.code === 'UNAVAILABLE') {
-      return new AppError(503, 'Mercado Pago is not responding. Try again in a moment.', 'MP_UNAVAILABLE');
+      return new AppError(503, 'Mercado Pago no responde. Probá de nuevo en un momento.', 'MP_UNAVAILABLE');
     }
     if (err.code === 'INVALID_TOKEN') {
-      return new AppError(409, 'The Mercado Pago access token is no longer valid. Link it again.', 'MP_TOKEN_INVALID');
+      return new AppError(409, 'El token de Mercado Pago ya no es válido. Volvé a vincularlo.', 'MP_TOKEN_INVALID');
     }
-    return new AppError(502, 'Mercado Pago rejected the request', 'MP_REJECTED');
+    return new AppError(502, 'Mercado Pago rechazó la solicitud', 'MP_REJECTED');
   }
   return err instanceof AppError ? err : new AppError(500, 'Internal server error');
 }
@@ -70,6 +73,22 @@ async function settleAttempt(paymentId: number, status: PaymentAttemptStatus): P
     data: { status },
   });
   return count > 0;
+}
+
+type Tx = Prisma.TransactionClient;
+
+/** Row lock on an order (tenant-scoped): serializes attempt creation, charging, voiding and item changes. */
+export async function lockOrder(tx: Tx, tenantId: number, orderId: number): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} AND tenant_id = ${tenantId} FOR UPDATE`;
+}
+
+/** True when the order has an attempt that could still be paid by the buyer. */
+export async function hasPendingAttempt(tx: Tx, tenantId: number, orderId: number): Promise<boolean> {
+  return (await tx.payment.count({ where: { tenantId, orderId, status: 'pending' } })) > 0;
+}
+
+export function paymentInProgressError(): AppError {
+  return new AppError(409, 'Cancelá el QR antes de modificar la venta', 'PAYMENT_IN_PROGRESS');
 }
 
 /**
@@ -106,7 +125,9 @@ export async function approvePayment(payment: Payment, gatewayOrder: GatewayOrde
       data: { status: 'paid', paymentMethod: 'mp_qr' },
     });
     if (paid.count === 0) {
-      // The money was received but the sale cannot be closed (shift closed or order changed meanwhile).
+      // The money was received but the sale cannot be closed (shift closed or order changed meanwhile):
+      // persist the fact so someone reviews it.
+      await tx.payment.update({ where: { id: payment.id }, data: { needsReview: true } });
       console.error(
         `[mercadopago] payment ${payment.id} approved but order ${payment.orderId} is not open in an open shift; needs manual review`,
       );
@@ -152,7 +173,7 @@ export async function syncPayment(
 
 async function requireLinkedTenant(tenantId: number): Promise<TenantMercadoPagoCredentials> {
   const creds = await loadTenantMercadoPagoCredentials(tenantId);
-  if (!creds) throw new AppError(409, 'Mercado Pago is not linked', 'MP_NOT_LINKED');
+  if (!creds) throw new AppError(409, 'Mercado Pago no está vinculado', 'MP_NOT_LINKED');
   return creds;
 }
 
@@ -174,7 +195,7 @@ async function ensurePos(
   if (!register) throw new AppError(409, 'The cash register of this order no longer exists');
   if (register.mpExternalPosId) return register.mpExternalPosId;
   if (!creds.storeId) {
-    throw new AppError(409, 'Mercado Pago has no store configured', 'MP_NOT_LINKED');
+    throw new AppError(409, 'Mercado Pago no tiene una sucursal configurada', 'MP_NOT_LINKED');
   }
   const externalId = posExternalId(tenantId, registerId);
   try {
@@ -210,51 +231,76 @@ export async function createQrAttempt(
   const creds = await requireLinkedTenant(tenantId);
   const gateway = getPaymentGateway();
 
-  // Reuse a live attempt; settle stale ones first (the buyer may have paid right at the edge).
+  // Settle stale attempts first (the buyer may have paid right at the edge). Done outside the order
+  // lock because approving takes that lock too. The gateway is always asked before expiring anything.
   const existing = await prisma.payment.findMany({
     where: { tenantId, orderId, status: 'pending', mpOrderId: { not: null } },
     orderBy: { id: 'desc' },
   });
   for (const attempt of existing) {
-    const synced = await syncPayment(attempt, { gateway });
-    if (synced.status === 'approved') {
-      throw alreadyApproved(synced);
+    let synced: Payment;
+    try {
+      synced = await syncPayment(attempt, { gateway, strict: true });
+    } catch (err) {
+      throw gatewayFailure(err);
     }
-    if (synced.status !== 'pending') continue;
-    if (synced.expiresAt && synced.expiresAt.getTime() > Date.now()) return { payment: synced, created: false };
-    await settleAttempt(synced.id, 'expired');
+    if (synced.status === 'approved') throw alreadyApproved(synced);
+    if (
+      synced.status === 'pending' &&
+      synced.expiresAt &&
+      synced.expiresAt.getTime() + EXPIRY_GRACE_MS <= Date.now()
+    ) {
+      await settleAttempt(synced.id, 'expired');
+    }
   }
 
   const externalPosId = await ensurePos(gateway, creds, tenantId, order.cashRegisterId);
 
-  const attempt = await prisma.payment.create({
-    data: {
-      tenantId,
-      orderId,
-      method: 'mp_qr',
-      status: 'pending',
-      amount: order.totalAmount,
-      idempotencyKey: randomUUID(),
+  // One transaction under the order row lock: concurrent requests queue here, so only the first one
+  // creates a gateway order and the others get the same attempt back.
+  return prisma.$transaction(
+    async (tx) => {
+      await lockOrder(tx, tenantId, orderId);
+      const current = await tx.order.findFirst({ where: { id: orderId, tenantId }, select: { status: true } });
+      if (current?.status !== 'open') throw new AppError(409, `Order is ${current?.status ?? 'missing'} and cannot be charged`);
+
+      const live = await tx.payment.findFirst({
+        where: { tenantId, orderId, status: 'pending', mpOrderId: { not: null } },
+        orderBy: { id: 'desc' },
+      });
+      if (live) return { payment: live, created: false };
+
+      const attempt = await tx.payment.create({
+        data: {
+          tenantId,
+          orderId,
+          method: 'mp_qr',
+          status: 'pending',
+          amount: order.totalAmount,
+          idempotencyKey: randomUUID(),
+        },
+      });
+      try {
+        const qr = await gateway.createQrOrder(creds.accessToken, {
+          externalPosId,
+          externalReference: `order-${order.id}-${attempt.id}`,
+          totalAmount: Number(order.totalAmount),
+          description: `${order.tenant.businessName} ticket #${order.ticketNumber}`,
+          idempotencyKey: attempt.idempotencyKey,
+          expiresIn: QR_EXPIRES_IN,
+        });
+        const payment = await tx.payment.update({
+          where: { id: attempt.id },
+          data: { mpOrderId: qr.id, qrData: qr.qrData, expiresAt: new Date(Date.now() + QR_TTL_MS) },
+        });
+        return { payment, created: true };
+      } catch (err) {
+        // Rolls back the attempt: nothing was created at the gateway.
+        throw gatewayFailure(err);
+      }
     },
-  });
-  try {
-    const qr = await gateway.createQrOrder(creds.accessToken, {
-      externalPosId,
-      externalReference: `order-${order.id}-${attempt.id}`,
-      totalAmount: Number(order.totalAmount),
-      description: `${order.tenant.businessName} ticket #${order.ticketNumber}`,
-      idempotencyKey: attempt.idempotencyKey,
-      expiresIn: QR_EXPIRES_IN,
-    });
-    const payment = await prisma.payment.update({
-      where: { id: attempt.id },
-      data: { mpOrderId: qr.id, qrData: qr.qrData, expiresAt: new Date(Date.now() + QR_TTL_MS) },
-    });
-    return { payment, created: true };
-  } catch (err) {
-    await prisma.payment.update({ where: { id: attempt.id }, data: { status: 'failed' } });
-    throw gatewayFailure(err);
-  }
+    { timeout: 30_000, maxWait: 15_000 },
+  );
 }
 
 /** Tenant-scoped lookup; 404 for another tenant's attempt. */
@@ -301,17 +347,28 @@ async function settleAndReload(payment: Payment, status: PaymentAttemptStatus): 
   return fresh;
 }
 
-/** Best-effort cancel of every live attempt of an order before it is charged another way. */
-async function cancelPendingAttempts(tenantId: number, orderId: number): Promise<void> {
+/**
+ * Before an order is charged another way or voided, every pending attempt must end non-payable.
+ * Each one is cancelled at the gateway; if the buyer paid first the attempt is approved and
+ * PaymentAlreadyApprovedError is thrown; if it cannot be cancelled (outage, rejection) nothing is
+ * changed and MP_CANCEL_FAILED is thrown. Attempts without a gateway order are failed locally.
+ */
+export async function ensureNoPayableAttempts(tenantId: number, orderId: number): Promise<void> {
   const pending = await prisma.payment.findMany({
-    where: { tenantId, orderId, status: 'pending', mpOrderId: { not: null } },
+    where: { tenantId, orderId, status: 'pending' },
+    orderBy: { id: 'asc' },
   });
   for (const attempt of pending) {
+    if (!attempt.mpOrderId) {
+      await settleAttempt(attempt.id, 'failed');
+      continue;
+    }
     try {
       await cancelQrAttempt(tenantId, attempt.id);
     } catch (err) {
-      if (err instanceof PaymentAlreadyApprovedError) continue; // approval already paid the order
-      console.warn(`[mercadopago] could not cancel attempt ${attempt.id} before charging: ${String(err)}`);
+      if (err instanceof PaymentAlreadyApprovedError) throw err;
+      console.warn(`[mercadopago] could not cancel attempt ${attempt.id} before closing the sale: ${String(err)}`);
+      throw new AppError(503, 'No se pudo cancelar el QR en Mercado Pago. Probá de nuevo.', 'MP_CANCEL_FAILED');
     }
   }
 }
@@ -342,9 +399,12 @@ export async function chargeOpenOrder(params: ChargeOrderParams) {
   }
 
   // A buyer must not be able to pay a QR that is still on screen after the sale was charged otherwise.
-  await cancelPendingAttempts(tenantId, orderId);
+  await ensureNoPayableAttempts(tenantId, orderId);
 
   return prisma.$transaction(async (tx) => {
+    await lockOrder(tx, tenantId, orderId);
+    // A QR created after the cancel step above would still be payable: refuse instead of charging twice.
+    if (await hasPendingAttempt(tx, tenantId, orderId)) throw paymentInProgressError();
     const { count } = await tx.order.updateMany({
       where: { ...scope, status: 'open', cashShift: { status: 'open' } },
       data: { status: 'paid', paymentMethod },

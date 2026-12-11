@@ -191,7 +191,7 @@ paymentSettingsRouter.delete('/mercadopago', requirePermission('settings.busines
 
 function toLinkError(err: unknown, invalidTokenCode: string): unknown {
   if (!(err instanceof PaymentGatewayError)) return err;
-  if (err.code === 'INVALID_TOKEN') return new AppError(400, 'Mercado Pago rejected the access token', invalidTokenCode);
-  if (err.code === 'UNAVAILABLE') return new AppError(502, 'Mercado Pago is not available, try again', 'MP_UNAVAILABLE');
-  return new AppError(400, `Mercado Pago rejected the request: ${err.message}`, 'MP_REJECTED');
+  if (err.code === 'INVALID_TOKEN') return new AppError(400, 'El token no es válido', invalidTokenCode);
+  if (err.code === 'UNAVAILABLE') return new AppError(502, 'Mercado Pago no responde. Probá de nuevo en unos minutos.', 'MP_UNAVAILABLE');
+  return new AppError(400, `Mercado Pago rechazó la solicitud: ${err.message}`, 'MP_REJECTED');
 }

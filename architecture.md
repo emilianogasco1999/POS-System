@@ -105,6 +105,7 @@ flowchart LR
 | POST | `/api/orders/:id/charge` | Cobra una venta `open` (POS o web aceptada) con `cash\|transfer\|card\|qr` (nunca `mp_qr`); cancela antes cualquier QR pendiente; `400` si el efectivo no cubre el total, `409` si el turno cerró |
 | GET | `/api/payments/:id` | Estado del intento (`pending\|approved\|cancelled\|expired\|failed`); si está `pending` consulta a Mercado Pago y, si pagó, aprueba (la venta pasa a `paid` con medio `mp_qr`); una caída de Mercado Pago no rompe la consulta |
 | POST | `/api/payments/:id/cancel` | Cancela un intento `pending` (la venta sigue `open` para cobrarla con otro medio); `409 PAYMENT_ALREADY_APPROVED` con el pago aprobado si el cliente pagó antes |
+| — | Cobrar con otro medio, anular una venta `open` o agregar ítems con un QR `pending` | Cobrar/anular cancelan antes el QR en Mercado Pago: `409 PAYMENT_ALREADY_APPROVED` si ya pagó, `503 MP_CANCEL_FAILED` si no se pudo cancelar (no se cobra). Agregar ítems: `409 PAYMENT_IN_PROGRESS`. Un pago aprobado sin venta cerrable queda con `needsReview` |
 | POST | `/api/webhooks/mercadopago?tenant=<slug>` | Notificación pública de Mercado Pago: valida `x-signature` si el negocio guardó secret (`401`), nunca confía en el cuerpo (relee la orden con `getOrder`), idempotente; `404` si el negocio no existe, `503` si Mercado Pago no responde (para que reintente) |
 | POST | `/api/orders/:id/void` | Anular una venta (`orders.void` o PIN supervisor) |
 | GET | `/api/reports/daily` | Reporte del día por medio de pago y top 10 productos |

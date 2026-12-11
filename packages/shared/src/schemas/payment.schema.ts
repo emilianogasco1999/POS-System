@@ -22,6 +22,8 @@ export interface PaymentAttempt {
   qrData: string | null;
   expiresAt: string | null;
   approvedAt: string | null;
+  /** Money was received but the sale could not be closed; needs a human. */
+  needsReview: boolean;
 }
 
 export type ChargeOrderInput = z.infer<typeof chargeOrderSchema>;

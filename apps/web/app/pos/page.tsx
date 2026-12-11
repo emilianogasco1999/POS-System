@@ -30,7 +30,15 @@ import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiClient } from '@/core/api/api.client';
-import { cancelPayment, errorText, fetchMpEnabled, type MpPayment } from '@/core/api/payments';
+import {
+  cancelPayment,
+  createMpQr,
+  errorCode,
+  errorText,
+  fetchMpEnabled,
+  getPayment,
+  type MpPayment,
+} from '@/core/api/payments';
 import { formatARS, usePosStore } from '@/core/store/pos.store';
 import {
   ThermalReceipt,
@@ -96,6 +104,10 @@ export default function PosPage() {
   const [mpEnabled, setMpEnabled] = useState(false);
   const [pendingMp, setPendingMp] = useState<PendingMpSale | null>(null);
   const [mpOpen, setMpOpen] = useState(false);
+  // QR creation lives at page level so closing and reopening the dialog never POSTs twice.
+  const [mpCreating, setMpCreating] = useState(false);
+  const [mpCreateError, setMpCreateError] = useState<string | null>(null);
+  const mpCreatingRef = useRef(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const cashInputRef = useRef<HTMLInputElement | null>(null);
@@ -241,6 +253,67 @@ export default function PosPage() {
     }
     setMpOpen(true);
   };
+
+  const generateMpQr = useCallback(async (orderId: number) => {
+    if (mpCreatingRef.current) return;
+    mpCreatingRef.current = true;
+    setMpCreating(true);
+    setMpCreateError(null);
+    try {
+      const payment = await createMpQr(orderId);
+      setPendingMp((cur) => (cur && cur.order.id === orderId ? { ...cur, payment } : cur));
+    } catch (err) {
+      if (errorCode(err) === 'PAYMENT_ALREADY_APPROVED') {
+        // The buyer paid before a new QR was needed: resolved by the polling below on the next tick.
+        setMpCreateError('El pago ya fue aprobado. Actualizando la venta…');
+      } else {
+        setMpCreateError(
+          errorCode(err) === 'MP_NOT_LINKED'
+            ? 'Mercado Pago no está vinculado. Cobrá con otro medio.'
+            : errorText(err, 'No se pudo generar el QR'),
+        );
+      }
+    } finally {
+      mpCreatingRef.current = false;
+      setMpCreating(false);
+    }
+  }, []);
+
+  // Single poller of the pending QR attempt (every 3 s, sequential), alive while the sale is pending
+  // even with the dialog closed, so an approval by webhook resolves the banner and offers the ticket.
+  const handleMpPaidRef = useRef(handleMpPaid);
+  useEffect(() => {
+    handleMpPaidRef.current = handleMpPaid;
+  });
+  const pendingPaymentId = pendingMp?.payment?.id;
+  const pendingPaymentStatus = pendingMp?.payment?.status;
+  useEffect(() => {
+    if (pendingPaymentId === undefined || pendingPaymentStatus !== 'pending') return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      try {
+        const next = await getPayment(pendingPaymentId);
+        if (stopped) return;
+        if (next.status !== 'pending') {
+          setPendingMp((cur) => (cur ? { ...cur, payment: next } : cur));
+          if (next.status === 'approved') {
+            toast.success('Pago aprobado');
+            handleMpPaidRef.current({ method: 'mp_qr' });
+          }
+          return;
+        }
+      } catch {
+        // Transient error: keep polling.
+      }
+      if (!stopped) timer = setTimeout(() => void tick(), 3000);
+    };
+    timer = setTimeout(() => void tick(), 3000);
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [pendingPaymentId, pendingPaymentStatus]);
 
   const loadRecentOrders = useCallback(async () => {
     setLoadingRecent(true);
@@ -867,6 +940,9 @@ export default function PosPage() {
           onPaymentChange={(payment) =>
             setPendingMp((cur) => (cur ? { ...cur, payment } : cur))
           }
+          creating={mpCreating}
+          createError={mpCreateError}
+          onGenerate={() => void generateMpQr(pendingMp.order.id)}
           onPaid={handleMpPaid}
           onClose={() => setMpOpen(false)}
         />

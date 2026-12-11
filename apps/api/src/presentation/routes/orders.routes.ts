@@ -1,4 +1,4 @@
-import { Router, type Router as ExpressRouter } from 'express';
+import { Router, type Response, type Router as ExpressRouter } from 'express';
 import {
   addOrderItemsSchema,
   chargeOrderSchema,
@@ -8,7 +8,16 @@ import {
   type PaymentMethod,
 } from '@tano/shared';
 import { buildOrderItems, nextTicketNumber } from '../../application/order-builder.js';
-import { chargeOpenOrder, createQrAttempt, toPaymentView } from '../../application/qr-payments.js';
+import {
+  chargeOpenOrder,
+  createQrAttempt,
+  ensureNoPayableAttempts,
+  hasPendingAttempt,
+  lockOrder,
+  PaymentAlreadyApprovedError,
+  paymentInProgressError,
+  toPaymentView,
+} from '../../application/qr-payments.js';
 import { canVoidOrder, normalizeItemNote } from '../../domain/order.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
@@ -16,6 +25,11 @@ import { requirePermission, requirePermissionOrPin } from '../middlewares/permis
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const ordersRouter: ExpressRouter = Router();
+
+/** 409 carrying the approved payment, so the client can show the sale as paid. */
+function sendAlreadyApproved(res: Response, err: PaymentAlreadyApprovedError): void {
+  res.status(409).json({ error: err.message, code: err.code, data: toPaymentView(err.payment) });
+}
 
 const orderInclude = {
   cashRegister: { select: { id: true, name: true } },
@@ -150,6 +164,7 @@ ordersRouter.post(
   };
 
   const updated = await prisma.$transaction(async (tx) => {
+    await lockOrder(tx, req.tenantId, id);
     // Resolve the order first so a missing or foreign order is a 404 regardless of the products sent.
     const order = await tx.order.findFirst({
       where: { id, tenantId: req.tenantId },
@@ -162,6 +177,8 @@ ordersRouter.post(
     if (order.cashShift?.status !== 'open') {
       throw new AppError(409, 'The cash shift of this order is closed');
     }
+    // A QR on screen carries the old total: the buyer could pay it and the sale would be short.
+    if (await hasPendingAttempt(tx, req.tenantId, id)) throw paymentInProgressError();
 
     const { data, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
 
@@ -212,7 +229,20 @@ ordersRouter.post(
     if (!Number.isInteger(id)) throw new AppError(400, 'Invalid order ID');
     const { reason } = req.body as { reason?: string | null };
 
+    // An open order may have a QR the buyer could still pay: end it at the gateway before voiding.
+    try {
+      const current = await prisma.order.findFirst({ where: { id, tenantId: req.tenantId }, select: { status: true } });
+      if (current?.status === 'open') await ensureNoPayableAttempts(req.tenantId, id);
+    } catch (err) {
+      if (err instanceof PaymentAlreadyApprovedError) {
+        sendAlreadyApproved(res, err);
+        return;
+      }
+      throw err;
+    }
+
     const voided = await prisma.$transaction(async (tx) => {
+      await lockOrder(tx, req.tenantId, id);
       const existing = await tx.order.findFirst({
         where: { id, tenantId: req.tenantId },
         select: { status: true, cashShift: { select: { status: true } } },
@@ -220,6 +250,10 @@ ordersRouter.post(
       if (!existing) throw new AppError(404, 'Order not found');
 
       if (!existing.cashShift) throw new AppError(409, 'Order has no cash shift yet');
+      // A QR created after the cancel step above would still be payable.
+      if (existing.status === 'open' && (await hasPendingAttempt(tx, req.tenantId, id))) {
+        throw paymentInProgressError();
+      }
       const check = canVoidOrder({
         status: existing.status,
         cashShiftStatus: existing.cashShift.status,
@@ -304,7 +338,15 @@ ordersRouter.post(
       paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
       cashReceived?: number;
     };
-    const paid = await chargeOpenOrder({ tenantId: req.tenantId, orderId: id, paymentMethod, cashReceived });
-    res.json({ data: paid });
+    try {
+      const paid = await chargeOpenOrder({ tenantId: req.tenantId, orderId: id, paymentMethod, cashReceived });
+      res.json({ data: paid });
+    } catch (err) {
+      if (err instanceof PaymentAlreadyApprovedError) {
+        sendAlreadyApproved(res, err);
+        return;
+      }
+      throw err;
+    }
   },
 );

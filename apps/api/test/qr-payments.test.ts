@@ -321,3 +321,161 @@ describe('S2.4 idempotent approval', () => {
     expect(report.body.data.ordersCount).toBe(1);
   });
 });
+
+describe('review corrections: money safety', () => {
+  async function pendingQr(agent: Agent) {
+    const order = await createMpSale(agent, a, shiftId);
+    const qr = await agent.post(`/api/orders/${order.id}/mp-qr`).send();
+    expect(qr.status).toBe(201);
+    return { order, paymentId: qr.body.data.id as number, mpOrderId: [...gateway.orders.keys()].at(-1)! };
+  }
+  const orderStatus = async (id: number) => (await prisma.order.findUniqueOrThrow({ where: { id } })).status;
+
+  it('D1: charging another method with a failed cancel -> 503 MP_CANCEL_FAILED, nothing charged', async () => {
+    const agent = await loginOperator(app, a);
+    const { order, paymentId } = await pendingQr(agent);
+    gateway.failNext.cancelOrder = new PaymentGatewayError('UNAVAILABLE', 503, 'down');
+    const res = await agent.post(`/api/orders/${order.id}/charge`).send({ paymentMethod: 'card' });
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('MP_CANCEL_FAILED');
+    expect(res.body.error).toBe('No se pudo cancelar el QR en Mercado Pago. Probá de nuevo.');
+    expect(await orderStatus(order.id)).toBe('open');
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).status).toBe('pending');
+  });
+
+  it('D1: charging another method when the buyer already paid -> 409 PAYMENT_ALREADY_APPROVED, no manual charge', async () => {
+    const agent = await loginOperator(app, a);
+    const { order, mpOrderId } = await pendingQr(agent);
+    gateway.setOrderStatus(mpOrderId, 'processed', 'PAY-1');
+    const res = await agent.post(`/api/orders/${order.id}/charge`).send({ paymentMethod: 'cash' });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('PAYMENT_ALREADY_APPROVED');
+    const row = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(row).toMatchObject({ status: 'paid', paymentMethod: 'mp_qr' });
+  });
+
+  it('D1: an attempt without a gateway order id is failed locally before charging', async () => {
+    const agent = await loginOperator(app, a);
+    const order = await createMpSale(agent, a, shiftId);
+    const stray = await prisma.payment.create({
+      data: {
+        tenantId: a.tenantId,
+        orderId: order.id,
+        method: 'mp_qr',
+        status: 'pending',
+        amount: order.totalAmount,
+        idempotencyKey: 'stray-key-1',
+      },
+    });
+    await agent.post(`/api/orders/${order.id}/charge`).send({ paymentMethod: 'card' }).expect(200);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: stray.id } })).status).toBe('failed');
+  });
+
+  it('D2: voiding an open order cancels its pending QR first', async () => {
+    const agent = await loginOperator(app, a);
+    const { order, paymentId } = await pendingQr(agent);
+    await agent.post(`/api/orders/${order.id}/void`).send({}).expect(200);
+    expect(gateway.callsOf('cancelOrder')).toHaveLength(1);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).status).toBe('cancelled');
+    expect(await orderStatus(order.id)).toBe('cancelled');
+  });
+
+  it('D2: voiding with a failed cancel -> 503 MP_CANCEL_FAILED and the order stays open', async () => {
+    const agent = await loginOperator(app, a);
+    const { order } = await pendingQr(agent);
+    gateway.failNext.cancelOrder = new PaymentGatewayError('UNAVAILABLE', 503, 'down');
+    const res = await agent.post(`/api/orders/${order.id}/void`).send({});
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('MP_CANCEL_FAILED');
+    expect(await orderStatus(order.id)).toBe('open');
+  });
+
+  it('D2: voiding when the buyer already paid -> 409 PAYMENT_ALREADY_APPROVED, order stays paid', async () => {
+    const agent = await loginOperator(app, a);
+    const { order, mpOrderId } = await pendingQr(agent);
+    gateway.setOrderStatus(mpOrderId, 'processed', 'PAY-1');
+    const res = await agent.post(`/api/orders/${order.id}/void`).send({});
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('PAYMENT_ALREADY_APPROVED');
+    expect(await orderStatus(order.id)).toBe('paid');
+  });
+
+  it('D3: adding items to an order with a pending QR -> 409 PAYMENT_IN_PROGRESS', async () => {
+    const agent = await loginOperator(app, a);
+    const { order } = await pendingQr(agent);
+    const res = await agent
+      .post(`/api/orders/${order.id}/items`)
+      .send({ items: [{ productId: a.productId, quantity: 1 }] });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('PAYMENT_IN_PROGRESS');
+    expect(res.body.error).toBe('Cancelá el QR antes de modificar la venta');
+    expect(Number((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).totalAmount)).toBe(1000);
+  });
+
+  it('D4: two concurrent /mp-qr create one gateway order and return the same attempt', async () => {
+    const agent = await loginOperator(app, a);
+    const order = await createMpSale(agent, a, shiftId);
+    const [r1, r2] = await Promise.all([
+      agent.post(`/api/orders/${order.id}/mp-qr`).send(),
+      agent.post(`/api/orders/${order.id}/mp-qr`).send(),
+    ]);
+    expect(r1.status).toBe(201);
+    expect(r2.status).toBe(201);
+    expect(r1.body.data.id).toBe(r2.body.data.id);
+    expect(gateway.callsOf('createQrOrder')).toHaveLength(1);
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(1);
+  });
+
+  it('D5: a locally expired attempt is not expired when the gateway cannot be asked', async () => {
+    const agent = await loginOperator(app, a);
+    const { order, paymentId } = await pendingQr(agent);
+    await prisma.payment.update({ where: { id: paymentId }, data: { expiresAt: new Date(Date.now() - 3_600_000) } });
+    gateway.failNext.getOrder = new PaymentGatewayError('UNAVAILABLE', 503, 'down');
+    const res = await agent.post(`/api/orders/${order.id}/mp-qr`).send();
+    expect(res.status).toBe(503);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).status).toBe('pending');
+    expect(gateway.callsOf('createQrOrder')).toHaveLength(1);
+  });
+
+  it('D5: a locally expired attempt that the gateway processed is approved, not replaced', async () => {
+    const agent = await loginOperator(app, a);
+    const { order, paymentId, mpOrderId } = await pendingQr(agent);
+    await prisma.payment.update({ where: { id: paymentId }, data: { expiresAt: new Date(Date.now() - 3_600_000) } });
+    gateway.setOrderStatus(mpOrderId, 'processed', 'PAY-1');
+    const res = await agent.post(`/api/orders/${order.id}/mp-qr`).send();
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('PAYMENT_ALREADY_APPROVED');
+    expect(gateway.callsOf('createQrOrder')).toHaveLength(1);
+  });
+
+  it('D5: past expiry + grace and still created at the gateway -> expired and a new QR is issued', async () => {
+    const agent = await loginOperator(app, a);
+    const { order, paymentId } = await pendingQr(agent);
+    await prisma.payment.update({ where: { id: paymentId }, data: { expiresAt: new Date(Date.now() - 3_600_000) } });
+    const res = await agent.post(`/api/orders/${order.id}/mp-qr`).send();
+    expect(res.status).toBe(201);
+    expect(res.body.data.id).not.toBe(paymentId);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).status).toBe('expired');
+  });
+
+  it('needs_review: money received after the shift closed is flagged and exposed', async () => {
+    const agent = await loginOperator(app, a);
+    const { order, paymentId, mpOrderId } = await pendingQr(agent);
+    const before = await agent.get(`/api/payments/${paymentId}`);
+    expect(before.body.data.needsReview).toBe(false);
+    await prisma.cashShift.update({ where: { id: shiftId }, data: { status: 'closed', closedAt: new Date() } });
+    gateway.setOrderStatus(mpOrderId, 'processed', 'PAY-1');
+    const res = await agent.get(`/api/payments/${paymentId}`);
+    expect(res.body.data).toMatchObject({ status: 'approved', needsReview: true });
+    expect(await orderStatus(order.id)).toBe('open');
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).needsReview).toBe(true);
+  });
+
+  it('needs_review stays false when the sale is closed normally', async () => {
+    const agent = await loginOperator(app, a);
+    const { paymentId, mpOrderId } = await pendingQr(agent);
+    gateway.setOrderStatus(mpOrderId, 'processed', 'PAY-1');
+    const res = await agent.get(`/api/payments/${paymentId}`);
+    expect(res.body.data).toMatchObject({ status: 'approved', needsReview: false });
+  });
+});

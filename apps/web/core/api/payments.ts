@@ -10,6 +10,7 @@ export interface MpPayment {
   qrData: string;
   expiresAt: string;
   approvedAt?: string | null;
+  needsReview?: boolean;
 }
 
 export type ManualChargeMethod = 'cash' | 'transfer' | 'card' | 'qr';

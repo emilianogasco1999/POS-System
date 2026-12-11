@@ -365,6 +365,8 @@ model Payment {
   expiresAt      DateTime?     @map("expires_at")
   approvedAt     DateTime?     @map("approved_at")
   mpPaymentId    String?       @map("mp_payment_id") @db.VarChar(40)
+  /// Money was received but the sale could not be closed (shift closed or order changed): needs a human.
+  needsReview    Boolean       @default(false) @map("needs_review")
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
 

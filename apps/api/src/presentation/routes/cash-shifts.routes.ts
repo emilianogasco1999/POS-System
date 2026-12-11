@@ -1,4 +1,5 @@
 import { Router, type Router as ExpressRouter } from 'express';
+import type { Prisma } from '@prisma/client';
 import {
   closeCashShiftSchema,
   createCashMovementSchema,
@@ -16,17 +17,21 @@ import { validateRequest } from '../middlewares/validate-request.js';
 
 export const cashShiftsRouter: ExpressRouter = Router();
 
-async function getShiftTotals(tenantId: number, cashShiftId: number) {
+async function getShiftTotals(
+  tenantId: number,
+  cashShiftId: number,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+) {
   const [cashSales, inAgg, outAgg] = await Promise.all([
-    prisma.order.aggregate({
+    db.order.aggregate({
       where: { tenantId, cashShiftId, status: 'paid', paymentMethod: 'cash' },
       _sum: { totalAmount: true },
     }),
-    prisma.cashMovement.aggregate({
+    db.cashMovement.aggregate({
       where: { tenantId, cashShiftId, type: 'in' },
       _sum: { amount: true },
     }),
-    prisma.cashMovement.aggregate({
+    db.cashMovement.aggregate({
       where: { tenantId, cashShiftId, type: 'out' },
       _sum: { amount: true },
     }),
@@ -217,41 +222,48 @@ cashShiftsRouter.post(
     const id = Number.parseInt(String(req.params.id), 10);
     if (!Number.isInteger(id)) throw new AppError(400, 'Invalid shift ID');
 
-    const shift = await prisma.cashShift.findFirst({
-      where: { id, tenantId: req.tenantId, status: 'open' },
-    });
-    if (!shift) throw new AppError(404, 'Open cash shift not found');
-
-    const pendingOrders = await prisma.order.count({
-      where: { tenantId: req.tenantId, cashShiftId: id, status: { in: ['open', 'pending'] } },
-    });
-    if (pendingOrders > 0) {
-      throw new AppError(
-        409,
-        `Cannot close the shift: ${pendingOrders} ${pendingOrders === 1 ? 'order is' : 'orders are'} still open or pending`,
-        'OPEN_ORDERS',
-      );
-    }
-
-    const totals = await getShiftTotals(req.tenantId, id);
-    const expectedCash = computeExpectedCash({
-      openingCash: Number(shift.openingCash),
-      ...totals,
-    });
     const declaredCash = Number(req.body.declaredCash);
-    const cashDifference = computeCashDifference(declaredCash, expectedCash);
 
-    const closed = await prisma.cashShift.update({
-      where: { id },
-      data: {
-        closedById: req.profileId!,
-        declaredCash,
-        expectedCash,
-        cashDifference,
-        notes: req.body.notes ?? shift.notes,
-        status: 'closed',
-        closedAt: new Date(),
-      },
+    const closed = await prisma.$transaction(async (tx) => {
+      // Lock the shift row: accepting a web order into this shift takes the same lock,
+      // so the open-orders check below and the close cannot interleave with an accept.
+      const locked = await tx.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM cash_shifts
+        WHERE id = ${id} AND tenant_id = ${req.tenantId} AND status = 'open'
+        FOR UPDATE`;
+      if (locked.length === 0) throw new AppError(404, 'Open cash shift not found');
+      const shift = await tx.cashShift.findUniqueOrThrow({ where: { id } });
+
+      const pendingOrders = await tx.order.count({
+        where: { tenantId: req.tenantId, cashShiftId: id, status: { in: ['open', 'pending'] } },
+      });
+      if (pendingOrders > 0) {
+        throw new AppError(
+          409,
+          `Cannot close the shift: ${pendingOrders} ${pendingOrders === 1 ? 'order is' : 'orders are'} still open or pending`,
+          'OPEN_ORDERS',
+        );
+      }
+
+      const totals = await getShiftTotals(req.tenantId, id, tx);
+      const expectedCash = computeExpectedCash({
+        openingCash: Number(shift.openingCash),
+        ...totals,
+      });
+      const cashDifference = computeCashDifference(declaredCash, expectedCash);
+
+      return tx.cashShift.update({
+        where: { id },
+        data: {
+          closedById: req.profileId!,
+          declaredCash,
+          expectedCash,
+          cashDifference,
+          notes: req.body.notes ?? shift.notes,
+          status: 'closed',
+          closedAt: new Date(),
+        },
+      });
     });
 
     res.json({ data: closed });

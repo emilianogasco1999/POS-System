@@ -1,0 +1,329 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PaymentMethod } from '@tano/shared';
+import { toast } from 'sonner';
+import { PosShell } from '@/components/layout/pos-shell';
+import { IncomingOrderCard, type IncomingOrder } from '@/components/pos/incoming-order-card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
+import { apiClient } from '@/core/api/api.client';
+import { formatARS, hasPermission, usePosStore } from '@/core/store/pos.store';
+
+const POLL_INTERVAL_MS = 10_000;
+
+const METHOD_LABELS: Record<PaymentMethod, string> = {
+  cash: 'Efectivo',
+  transfer: 'Transferencia',
+  card: 'Tarjeta',
+  qr: 'QR',
+};
+
+interface OpenShiftRegister {
+  id: number;
+  name: string;
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  return (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? fallback;
+}
+
+function isConflict(err: unknown): boolean {
+  return (err as { response?: { status?: number } })?.response?.status === 409;
+}
+
+export default function IncomingOrdersPage() {
+  const profile = usePosStore((s) => s.profile);
+  const canView = hasPermission(profile, 'web_orders.view');
+  const canDecide = hasPermission(profile, 'web_orders.decide');
+  const canCharge = hasPermission(profile, 'orders.create');
+
+  const [orders, setOrders] = useState<IncomingOrder[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const [registers, setRegisters] = useState<OpenShiftRegister[]>([]);
+  const [acceptTarget, setAcceptTarget] = useState<IncomingOrder | null>(null);
+  const [registerId, setRegisterId] = useState<number | null>(null);
+
+  const [rejectTarget, setRejectTarget] = useState<IncomingOrder | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const [chargeTarget, setChargeTarget] = useState<IncomingOrder | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [cashReceived, setCashReceived] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const res = await apiClient.get<{ data: IncomingOrder[] }>('/api/web-orders');
+      setOrders(res.data.data);
+    } catch {
+      // Transient errors keep the last list; the next tick retries.
+    } finally {
+      setLoaded(true);
+    }
+  }, []);
+
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  useEffect(() => {
+    if (!canView) return;
+    void loadRef.current();
+    const timer = setInterval(() => void loadRef.current(), POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [canView]);
+
+  const handleConflict = async (message: string) => {
+    toast.error(message);
+    await load();
+  };
+
+  const startAccept = async (order: IncomingOrder) => {
+    try {
+      const res = await apiClient.get<{ data: Array<{ cashRegister: OpenShiftRegister }> }>(
+        '/api/cash-shifts/open',
+      );
+      const open = res.data.data.map((s) => s.cashRegister);
+      if (open.length === 0) {
+        toast.error('Abrí un turno de caja para poder aceptar pedidos');
+        return;
+      }
+      setRegisters(open);
+      setRegisterId(open[0]!.id);
+      setAcceptTarget(order);
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudieron cargar las cajas'));
+    }
+  };
+
+  const confirmAccept = async () => {
+    if (!acceptTarget || registerId === null) return;
+    setBusyId(acceptTarget.id);
+    try {
+      await apiClient.post(`/api/web-orders/${acceptTarget.id}/accept`, { cashRegisterId: registerId });
+      toast.success(`Pedido #${acceptTarget.ticketNumber} aceptado`);
+      setAcceptTarget(null);
+      await load();
+    } catch (err) {
+      setAcceptTarget(null);
+      if (isConflict(err)) await handleConflict(errorMessage(err, 'El pedido ya fue resuelto'));
+      else toast.error(errorMessage(err, 'No se pudo aceptar el pedido'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmReject = async () => {
+    if (!rejectTarget) return;
+    setBusyId(rejectTarget.id);
+    try {
+      await apiClient.post(`/api/web-orders/${rejectTarget.id}/reject`, {
+        reason: rejectReason.trim() || null,
+      });
+      toast.success(`Pedido #${rejectTarget.ticketNumber} rechazado`);
+      setRejectTarget(null);
+      setRejectReason('');
+      await load();
+    } catch (err) {
+      setRejectTarget(null);
+      if (isConflict(err)) await handleConflict(errorMessage(err, 'El pedido ya fue resuelto'));
+      else toast.error(errorMessage(err, 'No se pudo rechazar el pedido'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmCharge = async () => {
+    if (!chargeTarget) return;
+    const total = Number(chargeTarget.totalAmount);
+    const received = Number.parseFloat(cashReceived);
+    if (method === 'cash' && !(received >= total)) {
+      toast.error('El efectivo recibido no cubre el total');
+      return;
+    }
+    setBusyId(chargeTarget.id);
+    try {
+      await apiClient.post(`/api/web-orders/${chargeTarget.id}/charge`, {
+        paymentMethod: method,
+        ...(method === 'cash' ? { cashReceived: received } : {}),
+      });
+      toast.success(`Pedido #${chargeTarget.ticketNumber} cobrado`);
+      setChargeTarget(null);
+      await load();
+    } catch (err) {
+      setChargeTarget(null);
+      if (isConflict(err)) await handleConflict(errorMessage(err, 'No se pudo cobrar el pedido'));
+      else toast.error(errorMessage(err, 'No se pudo cobrar el pedido'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const pending = orders.filter((o) => o.status === 'pending');
+  const accepted = orders.filter((o) => o.status === 'open');
+
+  return (
+    <PosShell title="Pedidos web">
+      <div className="mx-auto max-w-5xl space-y-8 p-4 lg:p-6">
+        {!canView ? (
+          <p className="text-sm text-muted-foreground">No tenés permiso para ver los pedidos web.</p>
+        ) : (
+          <>
+            <section className="space-y-3">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                Pendientes ({pending.length})
+              </h2>
+              {loaded && pending.length === 0 && (
+                <p className="text-sm text-muted-foreground">No hay pedidos nuevos.</p>
+              )}
+              <div className="grid gap-3 md:grid-cols-2">
+                {pending.map((order) => (
+                  <IncomingOrderCard
+                    key={order.id}
+                    order={order}
+                    busy={busyId === order.id || !canDecide}
+                    onAccept={startAccept}
+                    onReject={(o) => {
+                      setRejectReason('');
+                      setRejectTarget(o);
+                    }}
+                  />
+                ))}
+              </div>
+            </section>
+
+            <section className="space-y-3">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                Aceptados, listos para cobrar ({accepted.length})
+              </h2>
+              {loaded && accepted.length === 0 && (
+                <p className="text-sm text-muted-foreground">No hay pedidos aceptados sin cobrar.</p>
+              )}
+              <div className="grid gap-3 md:grid-cols-2">
+                {accepted.map((order) => (
+                  <IncomingOrderCard
+                    key={order.id}
+                    order={order}
+                    busy={busyId === order.id || !canCharge}
+                    onCharge={(o) => {
+                      setMethod('cash');
+                      setCashReceived('');
+                      setChargeTarget(o);
+                    }}
+                  />
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+
+      <ResponsiveDialog
+        open={Boolean(acceptTarget)}
+        onOpenChange={(o) => !o && setAcceptTarget(null)}
+        title={`Aceptar pedido #${acceptTarget?.ticketNumber ?? ''}`}
+        description="Elegí la caja (con turno abierto) donde se registra el pedido."
+        className="sm:max-w-sm"
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            {registers.map((r) => (
+              <label key={r.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="accept-register"
+                  checked={registerId === r.id}
+                  onChange={() => setRegisterId(r.id)}
+                />
+                {r.name}
+              </label>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setAcceptTarget(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={confirmAccept} disabled={busyId !== null}>
+              Aceptar pedido
+            </Button>
+          </div>
+        </div>
+      </ResponsiveDialog>
+
+      <ResponsiveDialog
+        open={Boolean(rejectTarget)}
+        onOpenChange={(o) => !o && setRejectTarget(null)}
+        title={`Rechazar pedido #${rejectTarget?.ticketNumber ?? ''}`}
+        description="El motivo es opcional."
+        className="sm:max-w-sm"
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="reject-reason">Motivo</Label>
+            <Input
+              id="reject-reason"
+              maxLength={255}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Ej: sin stock"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setRejectTarget(null)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={confirmReject} disabled={busyId !== null}>
+              Rechazar pedido
+            </Button>
+          </div>
+        </div>
+      </ResponsiveDialog>
+
+      <ResponsiveDialog
+        open={Boolean(chargeTarget)}
+        onOpenChange={(o) => !o && setChargeTarget(null)}
+        title={`Cobrar pedido #${chargeTarget?.ticketNumber ?? ''}`}
+        description={chargeTarget ? `Total ${formatARS(Number(chargeTarget.totalAmount))}` : undefined}
+        className="sm:max-w-sm"
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">
+            {(Object.keys(METHOD_LABELS) as PaymentMethod[]).map((m) => (
+              <Button
+                key={m}
+                type="button"
+                variant={method === m ? 'default' : 'outline'}
+                onClick={() => setMethod(m)}
+              >
+                {METHOD_LABELS[m]}
+              </Button>
+            ))}
+          </div>
+          {method === 'cash' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="incoming-cash">Efectivo recibido (ARS)</Label>
+              <Input
+                id="incoming-cash"
+                type="number"
+                min={0}
+                value={cashReceived}
+                onChange={(e) => setCashReceived(e.target.value)}
+              />
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setChargeTarget(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={confirmCharge} disabled={busyId !== null}>
+              Confirmar cobro
+            </Button>
+          </div>
+        </div>
+      </ResponsiveDialog>
+    </PosShell>
+  );
+}

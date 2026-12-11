@@ -20,6 +20,7 @@ import { ordersRouter } from './presentation/routes/orders.routes.js';
 import { profilesRouter } from './presentation/routes/profiles.routes.js';
 import { publicRouter } from './presentation/routes/public.routes.js';
 import { tenantsRouter } from './presentation/routes/tenants.routes.js';
+import { webOrdersRouter } from './presentation/routes/web-orders.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -55,6 +56,7 @@ export function createApp(): Express {
   app.use('/api/cash-shifts', requireOperator, cashShiftsRouter);
   app.use('/api/orders', requireOperator, ordersRouter);
   app.use('/api/reports', requireOperator, reportsRouter);
+  app.use('/api/web-orders', requireOperator, webOrdersRouter);
 
   // Premium features.
   app.use('/api/tables', requireOperator, requirePlan('premium'), tablesRouter);

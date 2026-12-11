@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Armchair,
   BarChart3,
   CupSoda,
+  Inbox,
   LayoutGrid,
   Lock,
   LogOut,
@@ -20,11 +21,12 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
-import { usePosStore, type ActiveProfile, type ActiveTenant } from '@/core/store/pos.store';
+import { hasPermission, usePosStore, type ActiveProfile, type ActiveTenant } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premium?: boolean }> = [
   { href: '/pos', label: 'Caja', icon: Store },
+  { href: '/incoming', label: 'Pedidos web', icon: Inbox },
   { href: '/cash-registers', label: 'Cajas', icon: Armchair },
   { href: '/products', label: 'Productos', icon: CupSoda },
   { href: '/reports', label: 'Reportes', icon: BarChart3 },
@@ -47,6 +49,30 @@ export function PosShell({
   const router = useRouter();
   const { tenant, profile, shift, logout, refreshTenant, refreshProfile } = usePosStore();
   const isPremium = tenant?.plan === 'premium';
+  const canViewWebOrders = hasPermission(profile, 'web_orders.view');
+  const [pendingWebOrders, setPendingWebOrders] = useState(0);
+
+  const refreshPendingCount = useCallback(async () => {
+    try {
+      const res = await apiClient.get<{ data: unknown[] }>('/api/web-orders', {
+        params: { status: 'pending' },
+      });
+      setPendingWebOrders(res.data.data.length);
+    } catch {
+      // Ignore (e.g. 403 or transient failures): the badge keeps its last value.
+    }
+  }, []);
+
+  // Same 10 s cadence as the incoming-orders page; only for operators who can see them.
+  useEffect(() => {
+    if (!canViewWebOrders) {
+      setPendingWebOrders(0);
+      return;
+    }
+    void refreshPendingCount();
+    const timer = setInterval(() => void refreshPendingCount(), 10_000);
+    return () => clearInterval(timer);
+  }, [canViewWebOrders, refreshPendingCount]);
 
   // The plan and operator permissions can change at any time: read fresh on every page load.
   useEffect(() => {
@@ -184,6 +210,11 @@ export function PosShell({
                     >
                       <Icon className="h-4 w-4" />
                       {item.label}
+                      {item.href === '/incoming' && pendingWebOrders > 0 && (
+                        <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-primary-foreground">
+                          {pendingWebOrders}
+                        </span>
+                      )}
                       {item.premium && !isPremium && (
                         <span className="ml-auto flex items-center gap-1 text-[10px] font-semibold uppercase">
                           <Lock className="h-3 w-3" />

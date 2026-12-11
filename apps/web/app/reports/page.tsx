@@ -154,7 +154,10 @@ export default function ReportsPage() {
             <section className="rounded-2xl border border-border bg-card p-5">
               <h2 className="mb-3 text-base font-bold">Ventas por medio de pago</h2>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {PAYMENT_METHOD.map((method) => (
+                {PAYMENT_METHOD.filter(
+                  // Mercado Pago QR only shows for businesses that used it, not as a missing feature.
+                  (method) => method !== 'mp_qr' || (report?.byPaymentMethod.mp_qr ?? 0) > 0,
+                ).map((method) => (
                   <div
                     key={method}
                     className="rounded-xl border border-border bg-background p-3.5"

@@ -575,3 +575,23 @@ pnpm dev                # api :4000 y web :3000
 ```
 
 Los tests de integración usan la base `tano_test` (configurable con `TEST_DATABASE_URL`).
+
+### Datos demo creíbles
+
+```bash
+pnpm db:seed:demo       # regenera el negocio demo (tarda ~1-2 s; determinista e idempotente)
+```
+
+Borra y regenera solo los datos del negocio `bar-demo` (catálogo, mesas, turnos, ventas, pedidos web); nunca toca otros negocios ni la fila del negocio (login y vínculo de Mercado Pago). Genera 14 jornadas de historia y la jornada actual en curso (turno abierto, mesas ocupadas, cuenta "Cumple de Caro", comandas pendientes y 2 pedidos web pendientes).
+
+| Acceso | Usuario / PIN |
+|---|---|
+| Login del negocio | `demo@tano.local` / `admin1234` |
+| Lucía (Administrador) | PIN `123456` |
+| Martín (Encargado) | PIN `222222` |
+| Sofi (Cajero) | PIN `333333` |
+| Nico (Mozo) | PIN `444444` |
+| Juli (Barra) | PIN `555555` |
+| Rami (Cocina) | PIN `666666` |
+
+El reporte del día usa la jornada del bar: de 06:00 a 06:00 hora de Argentina (`apps/api/src/domain/business-day.ts`), no el día calendario.

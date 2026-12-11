@@ -1,4 +1,5 @@
 import { Router, type Router as ExpressRouter } from 'express';
+import { businessDayOf, businessDayRange } from '../../domain/business-day.js';
 import { buildDailyReport } from '../../domain/daily-report.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
@@ -9,14 +10,11 @@ export const reportsRouter: ExpressRouter = Router();
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res) => {
-  const rawTz = req.query.tzOffsetMinutes;
-  const tzOffsetMinutes =
-    typeof rawTz === 'string' && /^-?\d+$/.test(rawTz) ? Number.parseInt(rawTz, 10) : 0;
-
+  // The report's day is the bar's business day (06:00 to 06:00, Argentina time), not a calendar day.
   const rawDate =
     typeof req.query.date === 'string' && req.query.date.trim()
       ? req.query.date.trim()
-      : new Date(Date.now() - tzOffsetMinutes * 60_000).toISOString().slice(0, 10);
+      : businessDayOf(new Date());
 
   const match = DATE_RE.exec(rawDate);
   if (!match) {
@@ -34,9 +32,7 @@ reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res)
   ) {
     throw new AppError(400, 'Invalid calendar date');
   }
-  const startMs = utcCheck.getTime() + tzOffsetMinutes * 60_000;
-  const start = new Date(startMs);
-  const end = new Date(startMs + 24 * 60 * 60 * 1000);
+  const { start, end } = businessDayRange(rawDate);
 
   const itemSelect = {
     productId: true,
@@ -45,7 +41,7 @@ reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res)
     subtotal: true,
   } as const;
 
-  // Whole-bill sales: counted on the order's creation day, as before.
+  // Whole-bill sales: counted on the business day of the order's creation.
   const paidOrders = await prisma.order.findMany({
     where: {
       tenantId: req.tenantId,

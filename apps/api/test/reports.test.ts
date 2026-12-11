@@ -1,11 +1,13 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { businessDayOf } from '../src/domain/business-day.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
 import {
   createOperatorProfile,
   createTenant,
   loginOperator,
   loginTenant,
+  openShiftFor,
   resetDatabase,
   type TenantFixture,
 } from './helpers.js';
@@ -86,8 +88,8 @@ describe('HU-1.7 daily sales report', () => {
       items: [{ productId: b.productId, quantity: 10 }],
     });
 
-    const today = new Date().toISOString().slice(0, 10);
-    const report = await adminAgent.get(`/api/reports/daily?date=${today}&tzOffsetMinutes=0`);
+    const today = businessDayOf(new Date());
+    const report = await adminAgent.get(`/api/reports/daily?date=${today}`);
     expect(report.status).toBe(200);
     expect(report.body.data).toMatchObject({
       date: today,
@@ -117,3 +119,106 @@ describe('HU-1.7 daily sales report', () => {
   });
 });
 
+
+describe('S2 report by business day (06:00 to 06:00, Argentina time)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function paidSale(ticketNumber: number, createdAt: string, totalAmount: number) {
+    const cashShiftId = await openShiftFor(a);
+    await prisma.order.create({
+      data: {
+        tenantId: a.tenantId,
+        cashRegisterId: a.cashRegisterId,
+        cashShiftId,
+        createdById: a.profileId,
+        ticketNumber,
+        paymentMethod: 'cash',
+        totalAmount,
+        status: 'paid',
+        createdAt: new Date(createdAt),
+        items: {
+          create: [
+            {
+              tenantId: a.tenantId,
+              productId: a.productId,
+              productNameSnapshot: 'Cerveza a',
+              unitPrice: totalAmount,
+              quantity: 1,
+              subtotal: totalAmount,
+              station: 'bar',
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  it('counts a sale at 01:30 ART Saturday in Friday and one at 06:30 ART Saturday in Saturday', async () => {
+    const agent = await loginOperator(app, a);
+    await paidSale(1, '2026-12-12T04:30:00Z', 1000); // Sat 01:30 ART
+    await paidSale(2, '2026-12-12T09:30:00Z', 2500); // Sat 06:30 ART
+
+    const friday = await agent.get('/api/reports/daily?date=2026-12-11');
+    expect(friday.body.data).toMatchObject({ date: '2026-12-11', totalSales: 1000, ordersCount: 1 });
+
+    const saturday = await agent.get('/api/reports/daily?date=2026-12-12');
+    expect(saturday.body.data).toMatchObject({ date: '2026-12-12', totalSales: 2500, ordersCount: 1 });
+  });
+
+  it('defaults to the previous calendar date at 03:00 ART and to the same date at 07:00 ART', async () => {
+    const agent = await loginOperator(app, a);
+
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-12T06:00:00Z') }); // Sat 03:00 ART
+    const night = await agent.get('/api/reports/daily');
+    expect(night.body.data.date).toBe('2026-12-11');
+
+    vi.setSystemTime(new Date('2026-12-12T10:00:00Z')); // Sat 07:00 ART
+    const morning = await agent.get('/api/reports/daily');
+    expect(morning.body.data.date).toBe('2026-12-12');
+  });
+
+  it('keeps the split-parts rule: parts by paidAt in the day, the order counted once on its last part day', async () => {
+    const agent = await loginOperator(app, a);
+    const cashShiftId = await openShiftFor(a);
+    const order = await prisma.order.create({
+      data: {
+        tenantId: a.tenantId,
+        cashRegisterId: a.cashRegisterId,
+        cashShiftId,
+        createdById: a.profileId,
+        ticketNumber: 1,
+        paymentMethod: 'card',
+        totalAmount: 3000,
+        status: 'paid',
+        createdAt: new Date('2026-12-12T02:00:00Z'),
+        items: {
+          create: [
+            {
+              tenantId: a.tenantId,
+              productId: a.productId,
+              productNameSnapshot: 'Cerveza a',
+              unitPrice: 3000,
+              quantity: 1,
+              subtotal: 3000,
+              station: 'bar',
+            },
+          ],
+        },
+        splits: {
+          create: [
+            { tenantId: a.tenantId, partNumber: 1, amount: 1500, status: 'paid', paymentMethod: 'cash', paidAt: new Date('2026-12-12T04:50:00Z'), cashShiftId }, // Fri (01:50 ART)
+            { tenantId: a.tenantId, partNumber: 2, amount: 1500, status: 'paid', paymentMethod: 'card', paidAt: new Date('2026-12-12T09:20:00Z'), cashShiftId }, // Sat (06:20 ART)
+          ],
+        },
+      },
+    });
+    expect(order.id).toBeGreaterThan(0);
+
+    const friday = await agent.get('/api/reports/daily?date=2026-12-11');
+    expect(friday.body.data).toMatchObject({ totalSales: 1500, ordersCount: 0, byPaymentMethod: { cash: 1500, card: 0 } });
+    const saturday = await agent.get('/api/reports/daily?date=2026-12-12');
+    expect(saturday.body.data).toMatchObject({ totalSales: 1500, ordersCount: 1, byPaymentMethod: { cash: 0, card: 1500 } });
+  });
+});

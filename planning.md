@@ -265,7 +265,7 @@ Cada HU indica el **plan** (Estándar, Premium o Plataforma) y su **prioridad** 
 
 | HU | Rol | Funcionalidad | Finalidad | Plan |
 |---|---|---|---|---|
-| HU-R.1 | Superadministrador | Panel para crear, suspender y cambiar el plan de los negocios | Gestionar clientes sin tocar la base | Plataforma |
+| HU-R.1 | Superadministrador | Panel para crear, suspender y cambiar el plan de los negocios | Gestionar clientes sin tocar la base | Plataforma — primera parte en planificación (HU-R.1a) |
 | HU-R.2 | Administrador | Stock simple por unidad con alerta de faltante | No vender lo que no hay | Premium |
 | HU-R.3 | Encargado | Registrar gastos por categoría | Conocer el resultado real | Premium |
 | HU-R.4 | Dueño | Reportes avanzados y exportación a Excel | Analizar tendencias | Premium |
@@ -273,6 +273,19 @@ Cada HU indica el **plan** (Estándar, Premium o Plataforma) y su **prioridad** 
 | HU-R.6 | Desarrollador | Despliegue en Vercel con Postgres gestionado | Tener la demo en línea | Plataforma |
 
 Los criterios de aceptación del roadmap se escriben cuando la HU entra en planificación.
+
+### HU-R.1a Panel de superadministrador: alta de bares, administradores y blanqueo de PIN
+- **Plan:** Plataforma · **Prioridad:** Alta (en planificación, ver [`odd/tasks/platform-admin.md`](./odd/tasks/platform-admin.md))
+- **Rol:** superadministrador (equipo de Tano).
+- **Funcionalidad:** entrar a un panel propio, crear bares con su primer administrador, agregar administradores y blanquear el PIN de cualquier perfil.
+- **Finalidad:** dar de alta y asistir a los clientes sin tocar la base de datos.
+- **Criterios de aceptación:**
+  1. Dado un superadministrador, cuando entra en `/platform/login` con su email y contraseña, entonces ve el listado de bares. Una sesión de negocio que llama a `/api/platform/*` recibe `401`.
+  2. Dado el formulario de alta completo, cuando lo envía, entonces se crean juntos el negocio, sus 6 roles base, una caja y el perfil Administrador, y el bar puede iniciar sesión enseguida.
+  3. Dado un email o un slug que ya existe, cuando envía el alta, entonces recibe un error que nombra el campo repetido y no se crea nada.
+  4. Dado un bar, cuando el superadministrador agrega un administrador con nombre y PIN, entonces ese perfil aparece en el selector del bar con el rol Administrador.
+  5. Dado un perfil bloqueado por intentos fallidos, cuando el superadministrador le blanquea el PIN, entonces el PIN nuevo entra al primer intento, el viejo ya no sirve y los dispositivos donde estaba en uso vuelven al selector.
+- **Fuera de alcance:** suspender o cancelar bares, cambiar de plan desde el panel y blanquear la contraseña del negocio. Siguen en HU-R.1.
 
 ## 10. Definición de terminado (DoD)
 

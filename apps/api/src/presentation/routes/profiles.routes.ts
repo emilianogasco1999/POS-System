@@ -14,7 +14,7 @@ import { setSessionProfile } from '../../infrastructure/auth/session-store.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
 import { requirePermission } from '../middlewares/permissions.js';
-import { authLimiter } from '../middlewares/rate-limiter.js';
+import { pinLimiter } from '../middlewares/rate-limiter.js';
 import { requireOperator } from '../middlewares/session.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
@@ -103,7 +103,7 @@ profilesRouter.get('/me', requireOperator, async (req, res) => {
 
 profilesRouter.post(
   '/pin-login',
-  authLimiter,
+  pinLimiter,
   validateRequest(pinLoginSchema),
   async (req, res) => {
     const { profileId, pin } = req.body as { profileId: number; pin: string };
@@ -116,7 +116,7 @@ profilesRouter.post(
 profilesRouter.post(
   '/authorize-pin',
   requireOperator,
-  authLimiter,
+  pinLimiter,
   validateRequest(authorizePinSchema),
   async (req, res) => {
     const { profileId, pin, permission } = req.body as z.infer<typeof authorizePinSchema>;

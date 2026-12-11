@@ -38,15 +38,17 @@ export async function ensureBaseRolesForTenant(
   return byName;
 }
 
+/** Creates a tenant and its 6 base roles using an existing transaction client. */
+export async function createTenantWithBaseRolesIn(tx: Prisma.TransactionClient, data: Prisma.TenantCreateInput) {
+  const tenant = await tx.tenant.create({ data });
+  const roles = await ensureBaseRolesForTenant(tx, tenant.id);
+  return { tenant, roles };
+}
+
 /** Creates a tenant along with its 6 preloaded base roles in one transaction. */
 export async function createTenantWithBaseRoles(
   prisma: PrismaClient,
   data: Prisma.TenantCreateInput,
 ) {
-  return prisma.$transaction(async (tx) => {
-    const tenant = await tx.tenant.create({ data });
-    const roles = await ensureBaseRolesForTenant(tx, tenant.id);
-    return { tenant, roles };
-  });
+  return prisma.$transaction((tx) => createTenantWithBaseRolesIn(tx, data));
 }
-

@@ -18,3 +18,10 @@ export const pinAuthorizationSchema = z.object({
 export type TenantLoginInput = z.infer<typeof tenantLoginSchema>;
 export type PinLoginInput = z.infer<typeof pinLoginSchema>;
 export type PinAuthorizationInput = z.infer<typeof pinAuthorizationSchema>;
+
+export const platformLoginSchema = z.object({
+  email: z.string().trim().email('Invalid email address'),
+  password: z.string().min(1, 'Password is required'),
+});
+
+export type PlatformLoginInput = z.infer<typeof platformLoginSchema>;

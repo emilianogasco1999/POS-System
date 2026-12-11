@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
+import { authErrorMessage } from '@/core/api/auth-errors';
 import {
   usePosStore,
   type ActiveProfile,
@@ -65,10 +66,11 @@ export default function LoginPage() {
       setTenant(res.data.data);
       toast.success(`Local conectado: ${res.data.data.businessName}`);
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-        'Credenciales inválidas';
-      toast.error(msg);
+      toast.error(
+        authErrorMessage(err, 'business') ??
+          (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+          'Credenciales inválidas',
+      );
     }
   };
 
@@ -99,8 +101,8 @@ export default function LoginPage() {
       setProfile(res.data.data);
       toast.success(`Bienvenido, ${res.data.data.name}`);
       router.push('/cash-registers');
-    } catch {
-      toast.error('PIN incorrecto. Intenta nuevamente.');
+    } catch (err: unknown) {
+      toast.error(authErrorMessage(err, 'pin') ?? 'No se pudo ingresar. Intenta nuevamente.');
       setPin('');
     } finally {
       setLoading(false);

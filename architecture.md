@@ -574,6 +574,25 @@ pnpm test               # tests de la API (Vitest)
 pnpm dev                # api :4000 y web :3000
 ```
 
+### Superadministrador de plataforma
+
+```bash
+pnpm db:seed            # en desarrollo deja además al superadministrador: superadmin@tano.local / superadmin1234
+PLATFORM_ADMIN_PASSWORD='una-clave-larga' pnpm platform:create-admin -- --email persona@tano.app --name "Nombre"
+```
+
+El comando lee la contraseña de `PLATFORM_ADMIN_PASSWORD` o la pide por consola sin mostrarla (nunca por argumento, para que no quede en el historial del shell); exige al menos 10 caracteres y rechaza emails repetidos. El seed omite al superadministrador de prueba cuando `NODE_ENV=production`. La sesión usa la cookie `tano_platform`, independiente de `tano_session`, y dura 12 horas.
+
+Endpoints de plataforma para gestionar bares (todos exigen la cookie `tano_platform`; una sesión de negocio recibe `401`):
+
+- `GET /api/platform/tenants`: lista de bares (más nuevos primero) con plan, estado de suscripción y cantidad de perfiles.
+- `POST /api/platform/tenants`: alta de un bar en una sola transacción (negocio, 6 roles base, caja "Caja Principal" y perfil Administrador). Email o slug repetidos responden `409` sin crear nada.
+- `GET /api/platform/tenants/:id`: detalle con perfiles (rol, activo, bloqueado, intentos fallidos) y cantidad de cajas.
+- `POST /api/platform/tenants/:id/admins`: agrega un perfil con el rol Administrador del bar.
+- `POST /api/platform/tenants/:id/profiles/:profileId/reset-pin`: PIN nuevo, borra intentos y bloqueo, y desconecta el perfil de sus sesiones.
+
+La lógica vive en `apps/api/src/application/platform/tenants.ts`.
+
 Los tests de integración usan la base `tano_test` (configurable con `TEST_DATABASE_URL`).
 
 ### Datos demo creíbles

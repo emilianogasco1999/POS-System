@@ -1,0 +1,88 @@
+'use client';
+
+import { createContext, useContext, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { LogOut } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { ThemeToggle } from '@/components/theme-toggle';
+import {
+  PLATFORM_LOGIN_PATH,
+  fetchPlatformMe,
+  platformLogout,
+  type PlatformAdmin,
+} from '@/core/api/platform';
+
+const PlatformAdminContext = createContext<PlatformAdmin | null>(null);
+
+export function usePlatformAdmin(): PlatformAdmin | null {
+  return useContext(PlatformAdminContext);
+}
+
+/**
+ * Frame of the platform section. Independent from PosShell and the POS store:
+ * the login page renders bare; every other page checks the session first (the
+ * 401 interceptor of platformClient sends anonymous visitors to the login).
+ */
+export function PlatformShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const isLogin = pathname === PLATFORM_LOGIN_PATH;
+  const [admin, setAdmin] = useState<PlatformAdmin | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    if (isLogin) return;
+    let cancelled = false;
+    fetchPlatformMe()
+      .then((me) => {
+        if (!cancelled) setAdmin(me);
+      })
+      .catch(() => undefined); // 401 is handled by the interceptor
+    return () => {
+      cancelled = true;
+    };
+  }, [isLogin]);
+
+  if (isLogin) return <>{children}</>;
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await platformLogout();
+    } catch {
+      // Leave anyway: the cookie expires on its own and the login page is public.
+    }
+    router.replace(PLATFORM_LOGIN_PATH);
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+          <Link href="/platform" className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-base font-extrabold text-primary-foreground">
+              T
+            </span>
+            <span className="text-base font-bold tracking-tight">Tano · Plataforma</span>
+          </Link>
+          <div className="flex items-center gap-2">
+            {admin && <span className="hidden text-sm text-muted-foreground sm:inline">{admin.name}</span>}
+            <ThemeToggle />
+            <Button variant="outline" onClick={handleLogout} disabled={loggingOut}>
+              <LogOut />
+              Cerrar sesión
+            </Button>
+          </div>
+        </div>
+      </header>
+      <PlatformAdminContext.Provider value={admin}>
+        <main className="mx-auto max-w-5xl px-4 py-6">{admin ? children : <SessionLoading />}</main>
+      </PlatformAdminContext.Provider>
+    </div>
+  );
+}
+
+function SessionLoading() {
+  return <p className="py-10 text-center text-sm text-muted-foreground">Cargando…</p>;
+}

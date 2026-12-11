@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { apiClient } from '@/core/api/api.client';
+import { authErrorMessage } from '@/core/api/auth-errors';
 
 interface ProfileOption {
   id: number;
@@ -61,10 +62,11 @@ export function PinOverrideDialog({
       await onAuthorize({ profileId: Number(profileId), pin });
       onOpenChange(false);
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-        'No se pudo autorizar con ese PIN.';
-      setError(msg);
+      setError(
+        authErrorMessage(err, 'pin') ??
+          (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+          'No se pudo autorizar con ese PIN.',
+      );
       setPin('');
     } finally {
       setSubmitting(false);

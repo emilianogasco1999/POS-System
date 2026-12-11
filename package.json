@@ -19,6 +19,7 @@
     "db:migrate": "pnpm --filter @tano/api db:migrate",
     "db:migrate:deploy": "pnpm --filter @tano/api db:migrate:deploy",
     "db:seed": "pnpm --filter @tano/api db:seed",
-    "db:seed:demo": "pnpm --filter @tano/api db:seed:demo"
+    "db:seed:demo": "pnpm --filter @tano/api db:seed:demo",
+    "platform:create-admin": "pnpm --filter @tano/api platform:create-admin"
   }
 }

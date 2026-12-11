@@ -35,6 +35,7 @@ export function buildDailyReport(orders: readonly ReportOrderInput[]): DailyRepo
     transfer: 0,
     card: 0,
     qr: 0,
+    mp_qr: 0,
   };
   const productMap = new Map<number, TopProductEntry>();
 

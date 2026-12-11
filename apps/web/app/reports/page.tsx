@@ -29,6 +29,7 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
   transfer: 'Transferencia',
   card: 'Tarjeta',
   qr: 'QR',
+  mp_qr: 'QR Mercado Pago',
 };
 
 function todayLocalDate(): string {

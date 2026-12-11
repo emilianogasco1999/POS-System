@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PosShell } from '@/components/layout/pos-shell';
+import { MpQrDialog, type MpQrPaidInfo } from '@/components/pos/mp-qr-dialog';
 import { PinOverrideDialog } from '@/components/pos/pin-override-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,7 @@ import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiClient } from '@/core/api/api.client';
+import { cancelPayment, errorText, fetchMpEnabled, type MpPayment } from '@/core/api/payments';
 import { formatARS, usePosStore } from '@/core/store/pos.store';
 import {
   ThermalReceipt,
@@ -54,6 +56,15 @@ const PAYMENT_METHODS: Array<{
   { id: 'card', label: 'Tarjeta', icon: CreditCard },
   { id: 'qr', label: 'Pago QR', icon: QrCode },
 ];
+
+const MP_QR_METHOD = { id: 'mp_qr' as PaymentMethod, label: 'QR Mercado Pago', icon: QrCode };
+
+/** Sale created with mp_qr that is still open (not paid). */
+interface PendingMpSale {
+  order: PrintableOrder;
+  total: number;
+  payment: MpPayment | null;
+}
 
 function getGridColumns(gridEl: HTMLDivElement | null): number {
   if (!gridEl) return 2;
@@ -82,6 +93,9 @@ export default function PosPage() {
   const [voidReason, setVoidReason] = useState('');
   const [voidSubmitting, setVoidSubmitting] = useState(false);
   const [pinOverrideOpen, setPinOverrideOpen] = useState(false);
+  const [mpEnabled, setMpEnabled] = useState(false);
+  const [pendingMp, setPendingMp] = useState<PendingMpSale | null>(null);
+  const [mpOpen, setMpOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const cashInputRef = useRef<HTMLInputElement | null>(null);
@@ -100,6 +114,21 @@ export default function PosPage() {
   useEffect(() => {
     loadMenu();
   }, [loadMenu]);
+
+  useEffect(() => {
+    let ignore = false;
+    void fetchMpEnabled().then((enabled) => {
+      if (!ignore) setMpEnabled(enabled);
+    });
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const paymentMethods = useMemo(
+    () => (mpEnabled ? [...PAYMENT_METHODS, MP_QR_METHOD] : PAYMENT_METHODS),
+    [mpEnabled],
+  );
 
   const filteredProducts = useMemo(
     () => products.filter((d) => d.name.toLowerCase().includes(search.toLowerCase())),
@@ -154,6 +183,14 @@ export default function PosPage() {
           ...(c.note?.trim() ? { note: c.note.trim() } : {}),
         })),
       });
+      if (paymentMethod === 'mp_qr') {
+        // The sale is open until Mercado Pago approves it; the dialog generates the QR.
+        setPendingMp({ order: res.data.data, total, payment: null });
+        setMpOpen(true);
+        setPayOpen(false);
+        clearCart();
+        return;
+      }
       setLastCashReceived(paymentMethod === 'cash' ? cashReceived : undefined);
       setCompletedOrder(res.data.data);
       setPayOpen(false);
@@ -168,6 +205,42 @@ export default function PosPage() {
       setSubmitting(false);
     }
   }, [cart, cashReceived, clearCart, paymentMethod, shift, submitting, total]);
+
+  const handleMpPaid = useCallback(
+    (info: MpQrPaidInfo) => {
+      if (!pendingMp) return;
+      setLastCashReceived(info.cashReceived);
+      setCompletedOrder({
+        ...pendingMp.order,
+        // The thermal receipt only knows the manual methods; Mercado Pago prints as a QR payment.
+        paymentMethod: info.method === 'mp_qr' ? 'qr' : (info.method as PrintableOrder['paymentMethod']),
+        status: 'paid',
+      });
+      setPendingMp(null);
+      setMpOpen(false);
+      toast.success(`Venta cobrada · Ticket #${pendingMp.order.ticketNumber}`);
+    },
+    [pendingMp],
+  );
+
+  // Banner shortcut: cancel the pending QR attempt, then pick another method in the dialog.
+  const chargePendingWithOtherMethod = async () => {
+    const payment = pendingMp?.payment;
+    if (payment?.status === 'pending') {
+      try {
+        const result = await cancelPayment(payment.id);
+        setPendingMp((cur) => (cur ? { ...cur, payment: result } : cur));
+        if (result.status === 'approved') {
+          handleMpPaid({ method: 'mp_qr' });
+          return;
+        }
+      } catch (err) {
+        toast.error(errorText(err, 'No se pudo cancelar el intento'));
+        return;
+      }
+    }
+    setMpOpen(true);
+  };
 
   const loadRecentOrders = useCallback(async () => {
     setLoadingRecent(true);
@@ -212,6 +285,9 @@ export default function PosPage() {
   // Global keyboard controls for /pos
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // The Mercado Pago dialog owns the keyboard while open.
+      if (mpOpen) return;
+
       // Ctrl + Enter -> open payment modal OR confirm payment if already open
       if (e.ctrlKey && e.key === 'Enter') {
         e.preventDefault();
@@ -261,12 +337,12 @@ export default function PosPage() {
           e.preventDefault();
           if (payZone === 'methods') {
             cashInputRef.current?.blur();
-            const cur = PAYMENT_METHODS.findIndex((m) => m.id === paymentMethod);
+            const cur = paymentMethods.findIndex((m) => m.id === paymentMethod);
             const next =
               e.key === 'ArrowRight'
-                ? (cur + 1) % PAYMENT_METHODS.length
-                : (cur - 1 + PAYMENT_METHODS.length) % PAYMENT_METHODS.length;
-            const nextMethod = PAYMENT_METHODS[next];
+                ? (cur + 1) % paymentMethods.length
+                : (cur - 1 + paymentMethods.length) % paymentMethods.length;
+            const nextMethod = paymentMethods[next];
             if (nextMethod) setPaymentMethod(nextMethod.id);
           } else if (payZone === 'quickBills') {
             const next =
@@ -384,8 +460,10 @@ export default function PosPage() {
     filteredProducts,
     focusedIndex,
     handleConfirmOrder,
+    mpOpen,
     openPaymentModal,
     payOpen,
+    paymentMethods,
     payZone,
     paymentMethod,
     quickBillIdx,
@@ -444,6 +522,39 @@ export default function PosPage() {
                   Ir a Cajas
                 </Button>
               </Link>
+            </div>
+          )}
+
+          {pendingMp && (
+            <div
+              role="status"
+              className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sky-900 sm:flex-row sm:items-center"
+            >
+              <div>
+                <p className="text-sm font-bold">
+                  Venta pendiente de cobro #{pendingMp.order.ticketNumber}
+                </p>
+                <p className="text-xs">
+                  {formatARS(pendingMp.total)} · QR Mercado Pago sin confirmar.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  className="rounded-xl"
+                  onClick={() => setMpOpen(true)}
+                >
+                  Ver QR
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-xl"
+                  onClick={() => void chargePendingWithOtherMethod()}
+                >
+                  Cobrar con otro medio
+                </Button>
+              </div>
             </div>
           )}
 
@@ -649,11 +760,11 @@ export default function PosPage() {
             </div>
             <div
               className={cn(
-                'grid grid-cols-4 gap-2 rounded-xl p-1 transition-all',
+                'grid grid-cols-2 gap-2 rounded-xl p-1 transition-all sm:grid-cols-4',
                 payZone === 'methods' && 'ring-2 ring-primary/40',
               )}
             >
-              {PAYMENT_METHODS.map((pm) => {
+              {paymentMethods.map((pm) => {
                 const Icon = pm.icon;
                 const active = paymentMethod === pm.id;
                 return (
@@ -746,6 +857,20 @@ export default function PosPage() {
           </Button>
         </div>
       </ResponsiveDialog>
+
+      {pendingMp && (
+        <MpQrDialog
+          open={mpOpen}
+          orderId={pendingMp.order.id}
+          amount={pendingMp.total}
+          payment={pendingMp.payment}
+          onPaymentChange={(payment) =>
+            setPendingMp((cur) => (cur ? { ...cur, payment } : cur))
+          }
+          onPaid={handleMpPaid}
+          onClose={() => setMpOpen(false)}
+        />
+      )}
 
       {/* Modal/Drawer: Venta Exitosa + Ticket Térmico 80mm Imprimible */}
       <ResponsiveDialog

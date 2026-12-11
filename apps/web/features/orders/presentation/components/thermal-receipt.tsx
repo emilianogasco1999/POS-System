@@ -1,12 +1,13 @@
 'use client';
 
+import type { PaymentMethod } from '@tano/shared';
 import { format } from 'date-fns';
 import { formatARS, usePosStore } from '@/core/store/pos.store';
 
 export interface PrintableOrder {
   id: number;
   ticketNumber: number;
-  paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
+  paymentMethod: PaymentMethod;
   totalAmount: string | number;
   status?: 'open' | 'pending' | 'paid' | 'cancelled';
   createdAt: string;
@@ -27,6 +28,7 @@ const METHOD_LABELS: Record<PrintableOrder['paymentMethod'], string> = {
   transfer: 'Transferencia',
   card: 'Tarjeta',
   qr: 'Pago QR',
+  mp_qr: 'QR Mercado Pago',
 };
 
 export function ThermalReceipt({

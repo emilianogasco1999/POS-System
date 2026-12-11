@@ -77,6 +77,34 @@ describe('PIN counter and lock window', () => {
   });
 });
 
+describe('S0 self-healing PIN state', () => {
+  it('treats failed attempts at the limit with no lock as a fresh window (correct PIN)', async () => {
+    const agent = await loginTenant(app, a.email);
+    await prisma.profile.update({
+      where: { id: a.profileId },
+      data: { failedPinAttempts: 5, lockedUntil: null },
+    });
+    const ok = await agent.post('/api/profiles/pin-login').send({ profileId: a.profileId, pin: PIN });
+    expect(ok.status).toBe(200);
+    const profile = await prisma.profile.findUniqueOrThrow({ where: { id: a.profileId } });
+    expect(profile.failedPinAttempts).toBe(0);
+    expect(profile.lockedUntil).toBeNull();
+  });
+
+  it('treats failed attempts at the limit with no lock as a fresh window (wrong PIN)', async () => {
+    const agent = await loginTenant(app, a.email);
+    await prisma.profile.update({
+      where: { id: a.profileId },
+      data: { failedPinAttempts: 5, lockedUntil: null },
+    });
+    const bad = await agent.post('/api/profiles/pin-login').send({ profileId: a.profileId, pin: '9999' });
+    expect(bad.status).toBe(401);
+    const profile = await prisma.profile.findUniqueOrThrow({ where: { id: a.profileId } });
+    expect(profile.failedPinAttempts).toBe(1);
+    expect(profile.lockedUntil).toBeNull();
+  });
+});
+
 describe('Session cookie parsing', () => {
   it('answers 401, not 500, to a malformed session cookie', async () => {
     const res = await request(app).get('/api/products').set('Cookie', 'tano_session=%E0%A4%A');

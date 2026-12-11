@@ -26,3 +26,9 @@ export type OrderChannel = (typeof ORDER_CHANNEL)[number];
 
 export const FULFILLMENT_TYPE = ['pickup', 'delivery'] as const;
 export type FulfillmentType = (typeof FULFILLMENT_TYPE)[number];
+
+export const PREP_STATUS = ['pending', 'ready', 'delivered'] as const;
+export type PrepStatus = (typeof PREP_STATUS)[number];
+
+export const SPLIT_STATUS = ['pending', 'paid'] as const;
+export type SplitStatus = (typeof SPLIT_STATUS)[number];

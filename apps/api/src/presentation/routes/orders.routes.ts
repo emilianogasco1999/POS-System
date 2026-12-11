@@ -34,6 +34,7 @@ function sendAlreadyApproved(res: Response, err: PaymentAlreadyApprovedError): v
 const orderInclude = {
   cashRegister: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
+  table: { select: { id: true, name: true } },
   cancelledBy: { select: { id: true, name: true } },
   authorizedBy: { select: { id: true, name: true } },
   items: true,
@@ -168,13 +169,16 @@ ordersRouter.post(
     // Resolve the order first so a missing or foreign order is a 404 regardless of the products sent.
     const order = await tx.order.findFirst({
       where: { id, tenantId: req.tenantId },
-      select: { status: true, cashShift: { select: { status: true } } },
+      select: { status: true, tableId: true, accountName: true, cashShift: { select: { status: true } } },
     });
     if (!order) throw new AppError(404, 'Order not found');
     if (!(EDITABLE_ORDER_STATUS as readonly string[]).includes(order.status)) {
       throw new AppError(409, `Order is ${order.status} and no longer accepts items`);
     }
-    if (order.cashShift?.status !== 'open') {
+    // An open table or named account has no shift until it is charged; anything else needs an open shift.
+    const isTableOrder = order.tableId !== null || order.accountName !== null;
+    const shiftOk = order.cashShift ? order.cashShift.status === 'open' : isTableOrder;
+    if (!shiftOk) {
       throw new AppError(409, 'The cash shift of this order is closed');
     }
     // A QR on screen carries the old total: the buyer could pay it and the sale would be short.
@@ -189,7 +193,10 @@ ordersRouter.post(
         id,
         tenantId: req.tenantId,
         status: { in: [...EDITABLE_ORDER_STATUS] },
-        cashShift: { status: 'open' },
+        OR: [
+          { cashShift: { status: 'open' } },
+          { cashShiftId: null, OR: [{ tableId: { not: null } }, { accountName: { not: null } }] },
+        ],
       },
       data: { totalAmount: { increment: totalAmount } },
     });

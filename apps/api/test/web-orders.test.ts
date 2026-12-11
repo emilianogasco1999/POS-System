@@ -47,6 +47,7 @@ async function createWebOrder(tenant: TenantFixture, total = 2000) {
             quantity: 2,
             subtotal: total,
             note: 'sin hielo',
+            station: 'bar',
           },
         ],
       },

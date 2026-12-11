@@ -1,0 +1,84 @@
+import { z } from 'zod';
+import { MANUAL_PAYMENT_METHOD } from './payment.schema.js';
+import { createOrderItemSchema } from './order.schema.js';
+
+const tableName = z.string().trim().min(1, 'Name is required').max(40);
+const tableArea = z.string().trim().max(40).nullable().optional();
+
+export const createTableSchema = z.object({
+  name: tableName,
+  area: tableArea,
+  sortOrder: z.number().int().min(0).max(10000).optional(),
+});
+
+export const updateTableSchema = z
+  .object({
+    name: tableName.optional(),
+    area: tableArea,
+    sortOrder: z.number().int().min(0).max(10000).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
+
+/** Open a table (items optional: the table is occupied as soon as it is opened). */
+export const openTableSchema = z.object({
+  items: z.array(createOrderItemSchema).optional().default([]),
+});
+
+export const openAccountSchema = z.object({
+  accountName: z.string().trim().min(1, 'Account name is required').max(60),
+  items: z.array(createOrderItemSchema).optional().default([]),
+});
+
+export const assignRegisterSchema = z.object({
+  cashRegisterId: z.number().int().positive(),
+});
+
+export const chargeTableOrderSchema = z.object({
+  cashRegisterId: z.number().int().positive(),
+  paymentMethod: z.enum(MANUAL_PAYMENT_METHOD),
+  cashReceived: z.number().nonnegative().optional(),
+});
+
+export type CreateTableInput = z.infer<typeof createTableSchema>;
+export type UpdateTableInput = z.infer<typeof updateTableSchema>;
+export type OpenTableInput = z.infer<typeof openTableSchema>;
+export type OpenAccountInput = z.infer<typeof openAccountSchema>;
+export type ChargeTableOrderInput = z.infer<typeof chargeTableOrderSchema>;
+
+export type TableStatus = 'free' | 'occupied';
+
+/** The open order summary shown on an occupied table tile or open account. */
+export interface OpenOrderSummary {
+  id: number;
+  ticketNumber: number;
+  accountName: string | null;
+  total: number;
+  itemsCount: number;
+  openedAt: string;
+  /** Items ready to carry to the customer. */
+  readyCount: number;
+}
+
+export interface TableMapEntry {
+  id: number;
+  name: string;
+  area: string | null;
+  sortOrder: number;
+  status: TableStatus;
+  order: OpenOrderSummary | null;
+}
+
+export interface TableMap {
+  tables: TableMapEntry[];
+  accounts: OpenOrderSummary[];
+}
+
+export interface TableConfigEntry {
+  id: number;
+  name: string;
+  area: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  status: TableStatus;
+}

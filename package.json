@@ -18,6 +18,7 @@
     "db:push": "pnpm --filter @tano/api db:push",
     "db:migrate": "pnpm --filter @tano/api db:migrate",
     "db:migrate:deploy": "pnpm --filter @tano/api db:migrate:deploy",
-    "db:seed": "pnpm --filter @tano/api db:seed"
+    "db:seed": "pnpm --filter @tano/api db:seed",
+    "db:seed:demo": "pnpm --filter @tano/api db:seed:demo"
   }
 }

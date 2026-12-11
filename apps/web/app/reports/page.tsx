@@ -32,17 +32,31 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
   mp_qr: 'QR Mercado Pago',
 };
 
-function todayLocalDate(): string {
-  const now = new Date();
-  const offsetMs = now.getTimezoneOffset() * 60_000;
-  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+const BUSINESS_TZ = 'America/Argentina/Buenos_Aires';
+const CUTOFF_HOUR = 6;
+
+/** Business day (YYYY-MM-DD) of the bar right now: the day runs from 06:00 to 06:00, Argentina time. */
+function currentBusinessDay(): string {
+  const shifted = new Date(Date.now() - CUTOFF_HOUR * 3_600_000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: BUSINESS_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(shifted);
+}
+
+/** "11/12/2026" from "2026-12-11". */
+function formatBusinessDay(date: string): string {
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year}`;
 }
 
 export default function ReportsPage() {
   const { profile } = usePosStore();
   const canViewDaily = hasPermission(profile, 'reports.daily');
 
-  const [date, setDate] = useState(todayLocalDate);
+  const [date, setDate] = useState(currentBusinessDay);
   const [report, setReport] = useState<DailyReportData | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -51,9 +65,8 @@ export default function ReportsPage() {
       if (!canViewDaily) return;
       setLoading(true);
       try {
-        const tzOffsetMinutes = new Date().getTimezoneOffset();
         const res = await apiClient.get<{ data: DailyReportData }>(
-          `/api/reports/daily?date=${encodeURIComponent(selectedDate)}&tzOffsetMinutes=${tzOffsetMinutes}`,
+          `/api/reports/daily?date=${encodeURIComponent(selectedDate)}`,
         );
         setReport(res.data.data);
       } catch {
@@ -91,6 +104,11 @@ export default function ReportsPage() {
       }
     >
       <div className="mx-auto max-w-6xl space-y-6 p-4 lg:p-6">
+        {canViewDaily && (
+          <p className="text-sm font-medium text-muted-foreground">
+            Jornada del {formatBusinessDay(date)} (06:00 a 06:00)
+          </p>
+        )}
         {!canViewDaily ? (
           <div className="rounded-2xl border border-border bg-card p-6 text-center">
             <Lock className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />

@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { apiClient } from '@/core/api/api.client';
-import { formatARS, usePosStore } from '@/core/store/pos.store';
+import { formatARS, hasPermission, usePosStore } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
 
 interface CashRegisterItem {
@@ -51,7 +51,8 @@ interface ClosedShiftResult {
 
 export default function CashRegistersPage() {
   const router = useRouter();
-  const { shift, setShift } = usePosStore();
+  const { shift, setShift, profile } = usePosStore();
+  const canManageRegisters = hasPermission(profile, 'settings.cash_registers');
 
   const [cashRegisters, setCashRegisters] = useState<CashRegisterItem[]>([]);
   const [maxCashRegisters, setMaxCashRegisters] = useState(6);
@@ -265,11 +266,13 @@ export default function CashRegistersPage() {
     <PosShell
       title="Cajas"
       rightSlot={
+        canManageRegisters && (
         <Button onClick={() => setCreateOpen(true)} className="h-9 rounded-xl gap-1.5">
           <Plus className="h-4 w-4" />
           <span className="hidden sm:inline">Nueva Caja</span>
           <span className="sm:hidden">Nueva</span>
         </Button>
+        )
       }
     >
       <div className="mx-auto max-w-7xl space-y-6 p-4 lg:p-6">

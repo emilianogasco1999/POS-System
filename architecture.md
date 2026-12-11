@@ -98,11 +98,18 @@ flowchart LR
 | GET · POST | `/api/cash-shifts/open` | Consultar y abrir turno de caja |
 | GET | `/api/cash-shifts/:id/summary` | Resumen del turno (respeta arqueo ciego sin `cash.view_expected`) |
 | GET · POST | `/api/cash-shifts/:id/movements` | Ingresos y egresos de efectivo del turno |
-| POST | `/api/cash-shifts/:id/close` | Cerrar turno |
+| POST | `/api/cash-shifts/:id/close` | Cerrar turno; bloquea la fila del turno y responde `409 OPEN_ORDERS` si quedan pedidos `open` o `pending` |
 | GET · POST | `/api/orders` | Listar ventas y crear una venta de mostrador (nace `paid`) |
 | POST | `/api/orders/:id/items` | Agregar ítems a un pedido `open` o `pending`; `409` si está `paid` o `cancelled` |
 | POST | `/api/orders/:id/void` | Anular una venta (`orders.void` o PIN supervisor) |
 | GET | `/api/reports/daily` | Reporte del día por medio de pago y top 10 productos |
+| GET · PATCH | `/api/tenants/settings` | Slug de la carta y número de WhatsApp del negocio (`settings.business`; `409 SLUG_TAKEN`) |
+| GET | `/api/public/menu/:slug` | Carta pública sin sesión: productos disponibles por categoría; `404` si el slug no existe o el negocio está cancelado |
+| POST | `/api/public/menu/:slug/orders` | Pedido web sin sesión: se guarda `pending` (canal `web`, sin caja ni turno) y devuelve `whatsappUrl` (`wa.me`); `409 ORDERING_DISABLED` sin WhatsApp |
+| GET | `/api/web-orders` | Bandeja de pedidos web `pending` y `open` (`web_orders.view`); la web la consulta cada 10 s |
+| POST | `/api/web-orders/:id/accept` | Acepta (`pending` → `open`) asignando caja, turno abierto y cajero; bloquea la fila del turno (`FOR UPDATE`) para no cruzarse con el cierre |
+| POST | `/api/web-orders/:id/reject` | Rechaza (`pending` → `cancelled`) con motivo opcional |
+| POST | `/api/web-orders/:id/charge` | Cobra un pedido web aceptado (`open` → `paid`); `409` si su turno ya cerró |
 
 ### 4.3 Esquema de datos actual
 

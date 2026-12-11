@@ -51,6 +51,17 @@ enum OrderStatus {
   cancelled
 }
 
+/// Where an order came from: the POS or the public web menu.
+enum OrderChannel {
+  pos
+  web
+}
+
+enum FulfillmentType {
+  pickup
+  delivery
+}
+
 model SuperAdmin {
   id           Int       @id @default(autoincrement())
   fullName     String    @map("full_name") @db.VarChar(120)
@@ -67,6 +78,10 @@ model Tenant {
   id                 Int                @id @default(autoincrement())
   businessName       String             @map("business_name") @db.VarChar(120)
   email              String             @unique @db.VarChar(150)
+  /// Public menu address (/m/<slug>).
+  slug               String             @unique @db.VarChar(60)
+  /// Digits only, international format without "+" (e.g. 5493815551234). Web orders are sent here.
+  whatsappNumber     String?            @map("whatsapp_number") @db.VarChar(20)
   passwordHash       String             @map("password_hash") @db.VarChar(255)
   subscriptionStatus SubscriptionStatus @default(trial) @map("subscription_status")
   plan               TenantPlan         @default(standard)
@@ -259,9 +274,10 @@ model CashMovement {
 model Order {
   id             Int           @id @default(autoincrement())
   tenantId       Int           @map("tenant_id")
-  cashRegisterId Int           @map("cash_register_id")
-  cashShiftId    Int           @map("cash_shift_id")
-  createdById    Int           @map("created_by")
+  /// Null for web orders until a cashier accepts them.
+  cashRegisterId Int?          @map("cash_register_id")
+  cashShiftId    Int?          @map("cash_shift_id")
+  createdById    Int?          @map("created_by")
   ticketNumber   Int           @map("ticket_number")
   paymentMethod  PaymentMethod @default(cash) @map("payment_method")
   totalAmount    Decimal       @map("total_amount") @db.Decimal(12, 2)
@@ -270,12 +286,18 @@ model Order {
   cancelledById  Int?          @map("cancelled_by")
   authorizedById Int?          @map("authorized_by")
   cancelReason   String?       @map("cancel_reason") @db.VarChar(255)
+  channel         OrderChannel     @default(pos)
+  fulfillment     FulfillmentType?
+  customerName    String?          @map("customer_name") @db.VarChar(80)
+  customerPhone   String?          @map("customer_phone") @db.VarChar(30)
+  deliveryAddress String?          @map("delivery_address") @db.VarChar(255)
+  customerNote    String?          @map("customer_note") @db.VarChar(255)
   createdAt      DateTime      @default(now()) @map("created_at")
 
-  tenant       Tenant       @relation(fields: [tenantId], references: [id])
-  cashRegister CashRegister @relation(fields: [cashRegisterId], references: [id])
-  cashShift    CashShift    @relation(fields: [cashShiftId], references: [id])
-  createdBy    Profile      @relation("CreatedOrders", fields: [createdById], references: [id])
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  cashRegister CashRegister? @relation(fields: [cashRegisterId], references: [id])
+  cashShift    CashShift?    @relation(fields: [cashShiftId], references: [id])
+  createdBy    Profile?      @relation("CreatedOrders", fields: [createdById], references: [id])
   cancelledBy  Profile?     @relation("CancelledOrders", fields: [cancelledById], references: [id])
   authorizedBy Profile?     @relation("AuthorizedOrders", fields: [authorizedById], references: [id])
   items        OrderItem[]
@@ -283,6 +305,7 @@ model Order {
   @@unique([tenantId, ticketNumber])
   @@index([tenantId, cashShiftId, status])
   @@index([tenantId, cashRegisterId, createdAt])
+  @@index([tenantId, channel, status])
   @@map("orders")
 }
 

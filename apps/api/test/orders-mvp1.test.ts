@@ -100,4 +100,35 @@ describe('HU-1.1 item notes & HU-1.5 order voiding with PIN override', () => {
     const foreignVoid = await foreignAgent.post(`/api/orders/${order.body.data.id}/void`).send({});
     expect(foreignVoid.status).toBe(404);
   });
+
+  it('POS sales list excludes pending web orders but keeps the POS sale (D2)', async () => {
+    const agent = await loginOperator(app, a);
+    const shift = await agent
+      .post('/api/cash-shifts/open')
+      .send({ cashRegisterId: a.cashRegisterId, openingCash: 0 });
+    const sale = await agent.post('/api/orders').send({
+      cashRegisterId: a.cashRegisterId,
+      cashShiftId: shift.body.data.id,
+      paymentMethod: 'cash',
+      items: [{ productId: a.productId, quantity: 1 }],
+    });
+    expect(sale.status).toBe(201);
+    await prisma.order.create({
+      data: {
+        tenantId: a.tenantId,
+        ticketNumber: 999,
+        channel: 'web',
+        status: 'pending',
+        totalAmount: 1000,
+        fulfillment: 'pickup',
+        customerName: 'Ana',
+        customerPhone: '1',
+      },
+    });
+    const list = await agent.get('/api/orders');
+    expect(list.status).toBe(200);
+    const ids = list.body.data.map((o: { id: number }) => o.id);
+    expect(ids).toContain(sale.body.data.id);
+    expect(list.body.data.some((o: { channel: string; status: string }) => o.channel === 'web' && o.status === 'pending')).toBe(false);
+  });
 });

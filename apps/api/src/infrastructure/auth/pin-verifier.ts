@@ -21,34 +21,31 @@ export interface VerifiedProfile {
 /**
  * Reserves one PIN attempt in a single atomic UPDATE, before the PIN is compared,
  * so a burst of concurrent requests cannot get more than MAX_PIN_ATTEMPTS compares.
- * An expired lock is cleared here. Returns the reserved attempt number, or null
- * when the profile is locked or has no attempts left.
+ * Reserving the last allowed attempt also sets the lock in the same statement, so a
+ * failure afterwards cannot leave the profile at the limit without a lock. An expired
+ * lock, or legacy state at the limit with no lock, starts a fresh window.
+ * Returns the reserved attempt number, or null when the profile is locked.
  */
 async function reservePinAttempt(profileId: number): Promise<number | null> {
-  const nowUtc = new Date().toISOString();
+  const now = new Date();
+  const nowUtc = now.toISOString();
+  const lockUntil = new Date(now.getTime() + PIN_LOCK_MS).toISOString();
   const rows = await prisma.$queryRaw<Array<{ failed_pin_attempts: number }>>`
     UPDATE "profiles"
     SET "failed_pin_attempts" = CASE
-          WHEN "locked_until" IS NOT NULL THEN 1
+          WHEN "locked_until" IS NOT NULL OR "failed_pin_attempts" >= ${MAX_PIN_ATTEMPTS} THEN 1
           ELSE "failed_pin_attempts" + 1
         END,
-        "locked_until" = NULL
+        "locked_until" = CASE
+          WHEN "locked_until" IS NULL AND "failed_pin_attempts" < ${MAX_PIN_ATTEMPTS}
+            AND "failed_pin_attempts" + 1 >= ${MAX_PIN_ATTEMPTS}
+          THEN (${lockUntil}::timestamptz AT TIME ZONE 'UTC')
+          ELSE NULL
+        END
     WHERE "id" = ${profileId}
       AND ("locked_until" IS NULL OR "locked_until" <= (${nowUtc}::timestamptz AT TIME ZONE 'UTC'))
-      AND "failed_pin_attempts" < ${MAX_PIN_ATTEMPTS}
     RETURNING "failed_pin_attempts"`;
   return rows[0]?.failed_pin_attempts ?? null;
-}
-
-/** Locks the profile once the reserved attempt was the last one allowed. */
-async function lockIfExhausted(profileId: number, reserved: number): Promise<void> {
-  if (reserved < MAX_PIN_ATTEMPTS) return;
-  const lockUntil = new Date(Date.now() + PIN_LOCK_MS);
-  await prisma.$executeRaw`
-    UPDATE "profiles"
-    SET "failed_pin_attempts" = 0,
-        "locked_until" = (${lockUntil.toISOString()}::timestamptz AT TIME ZONE 'UTC')
-    WHERE "id" = ${profileId}`;
 }
 
 /**
@@ -83,7 +80,6 @@ export async function verifyTenantProfilePin(
 
   const valid = await bcrypt.compare(pin, profile.pinHash);
   if (!valid) {
-    await lockIfExhausted(profile.id, reserved);
     throw new AppError(401, invalidMessage);
   }
 

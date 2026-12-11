@@ -20,3 +20,9 @@ export const ORDER_STATUS = ['open', 'pending', 'paid', 'cancelled'] as const;
 /** States that still accept new items. */
 export const EDITABLE_ORDER_STATUS = ['open', 'pending'] as const satisfies readonly OrderStatus[];
 export type OrderStatus = (typeof ORDER_STATUS)[number];
+
+export const ORDER_CHANNEL = ['pos', 'web'] as const;
+export type OrderChannel = (typeof ORDER_CHANNEL)[number];
+
+export const FULFILLMENT_TYPE = ['pickup', 'delivery'] as const;
+export type FulfillmentType = (typeof FULFILLMENT_TYPE)[number];

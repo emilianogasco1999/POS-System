@@ -1,11 +1,11 @@
 import { Router, type Router as ExpressRouter } from 'express';
-import { Prisma } from '@prisma/client';
 import {
   addOrderItemsSchema,
   createOrderSchema,
   EDITABLE_ORDER_STATUS,
   voidOrderSchema,
 } from '@tano/shared';
+import { buildOrderItems, nextTicketNumber } from '../../application/order-builder.js';
 import { canVoidOrder, normalizeItemNote } from '../../domain/order.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
@@ -23,45 +23,6 @@ const orderInclude = {
 } as const;
 
 /**
- * Prices the requested items from the tenant's available products and freezes
- * name and price snapshots. Throws 400 if a product is missing or paused.
- */
-async function buildOrderItems(
-  tx: Prisma.TransactionClient,
-  tenantId: number,
-  items: Array<{ productId: number; quantity: number; note?: string | null }>,
-) {
-  const productIds = [...new Set(items.map((i) => i.productId))];
-  const products = await tx.product.findMany({
-    where: { tenantId, id: { in: productIds }, isAvailable: true },
-  });
-  const productMap = new Map(products.map((p) => [p.id, p]));
-
-  let totalAmount = 0;
-  const data = items.map((item) => {
-    const product = productMap.get(item.productId);
-    if (!product) {
-      throw new AppError(400, `Product #${item.productId} is unavailable or does not exist`);
-    }
-    const unitPrice = Number(product.price);
-    const subtotal = unitPrice * item.quantity;
-    totalAmount += subtotal;
-
-    return {
-      tenantId,
-      productId: product.id,
-      productNameSnapshot: product.name,
-      unitPrice,
-      quantity: item.quantity,
-      subtotal,
-      note: normalizeItemNote(item.note),
-    };
-  });
-
-  return { data, totalAmount };
-}
-
-/**
  * @openapi
  * /api/orders:
  *   get:
@@ -73,7 +34,8 @@ async function buildOrderItems(
  */
 ordersRouter.get('/', requirePermission('orders.create', 'orders.reprint', 'orders.void'), async (req, res) => {
   const orders = await prisma.order.findMany({
-    where: { tenantId: req.tenantId },
+    // Pending web orders live in the inbox, not in the POS sales list.
+    where: { tenantId: req.tenantId, NOT: { channel: 'web', status: 'pending' } },
     include: orderInclude,
     orderBy: { createdAt: 'desc' },
     take: 50,
@@ -132,12 +94,7 @@ ordersRouter.post(
 
     const { data: orderItemsData, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
 
-    const lastOrder = await tx.order.findFirst({
-      where: { tenantId: req.tenantId },
-      orderBy: { ticketNumber: 'desc' },
-      select: { ticketNumber: true },
-    });
-    const nextTicketNumber = (lastOrder?.ticketNumber ?? 0) + 1;
+    const ticketNumber = await nextTicketNumber(tx, req.tenantId);
 
     return tx.order.create({
       data: {
@@ -145,7 +102,7 @@ ordersRouter.post(
         cashRegisterId,
         cashShiftId,
         createdById: req.profileId!,
-        ticketNumber: nextTicketNumber,
+        ticketNumber,
         paymentMethod,
         totalAmount,
         status: 'paid',
@@ -198,7 +155,7 @@ ordersRouter.post(
     if (!(EDITABLE_ORDER_STATUS as readonly string[]).includes(order.status)) {
       throw new AppError(409, `Order is ${order.status} and no longer accepts items`);
     }
-    if (order.cashShift.status !== 'open') {
+    if (order.cashShift?.status !== 'open') {
       throw new AppError(409, 'The cash shift of this order is closed');
     }
 
@@ -258,6 +215,7 @@ ordersRouter.post(
       });
       if (!existing) throw new AppError(404, 'Order not found');
 
+      if (!existing.cashShift) throw new AppError(409, 'Order has no cash shift yet');
       const check = canVoidOrder({
         status: existing.status,
         cashShiftStatus: existing.cashShift.status,

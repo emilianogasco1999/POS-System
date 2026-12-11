@@ -18,6 +18,7 @@ import { requirePlan } from './presentation/middlewares/plan.js';
 import { healthRouter } from './presentation/routes/health.routes.js';
 import { ordersRouter } from './presentation/routes/orders.routes.js';
 import { profilesRouter } from './presentation/routes/profiles.routes.js';
+import { publicRouter } from './presentation/routes/public.routes.js';
 import { tenantsRouter } from './presentation/routes/tenants.routes.js';
 
 export function createApp(): Express {
@@ -38,6 +39,9 @@ export function createApp(): Express {
 
   // Public: business login and logout.
   app.use('/api/tenants', apiLimiter, tenantsRouter);
+
+  // Public: customer-facing menu, no session.
+  app.use('/api/public', apiLimiter, publicRouter);
 
   // Everything else needs a business session; the tenant always comes from it.
   app.use('/api', apiLimiter, requireSession);

@@ -1,10 +1,12 @@
 import bcrypt from 'bcryptjs';
 import { Router, type Router as ExpressRouter } from 'express';
-import { tenantLoginSchema } from '@tano/shared';
+import { Prisma } from '@prisma/client';
+import { tenantLoginSchema, updateBusinessSettingsSchema } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { createSession, deleteSession } from '../../infrastructure/auth/session-store.js';
 import { AppError } from '../middlewares/error-handler.js';
-import { clearSessionCookie, readSessionToken, requireSession, setSessionCookie } from '../middlewares/session.js';
+import { requirePermission } from '../middlewares/permissions.js';
+import { clearSessionCookie, readSessionToken, requireOperator, requireSession, setSessionCookie } from '../middlewares/session.js';
 import { authLimiter } from '../middlewares/rate-limiter.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
@@ -116,3 +118,70 @@ tenantsRouter.get('/me', requireSession, async (req, res) => {
     },
   });
 });
+
+const settingsSelect = { slug: true, whatsappNumber: true, businessName: true } as const;
+
+/**
+ * @openapi
+ * /api/tenants/settings:
+ *   get:
+ *     tags:
+ *       - Tenants
+ *     summary: Returns the public menu settings (slug and WhatsApp number)
+ *     responses:
+ *       200:
+ *         description: Business settings
+ *       403:
+ *         description: Missing settings.business permission
+ */
+tenantsRouter.get(
+  '/settings',
+  requireSession,
+  requireOperator,
+  requirePermission('settings.business'),
+  async (req, res) => {
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: req.tenantId },
+      select: settingsSelect,
+    });
+    if (!tenant) throw new AppError(401, 'Authentication required', 'SESSION_REQUIRED');
+    res.json({ data: tenant });
+  },
+);
+
+/**
+ * @openapi
+ * /api/tenants/settings:
+ *   patch:
+ *     tags:
+ *       - Tenants
+ *     summary: Updates the public menu slug and the WhatsApp number that receives web orders
+ *     responses:
+ *       200:
+ *         description: Updated settings
+ *       409:
+ *         description: Slug already taken
+ */
+tenantsRouter.patch(
+  '/settings',
+  requireSession,
+  requireOperator,
+  requirePermission('settings.business'),
+  validateRequest(updateBusinessSettingsSchema),
+  async (req, res) => {
+    const { slug, whatsappNumber } = req.body as { slug?: string; whatsappNumber?: string | null };
+    try {
+      const tenant = await prisma.tenant.update({
+        where: { id: req.tenantId },
+        data: { slug, whatsappNumber },
+        select: settingsSelect,
+      });
+      res.json({ data: tenant });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new AppError(409, 'That address is already in use', 'SLUG_TAKEN');
+      }
+      throw err;
+    }
+  },
+);

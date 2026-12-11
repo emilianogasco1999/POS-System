@@ -15,10 +15,13 @@ async function main() {
 
   const tenant = await prisma.tenant.upsert({
     where: { email: 'demo@tano.local' },
-    update: {},
+    // Keep the demo menu reachable at /m/bar-demo on databases seeded before MVP2.
+    update: { slug: 'bar-demo' },
     create: {
       businessName: 'Tano Bar Demo',
       email: 'demo@tano.local',
+      slug: 'bar-demo',
+      whatsappNumber: '5493810000000',
       passwordHash,
       subscriptionStatus: 'active',
       maxCashRegisters: 6,

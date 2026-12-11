@@ -198,7 +198,7 @@ ordersRouter.post(
     if (!(EDITABLE_ORDER_STATUS as readonly string[]).includes(order.status)) {
       throw new AppError(409, `Order is ${order.status} and no longer accepts items`);
     }
-    if (order.cashShift.status !== 'open') {
+    if (order.cashShift?.status !== 'open') {
       throw new AppError(409, 'The cash shift of this order is closed');
     }
 
@@ -258,6 +258,7 @@ ordersRouter.post(
       });
       if (!existing) throw new AppError(404, 'Order not found');
 
+      if (!existing.cashShift) throw new AppError(409, 'Order has no cash shift yet');
       const check = canVoidOrder({
         status: existing.status,
         cashShiftStatus: existing.cashShift.status,

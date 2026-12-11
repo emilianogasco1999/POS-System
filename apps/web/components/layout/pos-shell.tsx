@@ -11,6 +11,7 @@ import {
   Lock,
   LogOut,
   PanelLeft,
+  Settings,
   ShieldCheck,
   Store,
   X,
@@ -28,6 +29,7 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premiu
   { href: '/products', label: 'Productos', icon: CupSoda },
   { href: '/reports', label: 'Reportes', icon: BarChart3 },
   { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck },
+  { href: '/settings', label: 'Configuración', icon: Settings },
   { href: '/tables', label: 'Mesas', icon: LayoutGrid, premium: true },
 ];
 

@@ -31,6 +31,7 @@ export async function createTenant(slug: string): Promise<TenantFixture> {
   const email = `${slug}@tano.test`;
   const { tenant, roles } = await createTenantWithBaseRoles(prisma, {
     businessName: `Bar ${slug}`,
+    slug: `bar-${slug.toLowerCase()}`,
     email,
     passwordHash: await bcrypt.hash(PASSWORD, 4),
   });

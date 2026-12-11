@@ -28,14 +28,14 @@ import { hasPermission, usePosStore, type ActiveProfile, type ActiveTenant } fro
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premium?: boolean; permission?: Permission }> = [
-  { href: '/pos', label: 'Caja', icon: Store },
-  { href: '/incoming', label: 'Pedidos web', icon: Inbox },
+  { href: '/pos', label: 'Caja', icon: Store, permission: 'orders.create' },
+  { href: '/incoming', label: 'Pedidos web', icon: Inbox, permission: 'web_orders.view' },
   { href: '/cash-registers', label: 'Cajas', icon: Armchair },
-  { href: '/products', label: 'Productos', icon: CupSoda },
-  { href: '/reports', label: 'Reportes', icon: BarChart3 },
-  { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck },
-  { href: '/settings', label: 'Configuración', icon: Settings },
-  { href: '/tables', label: 'Mesas', icon: LayoutGrid, premium: true },
+  { href: '/products', label: 'Productos', icon: CupSoda, permission: 'catalog.edit' },
+  { href: '/reports', label: 'Reportes', icon: BarChart3, permission: 'reports.daily' },
+  { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck, permission: 'settings.roles' },
+  { href: '/settings', label: 'Configuración', icon: Settings, permission: 'settings.business' },
+  { href: '/tables', label: 'Mesas', icon: LayoutGrid, premium: true, permission: 'tables.open' },
   { href: '/kds/bar', label: 'Barra', icon: GlassWater, premium: true, permission: 'kds.bar' },
   { href: '/kds/kitchen', label: 'Cocina', icon: ChefHat, premium: true, permission: 'kds.kitchen' },
 ];

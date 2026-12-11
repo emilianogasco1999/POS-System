@@ -16,6 +16,8 @@ import { rolesRouter } from './presentation/routes/roles.routes.js';
 import { tablesRouter } from './presentation/routes/tables.routes.js';
 import { requirePlan } from './presentation/middlewares/plan.js';
 import { healthRouter } from './presentation/routes/health.routes.js';
+import { paymentsRouter } from './presentation/routes/payments.routes.js';
+import { webhooksRouter } from './presentation/routes/webhooks.routes.js';
 import { paymentSettingsRouter } from './presentation/routes/payments-settings.routes.js';
 import { ordersRouter } from './presentation/routes/orders.routes.js';
 import { profilesRouter } from './presentation/routes/profiles.routes.js';
@@ -45,6 +47,9 @@ export function createApp(): Express {
   // Public: customer-facing menu, no session.
   app.use('/api/public', apiLimiter, publicRouter);
 
+  // Public: Mercado Pago notifications (the tenant comes from the query, authenticity from x-signature).
+  app.use('/api/webhooks', webhooksRouter);
+
   // Everything else needs a business session; the tenant always comes from it.
   app.use('/api', apiLimiter, requireSession);
   app.use('/api/profiles', profilesRouter);
@@ -58,6 +63,7 @@ export function createApp(): Express {
   app.use('/api/orders', requireOperator, ordersRouter);
   app.use('/api/reports', requireOperator, reportsRouter);
   app.use('/api/web-orders', requireOperator, webOrdersRouter);
+  app.use('/api/payments', requireOperator, paymentsRouter);
   app.use('/api/payment-settings', requireOperator, paymentSettingsRouter);
 
   // Premium features.

@@ -1,10 +1,11 @@
 import { Router, type Router as ExpressRouter } from 'express';
 import {
   acceptIncomingOrderSchema,
-  chargeIncomingOrderSchema,
+  chargeOrderSchema,
   listIncomingOrdersQuerySchema,
   rejectIncomingOrderSchema,
 } from '@tano/shared';
+import { chargeOpenOrder } from '../../application/qr-payments.js';
 import { normalizeItemNote } from '../../domain/order.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
@@ -167,46 +168,19 @@ webOrdersRouter.post(
 webOrdersRouter.post(
   '/:id/charge',
   requirePermission('orders.create'),
-  validateRequest(chargeIncomingOrderSchema),
+  validateRequest(chargeOrderSchema),
   async (req, res) => {
     const id = parseId(req.params.id);
     const { paymentMethod, cashReceived } = req.body as {
       paymentMethod: 'cash' | 'transfer' | 'card' | 'qr';
       cashReceived?: number;
     };
-
-    const paid = await prisma.$transaction(async (tx) => {
-      const order = await tx.order.findFirst({
-        where: { id, tenantId: req.tenantId, channel: 'web' },
-        select: { status: true, totalAmount: true },
-      });
-      if (!order) throw new AppError(404, 'Order not found');
-      if (order.status !== 'open') {
-        throw new AppError(409, `Order is ${order.status} and cannot be charged`);
-      }
-      // Same rule the POS applies to counter sales: cash received must cover the total.
-      if (
-        paymentMethod === 'cash' &&
-        cashReceived !== undefined &&
-        cashReceived < Number(order.totalAmount)
-      ) {
-        throw new AppError(400, 'Cash received is lower than the order total');
-      }
-
-      const { count } = await tx.order.updateMany({
-        where: {
-          id,
-          tenantId: req.tenantId,
-          channel: 'web',
-          status: 'open',
-          cashShift: { status: 'open' },
-        },
-        data: { status: 'paid', paymentMethod },
-      });
-      if (count === 0) {
-        throw new AppError(409, 'The order can no longer be charged (its cash shift is closed)');
-      }
-      return tx.order.findUniqueOrThrow({ where: { id }, include: webOrderInclude });
+    const paid = await chargeOpenOrder({
+      tenantId: req.tenantId,
+      orderId: id,
+      paymentMethod,
+      cashReceived,
+      channel: 'web',
     });
 
     res.json({ data: paid });

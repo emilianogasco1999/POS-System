@@ -1,11 +1,11 @@
 import { Router, type Router as ExpressRouter } from 'express';
-import { Prisma } from '@prisma/client';
 import {
   addOrderItemsSchema,
   createOrderSchema,
   EDITABLE_ORDER_STATUS,
   voidOrderSchema,
 } from '@tano/shared';
+import { buildOrderItems, nextTicketNumber } from '../../application/order-builder.js';
 import { canVoidOrder, normalizeItemNote } from '../../domain/order.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
@@ -21,45 +21,6 @@ const orderInclude = {
   authorizedBy: { select: { id: true, name: true } },
   items: true,
 } as const;
-
-/**
- * Prices the requested items from the tenant's available products and freezes
- * name and price snapshots. Throws 400 if a product is missing or paused.
- */
-async function buildOrderItems(
-  tx: Prisma.TransactionClient,
-  tenantId: number,
-  items: Array<{ productId: number; quantity: number; note?: string | null }>,
-) {
-  const productIds = [...new Set(items.map((i) => i.productId))];
-  const products = await tx.product.findMany({
-    where: { tenantId, id: { in: productIds }, isAvailable: true },
-  });
-  const productMap = new Map(products.map((p) => [p.id, p]));
-
-  let totalAmount = 0;
-  const data = items.map((item) => {
-    const product = productMap.get(item.productId);
-    if (!product) {
-      throw new AppError(400, `Product #${item.productId} is unavailable or does not exist`);
-    }
-    const unitPrice = Number(product.price);
-    const subtotal = unitPrice * item.quantity;
-    totalAmount += subtotal;
-
-    return {
-      tenantId,
-      productId: product.id,
-      productNameSnapshot: product.name,
-      unitPrice,
-      quantity: item.quantity,
-      subtotal,
-      note: normalizeItemNote(item.note),
-    };
-  });
-
-  return { data, totalAmount };
-}
 
 /**
  * @openapi
@@ -132,12 +93,7 @@ ordersRouter.post(
 
     const { data: orderItemsData, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
 
-    const lastOrder = await tx.order.findFirst({
-      where: { tenantId: req.tenantId },
-      orderBy: { ticketNumber: 'desc' },
-      select: { ticketNumber: true },
-    });
-    const nextTicketNumber = (lastOrder?.ticketNumber ?? 0) + 1;
+    const ticketNumber = await nextTicketNumber(tx, req.tenantId);
 
     return tx.order.create({
       data: {
@@ -145,7 +101,7 @@ ordersRouter.post(
         cashRegisterId,
         cashShiftId,
         createdById: req.profileId!,
-        ticketNumber: nextTicketNumber,
+        ticketNumber,
         paymentMethod,
         totalAmount,
         status: 'paid',

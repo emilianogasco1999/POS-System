@@ -21,7 +21,7 @@ function queryString(value: unknown): string | undefined {
  * /api/webhooks/mercadopago:
  *   post:
  *     tags: [Webhooks]
- *     summary: Mercado Pago notification (public). The payload is never trusted: the order is re-read from Mercado Pago.
+ *     summary: "Mercado Pago notification (public). The payload is never trusted: the order is re-read from Mercado Pago."
  *     parameters:
  *       - in: query
  *         name: tenant

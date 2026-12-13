@@ -75,7 +75,9 @@ Dos planes. La facturación electrónica es un módulo opcional y aparte.
 | Reportes avanzados y exportación a Excel | — | ✅ |
 | **Módulo:** facturación electrónica ARCA | Opcional | Opcional |
 
-**Precios:** a definir. Referencia de mercado en `fudo-product.md`.
+**Precios (mensuales):** Estándar $50.000 y Premium $70.000. Referencia de mercado en `fudo-product.md`.
+
+**Administradores por negocio:** Estándar hasta 1 y Premium hasta 3, contando al creado junto con el negocio y a todos los que se hayan creado, estén activos o no. El tope rige en la plataforma y dentro del bar: con el tope alcanzado, el rol Administrador no se asigna a nadie más. Los administradores son los dueños del negocio; el resto del equipo usa los demás roles, que no tienen límite.
 
 **Regla de producto:** una funcionalidad Premium en un negocio Estándar se muestra bloqueada con invitación a mejorar el plan, nunca oculta sin explicación.
 
@@ -212,7 +214,7 @@ Emisión de comprobantes por los servicios web de ARCA, asociados a cada venta. 
 ## 8. Decisiones abiertas
 
 1. ~~Renombrar `Bar` → `CashRegister`~~ ✅ Resuelto: renombrado a `CashRegister`.
-2. Precios de los planes Estándar y Premium.
+2. ~~Precios de los planes Estándar y Premium~~ ✅ Resuelto: $50.000 y $70.000 por mes.
 3. Duración del período de prueba.
 4. Si la cuenta abierta simple (sin mapa de mesas) entra en Estándar.
 5. Contenido legal del ticket no fiscal.

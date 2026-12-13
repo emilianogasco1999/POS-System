@@ -287,6 +287,12 @@ Los criterios de aceptación del roadmap se escriben cuando la HU entra en plani
   5. Dado un perfil bloqueado por intentos fallidos, cuando el superadministrador le blanquea el PIN, entonces el PIN nuevo entra al primer intento, el viejo ya no sirve y los dispositivos donde estaba en uso vuelven al selector.
 - **Fuera de alcance:** suspender o cancelar bares, cambiar de plan desde el panel y blanquear la contraseña del negocio. Siguen en HU-R.1.
 
+### Mejoras de la prueba manual (2026-12-13)
+- **Detalle y criterios:** [`odd/tasks/mejoras-prueba-manual.md`](./odd/tasks/mejoras-prueba-manual.md) (S1 a S13).
+- **Bugs:** Turnos no debe dar `429` en uso normal; volver atrás desde la carta de un bar no cierra la sesión del superadministrador.
+- **Bar Estándar:** editar productos; confirmar antes de descartar un formulario con datos; categoría con búsqueda y filtro por categoría en el catálogo; editar y activar o desactivar cajas; notificaciones abajo y cerrables; Pedidos web en lista compacta con filtros (tipo y estado) e historial.
+- **Superadministrador:** selector de plan con tarjetas (Estándar $50.000/mes y Premium $70.000/mes); botón para generar el PIN; tope de administradores (1 en Estándar y 3 en Premium) en la plataforma y dentro del bar.
+
 ## 10. Definición de terminado (DoD)
 
 Una HU está terminada cuando:

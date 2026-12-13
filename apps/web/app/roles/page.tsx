@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
+  MAX_ADMINS_BY_PLAN,
   PERMISSION_GROUPS,
   type Permission,
 } from '@tano/shared';
@@ -12,7 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
+import { DialogCancelButton, ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { Switch } from '@/components/ui/switch';
 import { apiClient } from '@/core/api/api.client';
 import { hasPermission, usePosStore } from '@/core/store/pos.store';
@@ -34,7 +35,7 @@ interface ProfileItem {
 }
 
 export default function RolesPage() {
-  const { profile } = usePosStore();
+  const { profile, tenant } = usePosStore();
   const canManageRoles = hasPermission(profile, 'settings.roles');
   const canManageUsers = hasPermission(profile, 'settings.users');
 
@@ -59,6 +60,15 @@ export default function RolesPage() {
   const [editUserName, setEditUserName] = useState('');
   const [editUserRoleId, setEditUserRoleId] = useState<number | ''>('');
   const [editUserPin, setEditUserPin] = useState('');
+
+  // Administrators are the owners: the plan caps how many profiles can hold that role, active or not.
+  const adminRoleId = roles.find((r) => r.isSystem)?.id ?? null;
+  const maxAdmins = MAX_ADMINS_BY_PLAN[tenant?.plan ?? 'standard'];
+  const adminCount = profiles.filter((p) => p.roleId === adminRoleId).length;
+  const adminsFull = adminRoleId !== null && adminCount >= maxAdmins;
+  const adminLimitText = `Tu plan permite ${maxAdmins} ${maxAdmins === 1 ? 'administrador' : 'administradores'} y ${
+    maxAdmins === 1 ? 'ya está asignado' : 'ya están asignados'
+  }. Para sumar otro, contactá a Tano.`;
 
   const loadData = useCallback(async () => {
     if (!canManageRoles && !canManageUsers) return;
@@ -162,10 +172,8 @@ export default function RolesPage() {
       setNewUserOpen(false);
       await loadData();
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-        'No se pudo crear el usuario';
-      toast.error(msg);
+      const data = (err as { response?: { data?: { error?: string; code?: string } } })?.response?.data;
+      toast.error(data?.code === 'ADMIN_LIMIT_REACHED' ? adminLimitText : (data?.error ?? 'No se pudo crear el usuario'));
     } finally {
       setSavingUser(false);
     }
@@ -189,8 +197,9 @@ export default function RolesPage() {
       setEditingUser(null);
       setEditUserPin('');
       await loadData();
-    } catch {
-      toast.error('No se pudo actualizar el usuario');
+    } catch (err: unknown) {
+      const code = (err as { response?: { data?: { code?: string } } })?.response?.data?.code;
+      toast.error(code === 'ADMIN_LIMIT_REACHED' ? adminLimitText : 'No se pudo actualizar el usuario');
     } finally {
       setSavingUser(false);
     }
@@ -216,7 +225,10 @@ export default function RolesPage() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setNewRoleOpen(true)}
+              onClick={() => {
+                setNewRoleName('');
+                setNewRoleOpen(true);
+              }}
               className="rounded-xl gap-1.5"
             >
               <Plus className="h-4 w-4" />
@@ -228,6 +240,8 @@ export default function RolesPage() {
               type="button"
               size="sm"
               onClick={() => {
+                setUserName('');
+                setUserPin('');
                 setUserRoleId(roles.find((r) => r.name === 'Cajero')?.id ?? roles[0]?.id ?? '');
                 setNewUserOpen(true);
               }}
@@ -451,6 +465,7 @@ export default function RolesPage() {
         title="Nuevo Rol"
         description="Creá un rol personalizado y luego ajustá sus permisos."
         className="sm:max-w-sm"
+        confirmClose={newRoleName.trim().length > 0}
       >
         <form onSubmit={handleCreateRole} className="space-y-4">
           <div className="space-y-1.5">
@@ -466,9 +481,7 @@ export default function RolesPage() {
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setNewRoleOpen(false)}>
-              Cancelar
-            </Button>
+            <DialogCancelButton />
             <Button type="submit">Crear Rol</Button>
           </div>
         </form>
@@ -481,6 +494,7 @@ export default function RolesPage() {
         title="Nuevo Usuario Operativo"
         description="Ingresá con este usuario y su PIN en el POS."
         className="sm:max-w-sm"
+        confirmClose={userName.trim().length > 0 || userPin.length > 0}
       >
         <form onSubmit={handleCreateUser} className="space-y-4">
           <div className="space-y-1.5">
@@ -505,11 +519,13 @@ export default function RolesPage() {
               className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
             >
               {roles.map((r) => (
-                <option key={r.id} value={r.id}>
+                <option key={r.id} value={r.id} disabled={r.isSystem && adminsFull}>
                   {r.name}
+                  {r.isSystem && adminsFull ? ' (límite del plan)' : ''}
                 </option>
               ))}
             </select>
+            {adminsFull && <p className="text-xs text-muted-foreground">{adminLimitText}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="new-user-pin">PIN (4 a 6 dígitos) *</Label>
@@ -527,9 +543,7 @@ export default function RolesPage() {
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setNewUserOpen(false)}>
-              Cancelar
-            </Button>
+            <DialogCancelButton />
             <Button type="submit" disabled={savingUser}>
               {savingUser ? 'Creando...' : 'Crear Usuario'}
             </Button>
@@ -543,6 +557,10 @@ export default function RolesPage() {
         onOpenChange={(o) => !o && setEditingUser(null)}
         title={`Editar — ${editingUser?.name ?? ''}`}
         className="sm:max-w-sm"
+        confirmClose={
+          Boolean(editingUser) &&
+          (editUserName !== editingUser?.name || editUserRoleId !== editingUser?.roleId || editUserPin.length > 0)
+        }
       >
         <form onSubmit={handleSaveUserEdit} className="space-y-4">
           <div className="space-y-1.5">
@@ -565,12 +583,19 @@ export default function RolesPage() {
               onChange={(e) => setEditUserRoleId(Number(e.target.value))}
               className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
             >
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
+              {roles.map((r) => {
+                const blocked = r.isSystem && adminsFull && editingUser?.roleId !== r.id;
+                return (
+                  <option key={r.id} value={r.id} disabled={blocked}>
+                    {r.name}
+                    {blocked ? ' (límite del plan)' : ''}
+                  </option>
+                );
+              })}
             </select>
+            {adminsFull && editingUser?.roleId !== adminRoleId && (
+              <p className="text-xs text-muted-foreground">{adminLimitText}</p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="edit-user-pin">Nuevo PIN (opcional, 4 a 6 dígitos)</Label>
@@ -587,9 +612,7 @@ export default function RolesPage() {
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setEditingUser(null)}>
-              Cancelar
-            </Button>
+            <DialogCancelButton />
             <Button type="submit" disabled={savingUser}>
               {savingUser ? 'Guardando...' : 'Guardar'}
             </Button>

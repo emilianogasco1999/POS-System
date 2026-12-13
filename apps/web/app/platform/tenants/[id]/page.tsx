@@ -95,9 +95,15 @@ export default function PlatformTenantDetailPage() {
       </section>
 
       <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold">Perfiles ({profiles.length})</h2>
-          <Button onClick={() => setAddOpen(true)}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">Perfiles ({profiles.length})</h2>
+            <p className="text-xs text-muted-foreground">
+              Administradores: {tenant.adminCount} de {tenant.maxAdmins} del plan
+              {tenant.adminCount >= tenant.maxAdmins ? ' (completo)' : ''}
+            </p>
+          </div>
+          <Button onClick={() => setAddOpen(true)} disabled={tenant.adminCount >= tenant.maxAdmins}>
             <UserPlus />
             Agregar administrador
           </Button>

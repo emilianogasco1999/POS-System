@@ -24,10 +24,10 @@ Rama: `main` (commits directos, sin ramas ni PR) · Entrega: commits chicos por 
 - [x] T1 · S1 · inline · bug 429 en Turnos · commit: 5d7d37a (RED: test del tope; GREEN: 316/316)
 - [~] T2 · S2 · inline · bug de sesión del superadmin al volver atrás · no reproducido en navegador; causa probable: contador compartido (429); mitigado, a confirmar por el usuario · commit: ver git log
 - [x] T3 · S5 · inline · notificaciones abajo y cerrables · commit: e086ae7 (verificado en navegador: toast abajo con botón de cierre)
-- [~] T4 · S3, S4, S6, S7 · inline · productos: editar, confirmar cierre, categoría con búsqueda, filtro por categoría · hecho en Productos y Nueva Categoría (verificado en navegador); falta aplicar la confirmación a los diálogos de Cajas y Equipo y Roles · commit: ver git log
+- [x] T4 · S3, S4, S6, S7 · inline · productos: editar, confirmar cierre, categoría con búsqueda, filtro por categoría · f58a678; la confirmación al cerrar también está en Cajas y en Equipo y Roles (nuevo rol, nuevo usuario, editar usuario)
 - [x] T5 · S8 · inline · editar cajas (renombrar, activar/desactivar; 409 si hay turno abierto) · verificado en navegador · commit: ver git log
 - [x] T6 · S9, S10 · inline · Pedidos web: lista compacta, filtros e historial · API 0608d78 (RED/GREEN: 4 tests, suite 321/321); UI verificada en navegador (aceptar, rechazar con motivo, cobrar, historial y filtros)
-- [ ] T7 · S13 · inline · tope de administradores (API, plataforma y bar) · commit: —
+- [x] T7 · S13 · inline · tope de administradores (API, plataforma y bar) · API 380ad41 (RED/GREEN 6 tests, suite 327/327); UI verificada en navegador (plataforma Estándar 1/1 deshabilitado, bar Premium 3/3 bloquea el rol Administrador)
 - [ ] T8 · S11, S12 · inline · selector de plan con precios y PIN autogenerado · commit: —
 
 ## Log

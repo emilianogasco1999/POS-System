@@ -79,6 +79,10 @@ export interface PlatformTenantDetail {
     maxCashRegisters: number;
     createdAt: string;
     cashRegistersCount: number;
+    /** Profiles with the Administrador role, active or not. */
+    adminCount: number;
+    /** How many administrators the plan allows. */
+    maxAdmins: number;
   };
   profiles: PlatformProfileRow[];
 }
@@ -138,10 +142,12 @@ export async function resetPlatformProfilePin(tenantId: number, profileId: numbe
 /** API error text (`{ error }`) and field details (`{ details }`) from a failed platform call. */
 export function platformErrorInfo(err: unknown): {
   status?: number;
+  code?: string;
   message?: string;
   details?: Record<string, string[] | undefined>;
 } {
-  const res = (err as { response?: { status?: number; data?: { error?: string; details?: Record<string, string[]> } } })
-    ?.response;
-  return { status: res?.status, message: res?.data?.error, details: res?.data?.details };
+  const res = (
+    err as { response?: { status?: number; data?: { error?: string; code?: string; details?: Record<string, string[]> } } }
+  )?.response;
+  return { status: res?.status, code: res?.data?.code, message: res?.data?.error, details: res?.data?.details };
 }

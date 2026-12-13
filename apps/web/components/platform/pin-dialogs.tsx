@@ -59,9 +59,11 @@ export function AddAdminDialog({ tenantId, open, onOpenChange, onDone }: DialogP
       handleOpenChange(false);
       onDone();
     } catch (err) {
-      const { status } = platformErrorInfo(err);
+      const { status, code } = platformErrorInfo(err);
       toast.error(
-        status === 409
+        code === 'ADMIN_LIMIT_REACHED'
+          ? 'El plan de este bar ya alcanzó su tope de administradores'
+          : status === 409
           ? 'El bar no tiene el rol Administrador'
           : status === 404
             ? 'El bar ya no existe'

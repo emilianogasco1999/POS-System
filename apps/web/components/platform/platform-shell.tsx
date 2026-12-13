@@ -30,19 +30,25 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
   const isLogin = pathname === PLATFORM_LOGIN_PATH;
   const [admin, setAdmin] = useState<PlatformAdmin | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [sessionError, setSessionError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (isLogin) return;
     let cancelled = false;
+    setSessionError(false);
     fetchPlatformMe()
       .then((me) => {
         if (!cancelled) setAdmin(me);
       })
-      .catch(() => undefined); // 401 is handled by the interceptor
+      .catch((err) => {
+        // 401 is handled by the interceptor; anything else (rate limit, network) must not leave a blank screen.
+        if (!cancelled && err?.response?.status !== 401) setSessionError(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [isLogin]);
+  }, [isLogin, attempt]);
 
   if (isLogin) return <>{children}</>;
 
@@ -77,8 +83,19 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <PlatformAdminContext.Provider value={admin}>
-        <main className="mx-auto max-w-5xl px-4 py-6">{admin ? children : <SessionLoading />}</main>
+        <main className="mx-auto max-w-5xl px-4 py-6">{admin ? children : sessionError ? <SessionError onRetry={() => setAttempt((n) => n + 1)} /> : <SessionLoading />}</main>
       </PlatformAdminContext.Provider>
+    </div>
+  );
+}
+
+function SessionError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="space-y-3 py-10 text-center">
+      <p className="text-sm text-muted-foreground">No se pudo verificar tu sesión. Tu sesión sigue abierta.</p>
+      <Button variant="outline" onClick={onRetry}>
+        Reintentar
+      </Button>
     </div>
   );
 }

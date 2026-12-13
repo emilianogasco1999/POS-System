@@ -5,7 +5,7 @@ import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
 import { swaggerSpec } from './config/swagger.js';
 import { errorHandler } from './presentation/middlewares/error-handler.js';
-import { apiIpLimiter, apiLimiter, sessionLimiter, webhookLimiter } from './presentation/middlewares/rate-limiter.js';
+import { apiIpLimiter, apiLimiter, platformApiLimiter, sessionLimiter, webhookLimiter } from './presentation/middlewares/rate-limiter.js';
 import { requirePlatformAdmin } from './presentation/middlewares/platform-session.js';
 import { requireOperator, requireSession } from './presentation/middlewares/session.js';
 import { cashRegistersRouter } from './presentation/routes/cash-registers.routes.js';
@@ -55,8 +55,8 @@ export function createApp(): Express {
   app.use('/api/webhooks', webhookLimiter, webhooksRouter);
 
   // Platform (Tano staff): its own cookie and middleware, never a business session.
-  app.use('/api/platform/auth', apiLimiter, platformAuthRouter);
-  app.use('/api/platform/tenants', apiLimiter, requirePlatformAdmin, platformTenantsRouter);
+  app.use('/api/platform/auth', platformApiLimiter, platformAuthRouter);
+  app.use('/api/platform/tenants', platformApiLimiter, requirePlatformAdmin, platformTenantsRouter);
 
   // Everything else needs a business session; the tenant always comes from it.
   app.use('/api', apiIpLimiter, requireSession, sessionLimiter);

@@ -21,8 +21,8 @@ Rama: `main` (commits directos, sin ramas ni PR) · Entrega: commits chicos por 
 
 ## Tasks
 
-- [ ] T1 · S1 · inline · bug 429 en Turnos · commit: —
-- [ ] T2 · S2 · inline · bug de sesión del superadmin al volver atrás · commit: —
+- [x] T1 · S1 · inline · bug 429 en Turnos · commit: 5d7d37a (RED: test del tope; GREEN: 316/316)
+- [~] T2 · S2 · inline · bug de sesión del superadmin al volver atrás · no reproducido en navegador; causa probable: contador compartido (429); mitigado, a confirmar por el usuario · commit: ver git log
 - [ ] T3 · S5 · inline · notificaciones abajo y cerrables · commit: —
 - [ ] T4 · S3, S4, S6, S7 · inline · productos: editar, confirmar cierre, categoría con búsqueda, filtro por categoría · commit: —
 - [ ] T5 · S8 · inline · editar cajas · commit: —

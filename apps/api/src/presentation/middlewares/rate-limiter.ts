@@ -34,6 +34,15 @@ export const sessionLimiter = rateLimit({
     req.sessionId ? `session:${req.sessionId}` : `ip:${ipKeyGenerator(req.ip ?? '')}`,
 });
 
+/** Platform (superadmin) routes, with a counter of their own so bar and public-menu traffic never starves the panel. */
+export const platformApiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: API_LIMIT_MESSAGE,
+});
+
 const AUTH_LIMIT_MESSAGE = { error: 'Too many authentication attempts. Please try again later.', code: 'RATE_LIMITED' };
 
 /** 15 failed attempts per 15 minutes. Each call has its own counter, so one login form never blocks another. */

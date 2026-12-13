@@ -30,3 +30,15 @@ describe('general API rate limit', () => {
     expect(firstLimited).toBeGreaterThan(900);
   }, 120_000);
 });
+
+describe('platform rate limit', () => {
+  it('does not share its counter with the public menu and the business login', async () => {
+    const { default: request } = await import('supertest');
+
+    // 310 reads of the public menu used to exhaust the single 300-per-IP counter shared with /api/platform.
+    for (let i = 0; i < 310; i++) await request(app).get(`/api/public/menu/a`);
+
+    const me = await request(app).get('/api/platform/auth/me');
+    expect(me.status).toBe(401); // unauthenticated, but reached the route instead of a 429
+  }, 60_000);
+});

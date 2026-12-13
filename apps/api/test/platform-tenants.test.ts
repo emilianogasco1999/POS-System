@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
-import { createTenant, loginTenant, resetDatabase } from './helpers.js';
+import { createTenant, loginTenant, makePremium, resetDatabase } from './helpers.js';
 
 const app = createApp();
 const ADMIN_EMAIL = 'root@tano.test';
@@ -174,8 +174,9 @@ describe('S4 detail and admins', () => {
     expect((await agent.get('/api/platform/tenants/99999')).status).toBe(404);
   });
 
-  it('adds an Administrador profile', async () => {
+  it('adds an Administrador profile (Premium: Estándar already holds its only administrator)', async () => {
     const fx = await createTenant('a');
+    await makePremium(fx.tenantId);
     const agent = await platformAgent();
     const res = await agent.post(`/api/platform/tenants/${fx.tenantId}/admins`).send({ name: 'Beto', pin: '987654' });
     expect(res.status).toBe(201);

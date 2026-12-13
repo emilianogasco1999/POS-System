@@ -8,6 +8,7 @@ import {
   pinLoginSchema,
   updateProfileSchema,
 } from '@tano/shared';
+import { reserveAdminSlot } from '../../application/roles/admin-limit.js';
 import { resolveEffectivePermissions } from '../../domain/permissions.js';
 import { verifyTenantProfilePin } from '../../infrastructure/auth/pin-verifier.js';
 import { setSessionProfile } from '../../infrastructure/auth/session-store.js';
@@ -166,22 +167,25 @@ profilesRouter.post(
     if (!role) throw new AppError(404, 'Role not found');
 
     const pinHash = await bcrypt.hash(pin, 10);
-    const created = await prisma.profile.create({
-      data: {
-        tenantId: req.tenantId,
-        name,
-        roleId,
-        pinHash,
-        isActive,
-      },
-      select: {
-        id: true,
-        name: true,
-        roleId: true,
-        isActive: true,
-        createdAt: true,
-        role: { select: { name: true } },
-      },
+    const created = await prisma.$transaction(async (tx) => {
+      if (role.isSystem) await reserveAdminSlot(tx, req.tenantId);
+      return tx.profile.create({
+        data: {
+          tenantId: req.tenantId,
+          name,
+          roleId,
+          pinHash,
+          isActive,
+        },
+        select: {
+          id: true,
+          name: true,
+          roleId: true,
+          isActive: true,
+          createdAt: true,
+          role: { select: { name: true } },
+        },
+      });
     });
 
     res.status(201).json({ data: formatProfileRow(created) });
@@ -197,7 +201,10 @@ profilesRouter.patch(
     const id = Number.parseInt(String(req.params.id), 10);
     if (!Number.isInteger(id)) throw new AppError(400, 'Invalid profile ID');
 
-    const existing = await prisma.profile.findFirst({ where: { id, tenantId: req.tenantId } });
+    const existing = await prisma.profile.findFirst({
+      where: { id, tenantId: req.tenantId },
+      include: { role: { select: { isSystem: true } } },
+    });
     if (!existing) throw new AppError(404, 'Profile not found');
 
     const { name, roleId, pin, isActive } = req.body as {
@@ -207,29 +214,34 @@ profilesRouter.patch(
       isActive?: boolean;
     };
 
+    // Becoming an administrator takes a place of the plan; staying one does not.
+    let takesAdminSlot = false;
     if (roleId !== undefined) {
       const role = await prisma.role.findFirst({ where: { id: roleId, tenantId: req.tenantId } });
       if (!role) throw new AppError(404, 'Role not found');
+      takesAdminSlot = role.isSystem && !existing.role.isSystem;
     }
 
-    const updated = await prisma.profile.update({
-      where: { id },
-      data: {
-        ...(name !== undefined ? { name } : {}),
-        ...(roleId !== undefined ? { roleId } : {}),
-        ...(isActive !== undefined ? { isActive } : {}),
-        ...(pin !== undefined
-          ? { pinHash: await bcrypt.hash(pin, 10), failedPinAttempts: 0, lockedUntil: null }
-          : {}),
-      },
-      select: {
-        id: true,
-        name: true,
-        roleId: true,
-        isActive: true,
-        createdAt: true,
-        role: { select: { name: true } },
-      },
+    const pinHash = pin !== undefined ? await bcrypt.hash(pin, 10) : undefined;
+    const updated = await prisma.$transaction(async (tx) => {
+      if (takesAdminSlot) await reserveAdminSlot(tx, req.tenantId);
+      return tx.profile.update({
+        where: { id },
+        data: {
+          ...(name !== undefined ? { name } : {}),
+          ...(roleId !== undefined ? { roleId } : {}),
+          ...(isActive !== undefined ? { isActive } : {}),
+          ...(pinHash !== undefined ? { pinHash, failedPinAttempts: 0, lockedUntil: null } : {}),
+        },
+        select: {
+          id: true,
+          name: true,
+          roleId: true,
+          isActive: true,
+          createdAt: true,
+          role: { select: { name: true } },
+        },
+      });
     });
 
     res.json({ data: formatProfileRow(updated) });

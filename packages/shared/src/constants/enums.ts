@@ -13,6 +13,12 @@ export type PaymentMethod = (typeof PAYMENT_METHOD)[number];
 export const TENANT_PLAN = ['standard', 'premium'] as const;
 export type TenantPlan = (typeof TENANT_PLAN)[number];
 
+/**
+ * Administrators are the owners of the business. The cap counts every profile with the Administrador role,
+ * active or not, including the one created with the bar.
+ */
+export const MAX_ADMINS_BY_PLAN: Record<TenantPlan, number> = { standard: 1, premium: 3 };
+
 export const PRODUCT_STATION = ['bar', 'kitchen'] as const;
 export type ProductStation = (typeof PRODUCT_STATION)[number];
 

@@ -1,11 +1,13 @@
 import bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
-import type {
-  CreatePlatformAdminProfileInput,
-  CreatePlatformTenantInput,
+import {
+  MAX_ADMINS_BY_PLAN,
+  type CreatePlatformAdminProfileInput,
+  type CreatePlatformTenantInput,
 } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../../presentation/middlewares/error-handler.js';
+import { countAdmins, reserveAdminSlot } from '../roles/admin-limit.js';
 import { createTenantWithBaseRolesIn } from '../roles/seed-base-roles.js';
 
 const BCRYPT_ROUNDS = 10;
@@ -135,7 +137,12 @@ export async function getTenantDetail(tenantId: number) {
   const now = Date.now();
   const { _count, profiles, ...rest } = tenant;
   return {
-    tenant: { ...rest, cashRegistersCount: _count.cashRegisters },
+    tenant: {
+      ...rest,
+      cashRegistersCount: _count.cashRegisters,
+      adminCount: await countAdmins(prisma, tenantId),
+      maxAdmins: MAX_ADMINS_BY_PLAN[tenant.plan],
+    },
     profiles: profiles.map((p) => ({
       ...formatAdmin(p),
       locked: p.lockedUntil !== null && p.lockedUntil.getTime() > now,
@@ -158,14 +165,13 @@ export async function createTenantAdmin(tenantId: number, input: CreatePlatformA
   });
   if (!role) throw new AppError(409, `Tenant has no ${ADMIN_ROLE_NAME} role`);
 
-  const profile = await prisma.profile.create({
-    data: {
-      tenantId,
-      roleId: role.id,
-      name: input.name,
-      pinHash: await bcrypt.hash(input.pin, BCRYPT_ROUNDS),
-    },
-    select: profileSelect,
+  const pinHash = await bcrypt.hash(input.pin, BCRYPT_ROUNDS);
+  const profile = await prisma.$transaction(async (tx) => {
+    await reserveAdminSlot(tx, tenantId);
+    return tx.profile.create({
+      data: { tenantId, roleId: role.id, name: input.name, pinHash },
+      select: profileSelect,
+    });
   });
   return formatAdmin(profile);
 }

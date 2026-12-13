@@ -1,133 +1,203 @@
-'use client';
+"use client"
 
-import { useCallback, useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { createProductSchema, type CreateProductInput, type ProductStation } from '@tano/shared';
-import { CupSoda, FolderPlus, Plus, Search, UtensilsCrossed } from 'lucide-react';
-import { toast } from 'sonner';
-import { PosShell } from '@/components/layout/pos-shell';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
-import { apiClient } from '@/core/api/api.client';
-import { formatARS } from '@/core/store/pos.store';
-import { cn } from '@/lib/utils';
+import { useCallback, useEffect, useState } from "react"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
+import {
+  createProductSchema,
+  type CreateProductInput,
+  type ProductStation,
+} from "@tano/shared"
+import {
+  CupSoda,
+  FolderPlus,
+  Pencil,
+  Plus,
+  Search,
+  UtensilsCrossed,
+} from "lucide-react"
+import { toast } from "sonner"
+import { PosShell } from "@/components/layout/pos-shell"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Combobox } from "@/components/ui/combobox"
+import {
+  DialogCancelButton,
+  ResponsiveDialog,
+} from "@/components/ui/responsive-dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
+import { apiClient } from "@/core/api/api.client"
+import { formatARS } from "@/core/store/pos.store"
+import { cn } from "@/lib/utils"
 
 interface CategoryItem {
-  id: number;
-  name: string;
+  id: number
+  name: string
 }
 
 interface ProductItem {
-  id: number;
-  name: string;
-  description: string | null;
-  price: string | number;
-  imageUrl: string | null;
-  isAvailable: boolean;
-  station: ProductStation;
-  category: CategoryItem;
+  id: number
+  name: string
+  description: string | null
+  price: string | number
+  imageUrl: string | null
+  isAvailable: boolean
+  station: ProductStation
+  category: CategoryItem
 }
 
-const STATION_LABEL: Record<ProductStation, string> = { bar: 'Barra', kitchen: 'Cocina' };
-const EMPTY_PRODUCT = { name: '', description: '', price: 0, station: 'bar' as const, isAvailable: true };
+const STATION_LABEL: Record<ProductStation, string> = {
+  bar: "Barra",
+  kitchen: "Cocina",
+}
+const EMPTY_PRODUCT = {
+  name: "",
+  description: "",
+  price: 0,
+  station: "bar" as const,
+  isAvailable: true,
+}
 
 export default function ProductsPage() {
-  const [products, setProducts] = useState<ProductItem[]>([]);
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'avail' | 'paused'>('all');
-  const [createOpen, setCreateOpen] = useState(false);
-  const [categoryOpen, setCategoryOpen] = useState(false);
-  const [categoryName, setCategoryName] = useState('');
+  const [products, setProducts] = useState<ProductItem[]>([])
+  const [categories, setCategories] = useState<CategoryItem[]>([])
+  const [search, setSearch] = useState("")
+  const [filter, setFilter] = useState<"all" | "avail" | "paused">("all")
+  const [categoryFilter, setCategoryFilter] = useState<number | "all">("all")
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<ProductItem | null>(null)
+  const [categoryOpen, setCategoryOpen] = useState(false)
+  const [categoryName, setCategoryName] = useState("")
 
-  const form = useForm<z.input<typeof createProductSchema>, unknown, CreateProductInput>({
+  const form = useForm<
+    z.input<typeof createProductSchema>,
+    unknown,
+    CreateProductInput
+  >({
     resolver: zodResolver(createProductSchema),
     defaultValues: EMPTY_PRODUCT,
-  });
+  })
 
   const loadCatalog = useCallback(async () => {
     try {
       const [productsRes, categoriesRes] = await Promise.all([
-        apiClient.get<{ data: ProductItem[] }>('/api/products'),
-        apiClient.get<{ data: CategoryItem[] }>('/api/categories'),
-      ]);
-      setProducts(productsRes.data.data);
-      setCategories(categoriesRes.data.data);
+        apiClient.get<{ data: ProductItem[] }>("/api/products"),
+        apiClient.get<{ data: CategoryItem[] }>("/api/categories"),
+      ])
+      setProducts(productsRes.data.data)
+      setCategories(categoriesRes.data.data)
     } catch {
-      toast.error('No se pudo cargar el catálogo');
+      toast.error("No se pudo cargar el catálogo")
     }
-  }, []);
+  }, [])
 
   useEffect(() => {
-    loadCatalog();
-  }, [loadCatalog]);
+    loadCatalog()
+  }, [loadCatalog])
 
   const toggleAvailability = async (product: ProductItem) => {
-    const next = !product.isAvailable;
-    setProducts((prev) => prev.map((p) => (p.id === product.id ? { ...p, isAvailable: next } : p)));
+    const next = !product.isAvailable
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? { ...p, isAvailable: next } : p))
+    )
     try {
-      await apiClient.patch(`/api/products/${product.id}`, { isAvailable: next });
-      toast.success(next ? `"${product.name}" disponible` : `"${product.name}" pausado`);
+      await apiClient.patch(`/api/products/${product.id}`, {
+        isAvailable: next,
+      })
+      toast.success(
+        next ? `"${product.name}" disponible` : `"${product.name}" pausado`
+      )
     } catch {
-      toast.error('Error al actualizar disponibilidad');
-      await loadCatalog();
+      toast.error("Error al actualizar disponibilidad")
+      await loadCatalog()
     }
-  };
+  }
 
-  const onCreateProduct = async (values: CreateProductInput) => {
+  const openCreate = () => {
+    setEditing(null)
+    form.reset(EMPTY_PRODUCT)
+    setFormOpen(true)
+  }
+
+  const openEdit = (product: ProductItem) => {
+    setEditing(product)
+    form.reset({
+      name: product.name,
+      description: product.description ?? "",
+      price: Number(product.price),
+      categoryId: product.category.id,
+      station: product.station,
+      isAvailable: product.isAvailable,
+    })
+    setFormOpen(true)
+  }
+
+  const onSubmitProduct = async (values: CreateProductInput) => {
+    const body = { ...values, description: values.description || null }
     try {
-      await apiClient.post('/api/products', {
-        ...values,
-        description: values.description || null,
-        imageUrl: values.imageUrl || null,
-      });
-      toast.success(`Producto "${values.name}" creado`);
-      form.reset(EMPTY_PRODUCT);
-      setCreateOpen(false);
-      await loadCatalog();
+      if (editing) {
+        await apiClient.patch(`/api/products/${editing.id}`, body)
+        toast.success(`Producto "${values.name}" actualizado`)
+      } else {
+        await apiClient.post("/api/products", {
+          ...body,
+          imageUrl: values.imageUrl || null,
+        })
+        toast.success(`Producto "${values.name}" creado`)
+      }
+      setFormOpen(false)
+      await loadCatalog()
     } catch {
-      toast.error('No se pudo guardar el producto');
+      toast.error("No se pudo guardar el producto")
     }
-  };
+  }
+
+  const openCategory = () => {
+    setCategoryName("")
+    setCategoryOpen(true)
+  }
 
   const onCreateCategory = async () => {
-    const name = categoryName.trim();
-    if (!name) return;
+    const name = categoryName.trim()
+    if (!name) return
     try {
-      await apiClient.post('/api/categories', { name });
-      toast.success(`Categoría "${name}" creada`);
-      setCategoryName('');
-      setCategoryOpen(false);
-      await loadCatalog();
+      await apiClient.post("/api/categories", { name })
+      toast.success(`Categoría "${name}" creada`)
+      setCategoryName("")
+      setCategoryOpen(false)
+      await loadCatalog()
     } catch {
-      toast.error('No se pudo crear la categoría (¿ya existe?)');
+      toast.error("No se pudo crear la categoría (¿ya existe?)")
     }
-  };
+  }
 
   const filtered = products.filter((d) => {
-    if (!d.name.toLowerCase().includes(search.toLowerCase())) return false;
-    if (filter === 'avail') return d.isAvailable;
-    if (filter === 'paused') return !d.isAvailable;
-    return true;
-  });
+    if (!d.name.toLowerCase().includes(search.toLowerCase())) return false
+    if (categoryFilter !== "all" && d.category.id !== categoryFilter)
+      return false
+    if (filter === "avail") return d.isAvailable
+    if (filter === "paused") return !d.isAvailable
+    return true
+  })
 
   return (
     <PosShell
       title="Catálogo de Productos"
       rightSlot={
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setCategoryOpen(true)} className="h-9 rounded-xl gap-1.5">
+          <Button
+            variant="outline"
+            onClick={openCategory}
+            className="h-9 gap-1.5 rounded-xl"
+          >
             <FolderPlus className="h-4 w-4" />
             <span className="hidden sm:inline">Nueva Categoría</span>
           </Button>
-          <Button onClick={() => setCreateOpen(true)} className="h-9 rounded-xl gap-1.5">
+          <Button onClick={openCreate} className="h-9 gap-1.5 rounded-xl">
             <Plus className="h-4 w-4" />
             <span className="hidden sm:inline">Nuevo Producto</span>
             <span className="sm:hidden">Nuevo</span>
@@ -138,9 +208,12 @@ export default function ProductsPage() {
       <div className="mx-auto max-w-7xl space-y-6 p-4 lg:p-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h2 className="text-xl font-bold tracking-tight">Bebidas y Comidas</h2>
+            <h2 className="text-xl font-bold tracking-tight">
+              Bebidas y Comidas
+            </h2>
             <p className="text-sm text-muted-foreground">
-              Administrá precios y pausá productos en tiempo real sin borrar historial.
+              Administrá precios y pausá productos en tiempo real sin borrar
+              historial.
             </p>
           </div>
 
@@ -148,9 +221,9 @@ export default function ProductsPage() {
             <div className="flex rounded-xl bg-secondary p-1">
               {(
                 [
-                  ['all', `Todos (${products.length})`],
-                  ['avail', 'Disponibles'],
-                  ['paused', 'Pausados'],
+                  ["all", `Todos (${products.length})`],
+                  ["avail", "Disponibles"],
+                  ["paused", "Pausados"],
                 ] as const
               ).map(([k, lbl]) => (
                 <button
@@ -158,10 +231,10 @@ export default function ProductsPage() {
                   type="button"
                   onClick={() => setFilter(k)}
                   className={cn(
-                    'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
+                    "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
                     filter === k
-                      ? 'bg-card text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground',
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {lbl}
@@ -170,7 +243,7 @@ export default function ProductsPage() {
             </div>
 
             <div className="relative w-full sm:w-56">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -181,9 +254,51 @@ export default function ProductsPage() {
           </div>
         </div>
 
+        {categories.length > 0 && (
+          <div
+            className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0"
+            aria-label="Filtrar por categoría"
+          >
+            {(
+              [
+                ["all", "Todas", products.length],
+                ...categories.map(
+                  (c) =>
+                    [
+                      c.id,
+                      c.name,
+                      products.filter((p) => p.category.id === c.id).length,
+                    ] as const
+                ),
+              ] as const
+            ).map(([key, label, count]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setCategoryFilter(key)}
+                className={cn(
+                  "shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+                  categoryFilter === key
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {label} ({count})
+              </button>
+            ))}
+          </div>
+        )}
+
+        {filtered.length === 0 && (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            No hay productos con estos filtros.
+          </p>
+        )}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {filtered.map((product) => {
-            const StationIcon = product.station === 'kitchen' ? UtensilsCrossed : CupSoda;
+            const StationIcon =
+              product.station === "kitchen" ? UtensilsCrossed : CupSoda
             return (
               <div
                 key={product.id}
@@ -196,14 +311,15 @@ export default function ProductsPage() {
                   <div className="min-w-0 flex-1">
                     <h3
                       className={cn(
-                        'truncate text-sm font-semibold',
-                        !product.isAvailable && 'text-muted-foreground line-through',
+                        "truncate text-sm font-semibold",
+                        !product.isAvailable &&
+                          "text-muted-foreground line-through"
                       )}
                     >
                       {product.name}
                     </h3>
                     <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                      {product.description ?? 'Sin descripción'}
+                      {product.description ?? "Sin descripción"}
                     </p>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       <Badge variant="outline" className="text-[10px]">
@@ -219,24 +335,35 @@ export default function ProductsPage() {
                 <div className="flex items-center justify-between border-t border-border pt-3">
                   <span
                     className={cn(
-                      'text-base font-bold',
-                      product.isAvailable ? 'text-primary' : 'text-muted-foreground',
+                      "text-base font-bold",
+                      product.isAvailable
+                        ? "text-primary"
+                        : "text-muted-foreground"
                     )}
                   >
                     {formatARS(Number(product.price))}
                   </span>
 
                   <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Editar ${product.name}`}
+                      onClick={() => openEdit(product)}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
                     <Badge
                       variant="secondary"
                       className={cn(
-                        'text-[10px]',
+                        "text-[10px]",
                         product.isAvailable
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-secondary text-muted-foreground',
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-secondary text-muted-foreground"
                       )}
                     >
-                      {product.isAvailable ? 'Disponible' : 'Pausado'}
+                      {product.isAvailable ? "Disponible" : "Pausado"}
                     </Badge>
                     <Switch
                       checked={product.isAvailable}
@@ -245,29 +372,39 @@ export default function ProductsPage() {
                   </div>
                 </div>
               </div>
-            );
+            )
           })}
         </div>
       </div>
 
-      {/* Modal/Drawer: Nuevo Producto */}
+      {/* Modal/Drawer: Nuevo / Editar Producto */}
       <ResponsiveDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        title="Nuevo Producto"
-        description="Agrega una bebida o comida al catálogo del POS."
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        title={editing ? "Editar Producto" : "Nuevo Producto"}
+        description={
+          editing
+            ? "Los cambios de precio no alteran las ventas ya registradas."
+            : "Agrega una bebida o comida al catálogo del POS."
+        }
+        confirmClose={form.formState.isDirty}
       >
-        <form onSubmit={form.handleSubmit(onCreateProduct)} className="space-y-4">
+        <form
+          onSubmit={form.handleSubmit(onSubmitProduct)}
+          className="space-y-4"
+        >
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2 space-y-1.5">
               <Label htmlFor="product-name">Nombre *</Label>
               <Input
                 id="product-name"
                 placeholder="Ej: Hamburguesa clásica"
-                {...form.register('name')}
+                {...form.register("name")}
               />
               {form.formState.errors.name && (
-                <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.name.message}
+                </p>
               )}
             </div>
             <div className="space-y-1.5">
@@ -277,7 +414,7 @@ export default function ProductsPage() {
                 type="number"
                 min={0}
                 step="0.01"
-                {...form.register('price', { valueAsNumber: true })}
+                {...form.register("price", { valueAsNumber: true })}
               />
             </div>
           </div>
@@ -285,21 +422,23 @@ export default function ProductsPage() {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="product-category">Categoría *</Label>
-              <select
+              <Combobox
                 id="product-category"
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                defaultValue=""
-                {...form.register('categoryId', { valueAsNumber: true })}
-              >
-                <option value="" disabled>
-                  Elegí una categoría
-                </option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                value={form.watch("categoryId")}
+                onChange={(v) =>
+                  form.setValue("categoryId", Number(v), {
+                    shouldValidate: true,
+                    shouldDirty: true,
+                  })
+                }
+                options={categories.map((c) => ({
+                  value: c.id,
+                  label: c.name,
+                }))}
+                placeholder="Elegí una categoría"
+                searchPlaceholder="Buscar categoría..."
+                invalid={Boolean(form.formState.errors.categoryId)}
+              />
               {form.formState.errors.categoryId && (
                 <p className="text-xs text-destructive">Elegí una categoría</p>
               )}
@@ -307,16 +446,16 @@ export default function ProductsPage() {
             <div className="space-y-1.5">
               <Label>Se prepara en *</Label>
               <div className="flex rounded-lg bg-secondary p-1">
-                {(['bar', 'kitchen'] as const).map((station) => (
+                {(["bar", "kitchen"] as const).map((station) => (
                   <button
                     key={station}
                     type="button"
-                    onClick={() => form.setValue('station', station)}
+                    onClick={() => form.setValue("station", station)}
                     className={cn(
-                      'flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
-                      form.watch('station') === station
-                        ? 'bg-card text-foreground shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground',
+                      "flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                      form.watch("station") === station
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
                     )}
                   >
                     {STATION_LABEL[station]}
@@ -332,7 +471,7 @@ export default function ProductsPage() {
               id="product-desc"
               rows={2}
               placeholder="Detalle de ingredientes o tamaño..."
-              {...form.register('description')}
+              {...form.register("description")}
             />
           </div>
 
@@ -344,18 +483,15 @@ export default function ProductsPage() {
               </p>
             </div>
             <Switch
-              checked={form.watch('isAvailable')}
-              onCheckedChange={(v) => form.setValue('isAvailable', Boolean(v))}
+              checked={form.watch("isAvailable")}
+              onCheckedChange={(v) => form.setValue("isAvailable", Boolean(v))}
             />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-              Cancelar
-            </Button>
+            <DialogCancelButton />
             <Button type="submit" disabled={form.formState.isSubmitting}>
-              <Plus className="mr-1 h-4 w-4" />
-              Guardar Producto
+              {editing ? "Guardar Cambios" : "Guardar Producto"}
             </Button>
           </div>
         </form>
@@ -367,11 +503,12 @@ export default function ProductsPage() {
         onOpenChange={setCategoryOpen}
         title="Nueva Categoría"
         description="Agrupa productos en la carta y en la caja (ej: Tragos, Comidas)."
+        confirmClose={categoryName.trim().length > 0}
       >
         <form
           onSubmit={(e) => {
-            e.preventDefault();
-            void onCreateCategory();
+            e.preventDefault()
+            void onCreateCategory()
           }}
           className="space-y-4"
         >
@@ -386,9 +523,7 @@ export default function ProductsPage() {
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setCategoryOpen(false)}>
-              Cancelar
-            </Button>
+            <DialogCancelButton />
             <Button type="submit" disabled={!categoryName.trim()}>
               <FolderPlus className="mr-1 h-4 w-4" />
               Guardar Categoría
@@ -397,5 +532,5 @@ export default function ProductsPage() {
         </form>
       </ResponsiveDialog>
     </PosShell>
-  );
+  )
 }

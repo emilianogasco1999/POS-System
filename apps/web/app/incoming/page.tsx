@@ -98,7 +98,9 @@ export default function IncomingOrdersPage() {
   useEffect(() => {
     if (!canView) return;
     void loadRef.current();
-    const timer = setInterval(() => void loadRef.current(), POLL_INTERVAL_MS);
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadRef.current();
+    }, POLL_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [canView]);
 

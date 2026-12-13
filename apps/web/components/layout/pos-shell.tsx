@@ -77,7 +77,10 @@ export function PosShell({
       return;
     }
     void refreshPendingCount();
-    const timer = setInterval(() => void refreshPendingCount(), 10_000);
+    // A background tab does not need fresh numbers; skipping it keeps idle tabs off the API.
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshPendingCount();
+    }, 10_000);
     return () => clearInterval(timer);
   }, [canViewWebOrders, refreshPendingCount]);
 

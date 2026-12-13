@@ -5,7 +5,7 @@ import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
 import { swaggerSpec } from './config/swagger.js';
 import { errorHandler } from './presentation/middlewares/error-handler.js';
-import { apiLimiter, webhookLimiter } from './presentation/middlewares/rate-limiter.js';
+import { apiIpLimiter, apiLimiter, sessionLimiter, webhookLimiter } from './presentation/middlewares/rate-limiter.js';
 import { requirePlatformAdmin } from './presentation/middlewares/platform-session.js';
 import { requireOperator, requireSession } from './presentation/middlewares/session.js';
 import { cashRegistersRouter } from './presentation/routes/cash-registers.routes.js';
@@ -59,7 +59,7 @@ export function createApp(): Express {
   app.use('/api/platform/tenants', apiLimiter, requirePlatformAdmin, platformTenantsRouter);
 
   // Everything else needs a business session; the tenant always comes from it.
-  app.use('/api', apiLimiter, requireSession);
+  app.use('/api', apiIpLimiter, requireSession, sessionLimiter);
   app.use('/api/profiles', profilesRouter);
 
   // Operating the POS also needs an operator logged in with PIN.

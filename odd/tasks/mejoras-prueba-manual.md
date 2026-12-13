@@ -28,7 +28,7 @@ Rama: `main` (commits directos, sin ramas ni PR) · Entrega: commits chicos por 
 - [x] T5 · S8 · inline · editar cajas (renombrar, activar/desactivar; 409 si hay turno abierto) · verificado en navegador · commit: ver git log
 - [x] T6 · S9, S10 · inline · Pedidos web: lista compacta, filtros e historial · API 0608d78 (RED/GREEN: 4 tests, suite 321/321); UI verificada en navegador (aceptar, rechazar con motivo, cobrar, historial y filtros)
 - [x] T7 · S13 · inline · tope de administradores (API, plataforma y bar) · API 380ad41 (RED/GREEN 6 tests, suite 327/327); UI verificada en navegador (plataforma Estándar 1/1 deshabilitado, bar Premium 3/3 bloquea el rol Administrador)
-- [ ] T8 · S11, S12 · inline · selector de plan con precios y PIN autogenerado · commit: —
+- [x] T8 · S11, S12 · inline · selector de plan con precios y PIN autogenerado (alta del bar y alta de administrador) · verificado en navegador
 
 ## Log
 

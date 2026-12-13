@@ -11,7 +11,7 @@ import {
   resetPlatformProfilePin,
   type PlatformProfileRow,
 } from '@/core/api/platform';
-import { Field, PIN_ERROR, PIN_HINT, PIN_MISMATCH, digitsOnly } from './platform-ui';
+import { Field, PIN_ERROR, PIN_HINT, PIN_MISMATCH, PinGenerator, digitsOnly, generatePin } from './platform-ui';
 
 interface DialogProps {
   tenantId: number;
@@ -25,14 +25,24 @@ export function AddAdminDialog({ tenantId, open, onOpenChange, onDone }: DialogP
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [generated, setGenerated] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ name?: string; pin?: string; confirm?: string }>({});
   const [saving, setSaving] = useState(false);
+
+  const handleGenerate = () => {
+    const next = generatePin();
+    setPin(next);
+    setConfirm(next);
+    setGenerated(next);
+    setErrors((prev) => ({ ...prev, pin: undefined, confirm: undefined }));
+  };
 
   const handleOpenChange = (next: boolean) => {
     if (!next) {
       setName('');
       setPin('');
       setConfirm('');
+      setGenerated(null);
       setErrors({});
     }
     onOpenChange(next);
@@ -90,7 +100,10 @@ export function AddAdminDialog({ tenantId, open, onOpenChange, onDone }: DialogP
           inputMode="numeric"
           autoComplete="new-password"
           value={pin}
-          onChange={(e) => setPin(digitsOnly(e.target.value))}
+          onChange={(e) => {
+            setPin(digitsOnly(e.target.value));
+            setGenerated(null);
+          }}
           error={errors.pin}
           hint={PIN_HINT}
         />
@@ -101,9 +114,13 @@ export function AddAdminDialog({ tenantId, open, onOpenChange, onDone }: DialogP
           inputMode="numeric"
           autoComplete="new-password"
           value={confirm}
-          onChange={(e) => setConfirm(digitsOnly(e.target.value))}
+          onChange={(e) => {
+            setConfirm(digitsOnly(e.target.value));
+            setGenerated(null);
+          }}
           error={errors.confirm}
         />
+        <PinGenerator generated={generated} onGenerate={handleGenerate} />
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
             Cancelar

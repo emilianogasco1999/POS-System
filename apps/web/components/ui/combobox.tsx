@@ -89,7 +89,7 @@ export function Combobox({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-invalid={invalid || undefined}
+        data-invalid={invalid || undefined}
         onClick={() => (open ? close() : setOpen(true))}
         className={cn(
           "flex h-9 w-full items-center justify-between rounded-lg border bg-background px-3 text-left text-sm",

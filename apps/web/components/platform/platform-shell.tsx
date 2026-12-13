@@ -36,7 +36,6 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isLogin) return;
     let cancelled = false;
-    setSessionError(false);
     fetchPlatformMe()
       .then((me) => {
         if (!cancelled) setAdmin(me);
@@ -83,7 +82,10 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <PlatformAdminContext.Provider value={admin}>
-        <main className="mx-auto max-w-5xl px-4 py-6">{admin ? children : sessionError ? <SessionError onRetry={() => setAttempt((n) => n + 1)} /> : <SessionLoading />}</main>
+        <main className="mx-auto max-w-5xl px-4 py-6">{admin ? children : sessionError ? <SessionError onRetry={() => {
+                setSessionError(false);
+                setAttempt((n) => n + 1);
+              }} /> : <SessionLoading />}</main>
       </PlatformAdminContext.Provider>
     </div>
   );

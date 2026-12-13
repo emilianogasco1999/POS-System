@@ -56,6 +56,8 @@ export function WebOrdersHistory() {
   }, [fulfillment, status, from, to, page]);
 
   useEffect(() => {
+    // Fetch on mount and whenever a filter changes; state is set around the awaited request.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 

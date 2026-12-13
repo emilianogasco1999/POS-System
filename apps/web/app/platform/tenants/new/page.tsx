@@ -7,12 +7,18 @@ import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { createPlatformTenantSchema, type TenantPlan } from '@tano/shared';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Field, PIN_ERROR, PIN_HINT, PIN_MISMATCH, digitsOnly, slugify } from '@/components/platform/platform-ui';
+import { PlanSelector, DEFAULT_REGISTERS } from '@/components/platform/plan-selector';
+import {
+  Field,
+  PIN_ERROR,
+  PIN_HINT,
+  PIN_MISMATCH,
+  PinGenerator,
+  digitsOnly,
+  generatePin,
+  slugify,
+} from '@/components/platform/platform-ui';
 import { createPlatformTenant, platformErrorInfo } from '@/core/api/platform';
-import { cn } from '@/lib/utils';
-
-const DEFAULT_REGISTERS: Record<TenantPlan, number> = { standard: 2, premium: 6 };
 
 type FieldName =
   | 'businessName'
@@ -54,6 +60,7 @@ export default function NewTenantPage() {
   const [adminName, setAdminName] = useState('');
   const [adminPin, setAdminPin] = useState('');
   const [adminPinConfirm, setAdminPinConfirm] = useState('');
+  const [generatedPin, setGeneratedPin] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
 
@@ -64,6 +71,15 @@ export default function NewTenantPage() {
     if (!slugEdited) setSlug(slugify(value));
     clearError('businessName');
     if (!slugEdited) clearError('slug');
+  };
+
+  const handleGeneratePin = () => {
+    const pin = generatePin();
+    setAdminPin(pin);
+    setAdminPinConfirm(pin);
+    setGeneratedPin(pin);
+    clearError('adminPin');
+    clearError('adminPinConfirm');
   };
 
   const changePlan = (next: TenantPlan) => {
@@ -174,26 +190,7 @@ export default function NewTenantPage() {
 
         <section className="space-y-4">
           <h2 className="text-sm font-semibold">Plan</h2>
-          <div className="space-y-1.5">
-            <Label>Plan</Label>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Plan">
-              {(['standard', 'premium'] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  role="radio"
-                  aria-checked={plan === p}
-                  onClick={() => changePlan(p)}
-                  className={cn(
-                    'rounded-2xl border px-3 py-2 text-sm font-medium transition-colors',
-                    plan === p ? 'border-primary bg-accent text-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted',
-                  )}
-                >
-                  {p === 'premium' ? 'Premium' : 'Estándar'}
-                </button>
-              ))}
-            </div>
-          </div>
+          <PlanSelector value={plan} onChange={changePlan} />
           <Field
             id="maxCashRegisters"
             label="Tope de cajas"
@@ -223,7 +220,7 @@ export default function NewTenantPage() {
               inputMode="numeric"
               autoComplete="new-password"
               value={adminPin}
-              onChange={(e) => { setAdminPin(digitsOnly(e.target.value)); clearError('adminPin'); }}
+              onChange={(e) => { setAdminPin(digitsOnly(e.target.value)); setGeneratedPin(null); clearError('adminPin'); }}
               error={errors.adminPin}
               hint={PIN_HINT}
             />
@@ -234,10 +231,11 @@ export default function NewTenantPage() {
               inputMode="numeric"
               autoComplete="new-password"
               value={adminPinConfirm}
-              onChange={(e) => { setAdminPinConfirm(digitsOnly(e.target.value)); clearError('adminPinConfirm'); }}
+              onChange={(e) => { setAdminPinConfirm(digitsOnly(e.target.value)); setGeneratedPin(null); clearError('adminPinConfirm'); }}
               error={errors.adminPinConfirm}
             />
           </div>
+          <PinGenerator generated={generatedPin} onGenerate={handleGeneratePin} />
         </section>
 
         <div className="flex justify-end gap-2">

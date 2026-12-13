@@ -1,6 +1,9 @@
 'use client';
 
+import { Copy, KeyRound } from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { SubscriptionStatus, TenantPlan } from '@tano/shared';
@@ -50,6 +53,53 @@ export function Field({
         </p>
       ) : (
         hint && <p className="text-xs text-muted-foreground">{hint}</p>
+      )}
+    </div>
+  );
+}
+
+/** Random 6-digit PIN, never all-equal or a straight run such as 123456. */
+export function generatePin(): string {
+  const buffer = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(buffer);
+    const pin = String(buffer[0]! % 1_000_000).padStart(6, '0');
+    const trivial = /^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin);
+    if (!trivial) return pin;
+  }
+}
+
+/** "Generar PIN" button; once generated, the PIN is shown in the clear so it can be copied and handed over. */
+export function PinGenerator({ generated, onGenerate }: { generated: string | null; onGenerate: () => void }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(generated ?? '');
+      toast.success('PIN copiado');
+    } catch {
+      toast.error('No se pudo copiar el PIN');
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <Button type="button" variant="outline" size="sm" onClick={onGenerate}>
+        <KeyRound />
+        {generated ? 'Generar otro PIN' : 'Generar PIN'}
+      </Button>
+      {generated && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/50 px-3 py-2">
+          <span className="text-xs text-muted-foreground">PIN generado</span>
+          <span className="font-mono text-lg font-semibold tracking-widest" aria-label="PIN generado">
+            {generated}
+          </span>
+          <Button type="button" variant="ghost" size="sm" onClick={copy}>
+            <Copy />
+            Copiar
+          </Button>
+          <span className="w-full text-xs text-muted-foreground">
+            Anotalo o copialo ahora: después no se puede volver a ver.
+          </span>
+        </div>
       )}
     </div>
   );

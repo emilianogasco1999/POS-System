@@ -5,7 +5,9 @@ import type { PaymentMethod } from '@tano/shared';
 import { toast } from 'sonner';
 import { MpQrDialog } from '@/components/pos/mp-qr-dialog';
 import { PosShell } from '@/components/layout/pos-shell';
-import { IncomingOrderCard, type IncomingOrder } from '@/components/pos/incoming-order-card';
+import { WebOrderRow, type IncomingOrder } from '@/components/pos/web-order-row';
+import { FULFILLMENT_OPTIONS, Segmented, type FulfillmentFilter } from '@/components/pos/web-orders-filters';
+import { WebOrdersHistory } from '@/components/pos/web-orders-history';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -51,6 +53,9 @@ export default function IncomingOrdersPage() {
   const canDecide = hasPermission(profile, 'web_orders.decide');
   const canCharge = hasPermission(profile, 'orders.create');
 
+  const [tab, setTab] = useState<'active' | 'history'>('active');
+  const [fulfillmentFilter, setFulfillmentFilter] = useState<FulfillmentFilter>('all');
+  const [stateFilter, setStateFilter] = useState<'all' | 'pending' | 'open'>('all');
   const [orders, setOrders] = useState<IncomingOrder[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -195,61 +200,122 @@ export default function IncomingOrdersPage() {
     }
   };
 
-  const pending = orders.filter((o) => o.status === 'pending');
-  const accepted = orders.filter((o) => o.status === 'open');
+  const matchesType = (o: IncomingOrder) =>
+    fulfillmentFilter === 'all' || (o.fulfillment ?? 'pickup') === fulfillmentFilter;
+  const pending = orders.filter((o) => o.status === 'pending' && matchesType(o));
+  const accepted = orders.filter((o) => o.status === 'open' && matchesType(o));
+  const showPending = stateFilter !== 'open';
+  const showAccepted = stateFilter !== 'pending';
 
   return (
     <PosShell title="Pedidos web">
-      <div className="mx-auto max-w-5xl space-y-8 p-4 lg:p-6">
+      <div className="mx-auto max-w-5xl space-y-6 p-4 lg:p-6">
         {!canView ? (
           <p className="text-sm text-muted-foreground">No tenés permiso para ver los pedidos web.</p>
         ) : (
           <>
-            <section className="space-y-3">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
-                Pendientes ({pending.length})
-              </h2>
-              {loaded && pending.length === 0 && (
-                <p className="text-sm text-muted-foreground">No hay pedidos nuevos.</p>
-              )}
-              <div className="grid gap-3 md:grid-cols-2">
-                {pending.map((order) => (
-                  <IncomingOrderCard
-                    key={order.id}
-                    order={order}
-                    busy={busyId === order.id || !canDecide}
-                    onAccept={startAccept}
-                    onReject={(o) => {
-                      setRejectReason('');
-                      setRejectTarget(o);
-                    }}
-                  />
-                ))}
-              </div>
-            </section>
+            <Segmented
+              label="Vista"
+              value={tab}
+              options={[
+                ['active', 'Activos'],
+                ['history', 'Historial'],
+              ]}
+              onChange={setTab}
+            />
 
-            <section className="space-y-3">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
-                Aceptados, listos para cobrar ({accepted.length})
-              </h2>
-              {loaded && accepted.length === 0 && (
-                <p className="text-sm text-muted-foreground">No hay pedidos aceptados sin cobrar.</p>
-              )}
-              <div className="grid gap-3 md:grid-cols-2">
-                {accepted.map((order) => (
-                  <IncomingOrderCard
-                    key={order.id}
-                    order={order}
-                    busy={busyId === order.id || !canCharge}
-                    onCharge={(o) => {
-                      setMethod('cash');
-                      setCashReceived('');
-                      setChargeTarget(o);
-                    }}
+            {tab === 'history' ? (
+              <WebOrdersHistory />
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Segmented label="Tipo de pedido" value={fulfillmentFilter} options={FULFILLMENT_OPTIONS} onChange={setFulfillmentFilter} />
+                  <Segmented
+                    label="Estado"
+                    value={stateFilter}
+                    options={[
+                      ['all', 'Todos'],
+                      ['pending', 'Pendientes'],
+                      ['open', 'Aceptados'],
+                    ]}
+                    onChange={setStateFilter}
                   />
-                ))}
-              </div>
-            </section>
+                </div>
+
+                {showPending && (
+                  <section className="space-y-3">
+                    <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                      Pendientes ({pending.length})
+                    </h2>
+                    {loaded && pending.length === 0 && (
+                      <p className="text-sm text-muted-foreground">No hay pedidos nuevos.</p>
+                    )}
+                    <ul className="space-y-2">
+                      {pending.map((order) => (
+                        <WebOrderRow
+                          key={order.id}
+                          order={order}
+                          actions={
+                            <div className="flex gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={busyId === order.id || !canDecide}
+                                onClick={() => {
+                                  setRejectReason('');
+                                  setRejectTarget(order);
+                                }}
+                              >
+                                Rechazar
+                              </Button>
+                              <Button
+                                size="sm"
+                                disabled={busyId === order.id || !canDecide}
+                                onClick={() => void startAccept(order)}
+                              >
+                                Aceptar
+                              </Button>
+                            </div>
+                          }
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                {showAccepted && (
+                  <section className="space-y-3">
+                    <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                      Aceptados, listos para cobrar ({accepted.length})
+                    </h2>
+                    {loaded && accepted.length === 0 && (
+                      <p className="text-sm text-muted-foreground">No hay pedidos aceptados sin cobrar.</p>
+                    )}
+                    <ul className="space-y-2">
+                      {accepted.map((order) => (
+                        <WebOrderRow
+                          key={order.id}
+                          order={order}
+                          actions={
+                            <Button
+                              size="sm"
+                              disabled={busyId === order.id || !canCharge}
+                              onClick={() => {
+                                setMethod('cash');
+                                setCashReceived('');
+                                setChargeTarget(order);
+                              }}
+                            >
+                              Cobrar
+                            </Button>
+                          }
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
+            )}
           </>
         )}
       </div>

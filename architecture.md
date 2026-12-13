@@ -95,13 +95,13 @@ flowchart LR
 | POST | `/api/tables/orders/:orderId/move` | Mueve ítems (líneas enteras o parte de la cantidad de una línea, conservando snapshots, nota, estación y estado de preparación) a otra mesa o cuenta abierta, o a una mesa libre que se abre (`tables.move`). Bloquea ambos pedidos con el menor id primero; `409 PAYMENT_IN_PROGRESS` con un QR pendiente y `409 SPLIT_IN_PROGRESS` si alguno está dividido. Recalcula ambos totales |
 | POST · DELETE | `/api/tables/orders/:orderId/split` | Divide la cuenta en 2 a 20 partes iguales (importe en centavos con piso; la última parte absorbe el resto, la suma es exacta) o deshace la división; solo mientras ninguna parte esté cobrada (`409 SPLIT_PARTS_PAID`) (`tables.split`) |
 | POST | `/api/tables/orders/:orderId/splits/:partNumber/charge` | Cobra una parte con medio manual (sin QR de Mercado Pago) en una sola transacción: bloquea el turno de la caja y luego el pedido, pasa la parte `pending` a `paid` de forma condicional (`409 SPLIT_PART_PAID` si ya estaba cobrada) y, al cobrar la última, el pedido pasa a `paid` (`tables.charge`) |
-| GET · POST · PATCH | `/api/profiles`, `/api/profiles/:id` | Usuarios operativos del negocio |
+| GET · POST · PATCH | `/api/profiles`, `/api/profiles/:id` | Usuarios operativos del negocio. Dar el rol Administrador (al crear o al cambiar el rol de un perfil que no lo tenía) respeta el tope del plan: `409 ADMIN_LIMIT_REACHED` (Estándar 1, Premium 3; cuenta a todos los perfiles con ese rol, activos o no, y bloquea la fila del negocio para que dos altas simultáneas no superen el tope) |
 | GET | `/api/profiles/me` | Perfil y permisos efectivos del operador actual |
 | POST | `/api/profiles/pin-login` | Login del operador con PIN; bloqueo de 5 min tras 5 fallos (`423`) |
 | POST | `/api/profiles/authorize-pin` | Valida PIN de supervisor con permiso |
 | POST | `/api/profiles/logout` | Quita el operador y conserva la sesión del negocio |
 | GET · POST · PATCH | `/api/roles`, `/api/roles/:id` | Roles y permisos editables del negocio |
-| GET · POST · PATCH | `/api/cash-registers`, `/api/cash-registers/:id` | Cajas / puntos de venta |
+| GET · POST · PATCH | `/api/cash-registers`, `/api/cash-registers/:id` | Cajas / puntos de venta. El PATCH renombra o activa/desactiva; desactivar una caja con turno abierto responde `409 CASH_REGISTER_HAS_OPEN_SHIFT` |
 | GET · POST · PATCH | `/api/categories`, `/api/categories/:id` | Categorías del catálogo (nombre único por negocio; 409 si se repite) |
 | GET · POST · PATCH | `/api/products`, `/api/products/:id` | Productos (bebidas y comidas) con categoría y estación `bar`/`kitchen`; `?available=true` para la caja |
 | GET · POST | `/api/cash-shifts/open` | Consultar y abrir turno de caja |
@@ -123,7 +123,8 @@ flowchart LR
 | POST | `/api/public/menu/:slug/orders` | Pedido web sin sesión: se guarda `pending` (canal `web`, sin caja ni turno) y devuelve `whatsappUrl` (`wa.me`); `409 ORDERING_DISABLED` sin WhatsApp |
 | GET | `/api/payment-settings/status` | `{ mercadoPagoEnabled }`: si el POS puede ofrecer "QR Mercado Pago" (cualquier operador) |
 | GET · PUT · DELETE | `/api/payment-settings/mercadopago` | Estado del vínculo (solo últimos 4 del token, nunca el token ni el secret), vincular con token pegado (valida contra Mercado Pago, crea la sucursal, guarda cifrado) y desvincular (`settings.business`; `400 MP_INVALID_TOKEN`, `502 MP_UNAVAILABLE`, `503 MP_NOT_CONFIGURED`) |
-| GET | `/api/web-orders` | Bandeja de pedidos web `pending` y `open` (`web_orders.view`); la web la consulta cada 10 s |
+| GET | `/api/web-orders` | Bandeja de pedidos web `pending` y `open` (`web_orders.view`); la web la consulta cada 10 s (solo con la pestaña visible) |
+| GET | `/api/web-orders/history` | Historial de pedidos web en cualquier estado (`web_orders.view`), más nuevos primero. Filtros: `fulfillment` (`pickup` · `delivery`), `status` (`pending` · `accepted` · `paid` · `rejected` · `voided`), `from` y `to` (jornadas `YYYY-MM-DD`, 06:00 a 06:00), `page` y `pageSize` (máx. 100). Cada pedido trae `webStatus`: `cancelled` sin turno es `rejected`, con turno es `voided`. Respuesta con `meta { total, page, pageSize }` |
 | POST | `/api/web-orders/:id/accept` | Acepta (`pending` → `open`) asignando caja, turno abierto y cajero; bloquea la fila del turno (`FOR UPDATE`) para no cruzarse con el cierre |
 | POST | `/api/web-orders/:id/reject` | Rechaza (`pending` → `cancelled`) con motivo opcional |
 | POST | `/api/web-orders/:id/charge` | Cobra un pedido web aceptado (`open` → `paid`) con la misma lógica que `/api/orders/:id/charge`; `409` si su turno ya cerró |

@@ -77,6 +77,8 @@ Se abre con el ícono de panel arriba a la izquierda. Cada persona ve solo lo qu
 | Configuración | Carta pública, QR, Mercado Pago | Administrador |
 | Mesas, Barra, Cocina | Funciones Premium (aparecen con candado) | Administrador, Encargado |
 
+Los avisos del sistema ("Venta registrada", "Producto actualizado", errores) aparecen abajo, en el centro de la pantalla, y se cierran solos a los pocos segundos o con la X.
+
 Arriba, junto al título, una etiqueta verde muestra la caja y el turno en uso ("● Caja Principal · Turno #12"). "Pedidos web" muestra un número con los pedidos pendientes, que se actualiza cada 10 segundos.
 
 ## 5. Primera puesta en marcha (Administrador)
@@ -105,7 +107,7 @@ Orden recomendado para un bar recién creado:
 2. Completar:
    - "Nombre": por ejemplo, "IPA pinta".
    - "Precio".
-   - "Categoría".
+   - "Categoría": es un selector con búsqueda. Tocarlo, escribir unas letras (por ejemplo, "cer") y elegir con el mouse o con Enter.
    - "Se prepara en": "Barra" o "Cocina". En el plan Estándar es solo una etiqueta.
    - "Descripción (opcional)": se muestra en la carta QR.
    - "Disponible para venta".
@@ -117,9 +119,26 @@ Cada tarjeta tiene un interruptor. Al apagarlo, el producto queda "Pausado": des
 
 **Ejemplo real:** se termina el barril de IPA a las 23. El encargado pausa "IPA pinta" y nadie la puede vender ni pedir por WhatsApp. Al día siguiente la vuelve a activar.
 
-**Filtros:** "Todos", "Disponibles", "Pausados" y el buscador "Buscar producto...".
+### 6.4 Editar un producto
 
-> **Limitaciones actuales:** no se puede editar el precio o el nombre de un producto existente, ni borrar productos o categorías, ni subir imágenes. Para corregir un precio hay que crear el producto de nuevo y pausar el anterior.
+1. En la tarjeta del producto, tocar el lápiz ("Editar {nombre}").
+2. Cambiar nombre, precio, categoría, estación, descripción o disponibilidad.
+3. Tocar "Guardar Cambios".
+
+Las ventas que ya se hicieron conservan el precio de ese momento: corregir un precio solo afecta a las ventas nuevas.
+
+**Ejemplo real:** subió la pinta de IPA de $4.500 a $5.200. El encargado edita el producto y desde ese momento la Caja cobra $5.200, sin tocar los tickets de ayer.
+
+### 6.5 Filtrar el catálogo
+
+- Arriba de las tarjetas hay una fila de categorías ("Todas (12)", "Cervezas (5)", "Hamburguesas (3)"...). Tocar una muestra solo sus productos.
+- Se combina con los filtros "Todos", "Disponibles", "Pausados" y el buscador "Buscar producto...".
+
+### 6.6 Si cerrás un formulario con datos cargados
+
+Al cerrar un formulario con cambios sin guardar (con la X, Esc, tocando afuera o "Cancelar") aparece "¿Cerrar sin guardar?" con "Seguir editando" y "Descartar". Esto vale para productos, categorías, cajas, roles y usuarios. Si el formulario está intacto, se cierra sin preguntar, y un formulario nuevo siempre abre vacío.
+
+> **Limitaciones actuales:** no se pueden borrar productos ni categorías (solo pausar los productos) ni subir imágenes.
 
 ## 7. Equipo y Roles
 
@@ -141,7 +160,11 @@ Apagar el interruptor de "Estado" en su fila. Queda "Inactivo" y ya no puede ent
 
 **Ejemplo real:** un cajero deja de trabajar en el bar. Se lo desactiva y sus turnos siguen apareciendo en el historial con su nombre.
 
-### 7.4 Roles útiles en el plan Estándar
+### 7.4 Cuántos administradores puede tener el bar
+
+Los administradores son los dueños del negocio. El plan Estándar permite **1** (el que se crea junto con el bar) y el Premium permite **3**. El tope cuenta a todos los que hayan tenido el rol, estén activos o no: desactivar un administrador no libera su lugar. Con el tope alcanzado, en "Nuevo Usuario" y "Editar" el rol "Administrador" aparece como "Administrador (límite del plan)" y no se puede elegir. Los demás roles (Encargado, Cajero, etc.) no tienen límite. Para sumar otro administrador hay que pasar de plan o pedírselo a Tano.
+
+### 7.5 Roles útiles en el plan Estándar
 
 | Rol | Qué puede hacer |
 |---|---|
@@ -151,7 +174,7 @@ Apagar el interruptor de "Estado" en su fila. Queda "Inactivo" y ya no puede ent
 
 Mozo, Barra y Cocina existen pero usan funciones Premium; en el Estándar no tienen tareas.
 
-### 7.5 Ajustar permisos o crear un rol
+### 7.6 Ajustar permisos o crear un rol
 
 1. En "Roles y Permisos", elegir un rol de la lista.
 2. Marcar o desmarcar permisos y tocar "Guardar permisos".
@@ -174,7 +197,11 @@ Filtros: "Todas", "Turno Abierto", "Disponibles".
 3. Debajo se ve "Límite de tu plan: X de Y cajas creadas." El Estándar permite 2.
 4. Tocar "Crear Caja".
 
-> No se pueden renombrar ni desactivar cajas desde la pantalla.
+### 8.1.1 Editar una caja (solo Administrador)
+
+En la tarjeta de la caja, tocar el lápiz ("Editar {nombre}"). Se puede cambiar el "Nombre" y activar o desactivar la caja ("Estado activo"). Una caja desactivada muestra "Deshabilitada" y no permite abrir turnos; sus turnos anteriores se conservan.
+
+No se puede desactivar una caja con turno abierto: el interruptor aparece bloqueado con el aviso "Cerrá el turno abierto para poder desactivarla.".
 
 ### 8.2 Abrir el turno
 
@@ -270,19 +297,35 @@ Así el efectivo esperado al cierre cuadra con lo que realmente hay.
 3. Completa "Nombre", "Teléfono", "Retiro" o "Delivery" (con "Dirección") y una nota opcional.
 4. Toca "Confirmar y enviar por WhatsApp". El pedido **ya queda registrado en el sistema** y se abre WhatsApp con el mensaje armado.
 
-### 10.2 Aceptar o rechazar
+### 10.2 La lista de pedidos
+
+"Pedidos web" tiene dos pestañas: "Activos" e "Historial".
+
+- **Activos:** una fila por pedido, con número, hora, cliente, resumen de ítems ("2× IPA, 1× Hamburguesa"), tipo (Retiro o Delivery) y total. Tocar la fila muestra el detalle: teléfono, dirección, notas por ítem y nota del pedido.
+- **Filtros de "Activos":** por tipo ("Todos", "Retiro", "Delivery") y por estado ("Todos", "Pendientes", "Aceptados").
+
+### 10.3 Aceptar o rechazar
 
 En "Pendientes":
 - **"Aceptar":** elegir la caja con turno abierto donde se registra y tocar "Aceptar pedido". Requiere un turno abierto.
 - **"Rechazar":** escribir un "Motivo" opcional (por ejemplo, "sin stock") y tocar "Rechazar pedido".
 
-### 10.3 Cobrar el pedido aceptado
+### 10.4 Cobrar el pedido aceptado
 
 En "Aceptados, listos para cobrar", tocar "Cobrar", elegir el medio de pago y "Confirmar cobro". La venta suma en el turno de la caja elegida.
 
 **Ejemplo real:** un viernes a las 21, alguien pide por la carta dos hamburguesas para retirar. El cajero ve el número en "Pedidos web", acepta, la cocina prepara, y cuando el cliente pasa a buscar se cobra con "Cobrar".
 
 > Desde Pedidos web no se imprime ticket. Para imprimirlo: Caja → "Ventas" → "Reimprimir".
+
+### 10.5 Historial de pedidos web
+
+En la pestaña "Historial" se ven todos los pedidos que llegaron por la carta, en cualquier estado: "Pendiente", "Aceptado", "Cobrado", "Rechazado" (con su motivo) y "Anulado". Los más nuevos van primero.
+
+- **Filtros:** tipo, estado y un rango de fechas ("Desde" y "Hasta"). Cada fecha es una jornada (de 06:00 a 06:00).
+- Si hay más de 20 pedidos, se navega con "Anterior" y "Siguiente".
+
+**Ejemplo real:** un cliente dice que pidió el sábado y nunca le respondieron. El encargado abre "Historial", filtra por "Rechazado" o por la fecha y ve si se rechazó y por qué.
 
 ## 11. Control y reportes (Administrador y Encargado)
 
@@ -351,13 +394,12 @@ Desde ese momento aparece "QR Mercado Pago" al cobrar. "Desvincular" lo quita.
 
 ## 15. Limitaciones conocidas (para tener en cuenta en las pruebas)
 
-1. No se pueden editar ni borrar productos o categorías; solo pausarlos.
+1. No se pueden borrar productos ni categorías; solo pausar los productos.
 2. No se pueden subir imágenes de productos.
-3. No se pueden renombrar ni desactivar cajas.
-4. El Cajero no ve "Turnos" en el menú, aunque podría ver la página.
-5. Descuentos, gastos, exportación y reportes avanzados aparecen como permisos, pero no existen.
-6. El login viene precargado con la cuenta demo y muestra el PIN demo.
-7. El botón "Iniciar Turno" no abre la caja; solo inicia sesión.
-8. "Ventas recientes" muestra las últimas 50 ventas de todo el bar, no solo las del turno abierto.
-9. Si se llega al límite de cajas, el error aparece en inglés ("Plan limit reached…").
-10. El cartel "Escribinos para pasar a Premium" no tiene link ni contacto.
+3. El Cajero no ve "Turnos" en el menú, aunque podría ver la página.
+4. Descuentos, gastos, exportación y reportes avanzados aparecen como permisos, pero no existen.
+5. El login viene precargado con la cuenta demo y muestra el PIN demo.
+6. El botón "Iniciar Turno" no abre la caja; solo inicia sesión.
+7. "Ventas recientes" muestra las últimas 50 ventas de todo el bar, no solo las del turno abierto.
+8. Si se llega al límite de cajas, el error aparece en inglés ("Plan limit reached…").
+9. El cartel "Escribinos para pasar a Premium" no tiene link ni contacto.

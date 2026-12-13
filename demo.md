@@ -1,6 +1,6 @@
 # Tano: guía de la demo
 
-Qué hace el sistema hoy, qué incluye cada plan, qué no hace todavía y con qué usuarios recorrerlo. Estado: 2026-12-11, `main` (`9ff334d`).
+Qué hace el sistema hoy, qué incluye cada plan, qué no hace todavía y con qué usuarios recorrerlo. Estado: 2026-12-13, `main`.
 
 ## 1. Cómo se entra
 
@@ -16,18 +16,19 @@ Qué hace el sistema hoy, qué incluye cada plan, qué no hace todavía y con qu
 |---|---|
 | Perfiles con PIN | Cada persona entra con su PIN. Después de 5 PIN errados el perfil se bloquea unos minutos y el sistema lo avisa. |
 | Roles editables | Seis roles base (Administrador, Encargado, Cajero, Mozo, Barra, Cocina) con permisos que se pueden ajustar, y roles nuevos. |
-| Catálogo | Categorías y productos con precio, descripción, imagen, disponibilidad y estación (barra o cocina). |
+| Catálogo | Categorías y productos con precio, descripción, imagen, disponibilidad y estación (barra o cocina). Los productos se editan, se filtran por categoría y la categoría se elige en un selector con búsqueda. |
 | Venta por mostrador | Se arma el pedido, se agregan notas por ítem y se cobra. |
 | Medios de pago | Efectivo con cálculo de vuelto, tarjeta, transferencia y QR manual. |
 | QR de Mercado Pago | Cobro con un QR por el monto exacto, que se confirma solo. Requiere vincular la cuenta de Mercado Pago en Configuración. |
 | Ticket | Impresión y reimpresión del ticket de la venta. |
 | Anulación con PIN | Anular una venta; si el perfil no tiene permiso, un supervisor la autoriza con su PIN. |
-| Cajas y turnos | Apertura y cierre de caja con arqueo ciego (el cajero cuenta sin ver el monto esperado), e ingresos y egresos de efectivo. |
+| Cajas y turnos | Apertura y cierre de caja con arqueo ciego (el cajero cuenta sin ver el monto esperado), e ingresos y egresos de efectivo. Las cajas se renombran y se activan o desactivan (no se puede desactivar una con turno abierto). |
 | Historial de turnos | Turnos cerrados con esperado, declarado y diferencia (faltante, sobrante o exacto). En el detalle: ventas por medio de pago y movimientos. |
 | Reporte del día | Ventas por jornada (de 06:00 a 06:00): total, cantidad de ventas, ticket promedio, totales por medio de pago y los 10 productos más vendidos. |
 | Carta QR pública | Carta en `/m/<slug>` con un QR para imprimir y poner en las mesas. |
 | Pedidos por WhatsApp | El cliente arma su pedido en la carta y lo envía por WhatsApp; el pedido llega a "Pedidos web". |
-| Bandeja de pedidos web | El bar acepta o rechaza cada pedido entrante; los aceptados se cobran como cualquier venta. |
+| Bandeja de pedidos web | Lista compacta con filtros por tipo (retiro o delivery) y estado; el bar acepta o rechaza cada pedido y los aceptados se cobran como cualquier venta. La pestaña "Historial" muestra todos los pedidos con filtros y fechas. |
+| Avisos y formularios | Los avisos aparecen abajo y se cierran con una X. Cerrar un formulario con datos sin guardar pide confirmación. |
 
 ### Plan Premium
 
@@ -45,13 +46,15 @@ En un bar Estándar, Mesas, Barra y Cocina aparecen con candado y una invitació
 
 El tope de cajas es un dato de cada bar (2 en el Estándar de prueba, 6 en el Premium). Hoy no depende del plan: lo define el superadministrador al dar de alta el bar.
 
+Precios mensuales: Estándar $50.000 y Premium $70.000. Tope de administradores: Estándar 1, Premium 3; cuenta a todos los que hayan tenido el rol (activos o no) y se aplica tanto en la plataforma como dentro del bar.
+
 ### Plataforma (equipo de Tano)
 
 | Funcionalidad | Qué hace |
 |---|---|
 | Panel de superadministrador | Listado de bares con plan, estado, perfiles y fecha de alta. |
-| Alta de un bar | En un solo paso: negocio, acceso, plan, tope de cajas, roles base, "Caja Principal" y primer Administrador con su PIN. |
-| Administradores | Agregar administradores a un bar existente. |
+| Alta de un bar | En un solo paso: negocio, acceso, plan (dos tarjetas con precio y contenido), tope de cajas, roles base, "Caja Principal" y primer Administrador con su PIN, que se puede generar automáticamente. |
+| Administradores | Agregar administradores a un bar existente (con PIN generable), hasta el tope del plan; el detalle muestra "Administradores: N de M". |
 | Blanqueo de PIN | PIN nuevo para cualquier perfil: lo desbloquea y lo desconecta de los dispositivos donde estaba en uso. |
 
 ## 3. Qué no hace todavía

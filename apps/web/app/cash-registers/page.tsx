@@ -1,124 +1,176 @@
-'use client';
+"use client"
 
-import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { createCashRegisterSchema, type CashMovementType, type CreateCashRegisterInput, type PinAuthorizationInput } from '@tano/shared';
-import { ArrowDownUp, CupSoda, Info, Lock, Plus, Search } from 'lucide-react';
-import { toast } from 'sonner';
-import { PosShell } from '@/components/layout/pos-shell';
-import { PinOverrideDialog } from '@/components/pos/pin-override-dialog';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { apiClient } from '@/core/api/api.client';
-import { formatARS, hasPermission, usePosStore } from '@/core/store/pos.store';
-import { cn } from '@/lib/utils';
+import { useCallback, useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
+import {
+  createCashRegisterSchema,
+  type CashMovementType,
+  type CreateCashRegisterInput,
+  type PinAuthorizationInput,
+} from "@tano/shared"
+import {
+  ArrowDownUp,
+  CupSoda,
+  Info,
+  Lock,
+  Pencil,
+  Plus,
+  Search,
+} from "lucide-react"
+import { toast } from "sonner"
+import { PosShell } from "@/components/layout/pos-shell"
+import { PinOverrideDialog } from "@/components/pos/pin-override-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  DialogCancelButton,
+  ResponsiveDialog,
+} from "@/components/ui/responsive-dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import { apiClient } from "@/core/api/api.client"
+import { formatARS, hasPermission, usePosStore } from "@/core/store/pos.store"
+import { cn } from "@/lib/utils"
 
 interface CashRegisterItem {
-  id: number;
-  name: string;
-  isActive: boolean;
+  id: number
+  name: string
+  isActive: boolean
   openShift: {
-    id: number;
-    openedAt: string;
-    openedById: number;
-    openingCash: string | number;
-  } | null;
+    id: number
+    openedAt: string
+    openedById: number
+    openingCash: string | number
+  } | null
 }
 
 interface ShiftSummary {
-  id: number;
-  openingCash: number;
-  blindCount: boolean;
-  cashSales: number | null;
-  movementsIn: number | null;
-  movementsOut: number | null;
-  expectedCash: number | null;
+  id: number
+  openingCash: number
+  blindCount: boolean
+  cashSales: number | null
+  movementsIn: number | null
+  movementsOut: number | null
+  expectedCash: number | null
 }
 
 interface ClosedShiftResult {
-  id: number;
-  expectedCash: string | number;
-  declaredCash: string | number;
-  cashDifference: string | number;
+  id: number
+  expectedCash: string | number
+  declaredCash: string | number
+  cashDifference: string | number
 }
 
 export default function CashRegistersPage() {
-  const router = useRouter();
-  const { shift, setShift, profile } = usePosStore();
-  const canManageRegisters = hasPermission(profile, 'settings.cash_registers');
+  const router = useRouter()
+  const { shift, setShift, profile } = usePosStore()
+  const canManageRegisters = hasPermission(profile, "settings.cash_registers")
 
-  const [cashRegisters, setCashRegisters] = useState<CashRegisterItem[]>([]);
-  const [maxCashRegisters, setMaxCashRegisters] = useState(6);
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'open' | 'idle'>('all');
-  const [createOpen, setCreateOpen] = useState(false);
-  const [shiftRegister, setShiftRegister] = useState<CashRegisterItem | null>(null);
-  const [openingCash, setOpeningCash] = useState('25000');
-  const [openingLoading, setOpeningLoading] = useState(false);
+  const [cashRegisters, setCashRegisters] = useState<CashRegisterItem[]>([])
+  const [maxCashRegisters, setMaxCashRegisters] = useState(6)
+  const [search, setSearch] = useState("")
+  const [filter, setFilter] = useState<"all" | "open" | "idle">("all")
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<CashRegisterItem | null>(null)
+  const [shiftRegister, setShiftRegister] = useState<CashRegisterItem | null>(
+    null
+  )
+  const [openingCash, setOpeningCash] = useState("25000")
+  const [openingLoading, setOpeningLoading] = useState(false)
 
-  const [movementTarget, setMovementTarget] = useState<CashRegisterItem | null>(null);
-  const [movementType, setMovementType] = useState<CashMovementType>('out');
-  const [movementAmount, setMovementAmount] = useState('');
-  const [movementReason, setMovementReason] = useState('');
-  const [movementLoading, setMovementLoading] = useState(false);
+  const [movementTarget, setMovementTarget] = useState<CashRegisterItem | null>(
+    null
+  )
+  const [movementType, setMovementType] = useState<CashMovementType>("out")
+  const [movementAmount, setMovementAmount] = useState("")
+  const [movementReason, setMovementReason] = useState("")
+  const [movementLoading, setMovementLoading] = useState(false)
 
-  const [closeTarget, setCloseTarget] = useState<CashRegisterItem | null>(null);
-  const [closeSummary, setCloseSummary] = useState<ShiftSummary | null>(null);
-  const [declaredCash, setDeclaredCash] = useState('');
-  const [closeNotes, setCloseNotes] = useState('');
-  const [closeLoading, setCloseLoading] = useState(false);
-  const [closedResult, setClosedResult] = useState<ClosedShiftResult | null>(null);
+  const [closeTarget, setCloseTarget] = useState<CashRegisterItem | null>(null)
+  const [closeSummary, setCloseSummary] = useState<ShiftSummary | null>(null)
+  const [declaredCash, setDeclaredCash] = useState("")
+  const [closeNotes, setCloseNotes] = useState("")
+  const [closeLoading, setCloseLoading] = useState(false)
+  const [closedResult, setClosedResult] = useState<ClosedShiftResult | null>(
+    null
+  )
 
-  const [pinAction, setPinAction] = useState<'movement' | 'close' | null>(null);
+  const [pinAction, setPinAction] = useState<"movement" | "close" | null>(null)
 
-  const form = useForm<z.input<typeof createCashRegisterSchema>, unknown, CreateCashRegisterInput>({
+  const form = useForm<
+    z.input<typeof createCashRegisterSchema>,
+    unknown,
+    CreateCashRegisterInput
+  >({
     resolver: zodResolver(createCashRegisterSchema),
-    defaultValues: { name: '', isActive: true },
-  });
+    defaultValues: { name: "", isActive: true },
+  })
 
   const loadCashRegisters = useCallback(async () => {
     try {
       const res = await apiClient.get<{
-        data: CashRegisterItem[];
-        meta: { maxCashRegisters: number; total: number };
-      }>('/api/cash-registers');
-      setCashRegisters(res.data.data);
-      setMaxCashRegisters(res.data.meta.maxCashRegisters);
+        data: CashRegisterItem[]
+        meta: { maxCashRegisters: number; total: number }
+      }>("/api/cash-registers")
+      setCashRegisters(res.data.data)
+      setMaxCashRegisters(res.data.meta.maxCashRegisters)
     } catch {
-      toast.error('Error al cargar cajas');
+      toast.error("Error al cargar cajas")
     }
-  }, []);
+  }, [])
 
   useEffect(() => {
-    loadCashRegisters();
-  }, [loadCashRegisters]);
+    loadCashRegisters()
+  }, [loadCashRegisters])
 
-  const onCreateCashRegister = async (values: CreateCashRegisterInput) => {
+  const openCreate = () => {
+    setEditing(null)
+    form.reset({ name: "", isActive: true })
+    setFormOpen(true)
+  }
+
+  const openEdit = (cashRegister: CashRegisterItem) => {
+    setEditing(cashRegister)
+    form.reset({ name: cashRegister.name, isActive: cashRegister.isActive })
+    setFormOpen(true)
+  }
+
+  const onSubmitCashRegister = async (values: CreateCashRegisterInput) => {
     try {
-      await apiClient.post('/api/cash-registers', values);
-      toast.success(`Caja "${values.name}" creada`);
-      form.reset({ name: '', isActive: true });
-      setCreateOpen(false);
-      await loadCashRegisters();
+      if (editing) {
+        await apiClient.patch(`/api/cash-registers/${editing.id}`, values)
+        toast.success(`Caja "${values.name}" actualizada`)
+      } else {
+        await apiClient.post("/api/cash-registers", values)
+        toast.success(`Caja "${values.name}" creada`)
+      }
+      setFormOpen(false)
+      await loadCashRegisters()
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-        'No se pudo crear la caja';
-      toast.error(msg);
+      const data = (
+        err as { response?: { data?: { error?: string; code?: string } } }
+      )?.response?.data
+      if (data?.code === "CASH_REGISTER_HAS_OPEN_SHIFT") {
+        toast.error("Cerrá el turno abierto antes de desactivar la caja")
+        return
+      }
+      toast.error(
+        data?.error ??
+          (editing
+            ? "No se pudo actualizar la caja"
+            : "No se pudo crear la caja")
+      )
     }
-  };
+  }
 
   const handleSelectCashRegister = (cashRegister: CashRegisterItem) => {
     if (!cashRegister.isActive) {
-      toast.error('Esta caja está inactiva');
-      return;
+      toast.error("Esta caja está inactiva")
+      return
     }
     if (cashRegister.openShift) {
       setShift({
@@ -127,102 +179,126 @@ export default function CashRegistersPage() {
         cashRegisterName: cashRegister.name,
         openingCash: Number(cashRegister.openShift.openingCash),
         openedAt: cashRegister.openShift.openedAt,
-      });
-      router.push('/pos');
-      return;
+      })
+      router.push("/pos")
+      return
     }
-    setShiftRegister(cashRegister);
-  };
+    setShiftRegister(cashRegister)
+  }
 
   const handleOpenShift = async () => {
-    if (!shiftRegister) return;
-    setOpeningLoading(true);
+    if (!shiftRegister) return
+    setOpeningLoading(true)
     try {
-      const cashNum = Number.parseFloat(openingCash) || 0;
+      const cashNum = Number.parseFloat(openingCash) || 0
       const res = await apiClient.post<{
-        data: { id: number; cashRegisterId: number; openingCash: string | number; openedAt: string };
-      }>('/api/cash-shifts/open', {
+        data: {
+          id: number
+          cashRegisterId: number
+          openingCash: string | number
+          openedAt: string
+        }
+      }>("/api/cash-shifts/open", {
         cashRegisterId: shiftRegister.id,
         openingCash: cashNum,
-      });
+      })
       setShift({
         id: res.data.data.id,
         cashRegisterId: shiftRegister.id,
         cashRegisterName: shiftRegister.name,
         openingCash: Number(res.data.data.openingCash),
         openedAt: res.data.data.openedAt,
-      });
-      toast.success(`Turno #${res.data.data.id} abierto en ${shiftRegister.name}`);
-      setShiftRegister(null);
-      router.push('/pos');
+      })
+      toast.success(
+        `Turno #${res.data.data.id} abierto en ${shiftRegister.name}`
+      )
+      setShiftRegister(null)
+      router.push("/pos")
     } catch {
-      toast.error('No se pudo abrir el turno de caja');
+      toast.error("No se pudo abrir el turno de caja")
     } finally {
-      setOpeningLoading(false);
+      setOpeningLoading(false)
     }
-  };
+  }
 
   const submitMovement = async (authorization?: PinAuthorizationInput) => {
-    if (!movementTarget?.openShift) return;
-    const amountNum = Number.parseFloat(movementAmount);
-    if (!Number.isFinite(amountNum) || amountNum <= 0 || !movementReason.trim()) {
-      toast.error('Ingresá un monto mayor a 0 y un motivo');
-      return;
+    if (!movementTarget?.openShift) return
+    const amountNum = Number.parseFloat(movementAmount)
+    if (
+      !Number.isFinite(amountNum) ||
+      amountNum <= 0 ||
+      !movementReason.trim()
+    ) {
+      toast.error("Ingresá un monto mayor a 0 y un motivo")
+      return
     }
-    setMovementLoading(true);
+    setMovementLoading(true)
     try {
-      await apiClient.post(`/api/cash-shifts/${movementTarget.openShift.id}/movements`, {
-        type: movementType,
-        amount: amountNum,
-        reason: movementReason.trim(),
-        ...(authorization ? { authorization } : {}),
-      });
+      await apiClient.post(
+        `/api/cash-shifts/${movementTarget.openShift.id}/movements`,
+        {
+          type: movementType,
+          amount: amountNum,
+          reason: movementReason.trim(),
+          ...(authorization ? { authorization } : {}),
+        }
+      )
       toast.success(
-        `${movementType === 'in' ? 'Ingreso' : 'Egreso'} de ${formatARS(amountNum)} registrado`,
-      );
-      setMovementTarget(null);
-      setMovementAmount('');
-      setMovementReason('');
+        `${movementType === "in" ? "Ingreso" : "Egreso"} de ${formatARS(amountNum)} registrado`
+      )
+      setMovementTarget(null)
+      setMovementAmount("")
+      setMovementReason("")
     } catch (err: unknown) {
-      const resp = (err as { response?: { status?: number; data?: { code?: string; error?: string } } })
-        ?.response;
-      if (!authorization && resp?.status === 403 && resp?.data?.code === 'PERMISSION_REQUIRED') {
-        setPinAction('movement');
-        return;
+      const resp = (
+        err as {
+          response?: {
+            status?: number
+            data?: { code?: string; error?: string }
+          }
+        }
+      )?.response
+      if (
+        !authorization &&
+        resp?.status === 403 &&
+        resp?.data?.code === "PERMISSION_REQUIRED"
+      ) {
+        setPinAction("movement")
+        return
       }
-      if (authorization) throw err;
-      toast.error(resp?.data?.error ?? 'No se pudo registrar el movimiento');
+      if (authorization) throw err
+      toast.error(resp?.data?.error ?? "No se pudo registrar el movimiento")
     } finally {
-      setMovementLoading(false);
+      setMovementLoading(false)
     }
-  };
+  }
 
   const openCloseModal = async (cashRegister: CashRegisterItem) => {
-    if (!cashRegister.openShift) return;
-    setCloseTarget(cashRegister);
-    setClosedResult(null);
-    setDeclaredCash('');
-    setCloseNotes('');
-    setCloseSummary(null);
+    if (!cashRegister.openShift) return
+    setCloseTarget(cashRegister)
+    setClosedResult(null)
+    setDeclaredCash("")
+    setCloseNotes("")
+    setCloseSummary(null)
     try {
       const res = await apiClient.get<{ data: ShiftSummary }>(
-        `/api/cash-shifts/${cashRegister.openShift.id}/summary`,
-      );
-      setCloseSummary(res.data.data);
+        `/api/cash-shifts/${cashRegister.openShift.id}/summary`
+      )
+      setCloseSummary(res.data.data)
     } catch {
-      toast.error('No se pudo obtener el resumen del turno');
-      setCloseTarget(null);
+      toast.error("No se pudo obtener el resumen del turno")
+      setCloseTarget(null)
     }
-  };
+  }
 
   const submitCloseShift = async (authorization?: PinAuthorizationInput) => {
-    if (!closeTarget?.openShift) return;
-    const declaredNum = Number.parseFloat(declaredCash);
+    if (!closeTarget?.openShift) return
+    const declaredNum = Number.parseFloat(declaredCash)
     if (!Number.isFinite(declaredNum) || declaredNum < 0) {
-      toast.error('Ingresá el efectivo contado');
-      return;
+      toast.error("Ingresá el efectivo contado")
+      return
     }
-    setCloseLoading(true);
+    setCloseLoading(true)
     try {
       const res = await apiClient.post<{ data: ClosedShiftResult }>(
         `/api/cash-shifts/${closeTarget.openShift.id}/close`,
@@ -230,48 +306,58 @@ export default function CashRegistersPage() {
           declaredCash: declaredNum,
           ...(closeNotes.trim() ? { notes: closeNotes.trim() } : {}),
           ...(authorization ? { authorization } : {}),
-        },
-      );
-      setClosedResult(res.data.data);
+        }
+      )
+      setClosedResult(res.data.data)
       if (shift?.id === closeTarget.openShift.id) {
-        setShift(null);
+        setShift(null)
       }
-      toast.success(`Turno #${closeTarget.openShift.id} cerrado`);
-      await loadCashRegisters();
+      toast.success(`Turno #${closeTarget.openShift.id} cerrado`)
+      await loadCashRegisters()
     } catch (err: unknown) {
-      const resp = (err as { response?: { status?: number; data?: { code?: string; error?: string } } })
-        ?.response;
-      if (!authorization && resp?.status === 403 && resp?.data?.code === 'PERMISSION_REQUIRED') {
-        setPinAction('close');
-        return;
+      const resp = (
+        err as {
+          response?: {
+            status?: number
+            data?: { code?: string; error?: string }
+          }
+        }
+      )?.response
+      if (
+        !authorization &&
+        resp?.status === 403 &&
+        resp?.data?.code === "PERMISSION_REQUIRED"
+      ) {
+        setPinAction("close")
+        return
       }
-      if (authorization) throw err;
-      toast.error(resp?.data?.error ?? 'No se pudo cerrar el turno');
+      if (authorization) throw err
+      toast.error(resp?.data?.error ?? "No se pudo cerrar el turno")
     } finally {
-      setCloseLoading(false);
+      setCloseLoading(false)
     }
-  };
+  }
 
   const filtered = cashRegisters.filter((cr) => {
-    const matchesSearch = cr.name.toLowerCase().includes(search.toLowerCase());
-    if (!matchesSearch) return false;
-    if (filter === 'open') return Boolean(cr.openShift);
-    if (filter === 'idle') return !cr.openShift;
-    return true;
-  });
+    const matchesSearch = cr.name.toLowerCase().includes(search.toLowerCase())
+    if (!matchesSearch) return false
+    if (filter === "open") return Boolean(cr.openShift)
+    if (filter === "idle") return !cr.openShift
+    return true
+  })
 
-  const nameValue = form.watch('name') ?? '';
+  const nameValue = form.watch("name") ?? ""
 
   return (
     <PosShell
       title="Cajas"
       rightSlot={
         canManageRegisters && (
-        <Button onClick={() => setCreateOpen(true)} className="h-9 rounded-xl gap-1.5">
-          <Plus className="h-4 w-4" />
-          <span className="hidden sm:inline">Nueva Caja</span>
-          <span className="sm:hidden">Nueva</span>
-        </Button>
+          <Button onClick={openCreate} className="h-9 gap-1.5 rounded-xl">
+            <Plus className="h-4 w-4" />
+            <span className="hidden sm:inline">Nueva Caja</span>
+            <span className="sm:hidden">Nueva</span>
+          </Button>
         )
       }
     >
@@ -279,9 +365,12 @@ export default function CashRegistersPage() {
         {/* Header & Filters */}
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h2 className="text-xl font-bold tracking-tight">Seleccioná tu Caja</h2>
+            <h2 className="text-xl font-bold tracking-tight">
+              Seleccioná tu Caja
+            </h2>
             <p className="text-sm text-muted-foreground">
-              Abrí un turno de caja o ingresá a una caja activa para tomar pedidos.
+              Abrí un turno de caja o ingresá a una caja activa para tomar
+              pedidos.
             </p>
           </div>
 
@@ -289,9 +378,9 @@ export default function CashRegistersPage() {
             <div className="flex rounded-xl bg-secondary p-1">
               {(
                 [
-                  ['all', `Todas (${cashRegisters.length})`],
-                  ['open', 'Turno Abierto'],
-                  ['idle', 'Disponibles'],
+                  ["all", `Todas (${cashRegisters.length})`],
+                  ["open", "Turno Abierto"],
+                  ["idle", "Disponibles"],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -299,10 +388,10 @@ export default function CashRegistersPage() {
                   type="button"
                   onClick={() => setFilter(key)}
                   className={cn(
-                    'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
+                    "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
                     filter === key
-                      ? 'bg-card text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground',
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {label}
@@ -311,7 +400,7 @@ export default function CashRegistersPage() {
             </div>
 
             <div className="relative w-full sm:w-56">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -325,7 +414,7 @@ export default function CashRegistersPage() {
         {/* Cash Registers Grid */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {filtered.map((cashRegister) => {
-            const isOpen = Boolean(cashRegister.openShift);
+            const isOpen = Boolean(cashRegister.openShift)
             return (
               <div
                 key={cashRegister.id}
@@ -337,24 +426,40 @@ export default function CashRegistersPage() {
                       <CupSoda className="h-4 w-4 text-primary" />
                       <h3 className="text-sm font-bold">{cashRegister.name}</h3>
                     </div>
-                    <Badge
-                      variant="secondary"
-                      className={cn(
-                        'text-[10px]',
-                        isOpen
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-accent text-accent-foreground',
+                    <div className="flex items-center gap-1">
+                      <Badge
+                        variant="secondary"
+                        className={cn(
+                          "text-[10px]",
+                          isOpen
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-accent text-accent-foreground"
+                        )}
+                      >
+                        {isOpen
+                          ? `Turno #${cashRegister.openShift?.id}`
+                          : "Caja"}
+                      </Badge>
+                      {canManageRegisters && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          aria-label={`Editar ${cashRegister.name}`}
+                          onClick={() => openEdit(cashRegister)}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
                       )}
-                    >
-                      {isOpen ? `Turno #${cashRegister.openShift?.id}` : 'Caja'}
-                    </Badge>
+                    </div>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {isOpen
                       ? `Caja inicial: ${formatARS(Number(cashRegister.openShift?.openingCash ?? 0))}`
                       : cashRegister.isActive
-                        ? 'Lista para abrir turno de caja'
-                        : 'Deshabilitada'}
+                        ? "Lista para abrir turno de caja"
+                        : "Deshabilitada"}
                   </p>
                 </div>
 
@@ -362,13 +467,14 @@ export default function CashRegistersPage() {
                   <Button
                     onClick={() => handleSelectCashRegister(cashRegister)}
                     disabled={!cashRegister.isActive}
-                    variant={isOpen ? 'default' : 'secondary'}
+                    variant={isOpen ? "default" : "secondary"}
                     className={cn(
-                      'h-9 w-full rounded-lg font-semibold',
-                      !isOpen && 'bg-primary text-primary-foreground hover:bg-primary/90',
+                      "h-9 w-full rounded-lg font-semibold",
+                      !isOpen &&
+                        "bg-primary text-primary-foreground hover:bg-primary/90"
                     )}
                   >
-                    {isOpen ? 'Entrar a Caja' : 'Abrir Turno'}
+                    {isOpen ? "Entrar a Caja" : "Abrir Turno"}
                   </Button>
                   {isOpen && (
                     <div className="grid grid-cols-2 gap-2">
@@ -377,10 +483,10 @@ export default function CashRegistersPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          setMovementType('out');
-                          setMovementAmount('');
-                          setMovementReason('');
-                          setMovementTarget(cashRegister);
+                          setMovementType("out")
+                          setMovementAmount("")
+                          setMovementReason("")
+                          setMovementTarget(cashRegister)
                         }}
                         className="h-8 rounded-lg text-xs"
                       >
@@ -401,39 +507,54 @@ export default function CashRegistersPage() {
                   )}
                 </div>
               </div>
-            );
+            )
           })}
         </div>
       </div>
 
-      {/* Modal/Drawer: Nueva Caja */}
+      {/* Modal/Drawer: Nueva / Editar Caja */}
       <ResponsiveDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        title="Nueva Caja"
-        description="Creá una caja física para operar turnos y ventas por separado."
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        title={editing ? "Editar Caja" : "Nueva Caja"}
+        description={
+          editing
+            ? "Cambiá el nombre o desactivá la caja. El historial de turnos se conserva."
+            : "Creá una caja física para operar turnos y ventas por separado."
+        }
+        confirmClose={form.formState.isDirty}
       >
-        <form onSubmit={form.handleSubmit(onCreateCashRegister)} className="space-y-4">
-          <div className="flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs font-medium text-blue-700">
-            <Info className="h-4 w-4 shrink-0" />
-            <span>
-              Límite de tu plan: {cashRegisters.length} de {maxCashRegisters} cajas creadas.
-            </span>
-          </div>
+        <form
+          onSubmit={form.handleSubmit(onSubmitCashRegister)}
+          className="space-y-4"
+        >
+          {!editing && (
+            <div className="flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs font-medium text-blue-700">
+              <Info className="h-4 w-4 shrink-0" />
+              <span>
+                Límite de tu plan: {cashRegisters.length} de {maxCashRegisters}{" "}
+                cajas creadas.
+              </span>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <Label htmlFor="cash-register-name">Nombre *</Label>
-              <span className="text-[11px] text-muted-foreground">{nameValue.length} / 80</span>
+              <span className="text-[11px] text-muted-foreground">
+                {nameValue.length} / 80
+              </span>
             </div>
             <Input
               id="cash-register-name"
               maxLength={80}
               placeholder="Ej: Caja Principal, Barra VIP, Terraza"
-              {...form.register('name')}
+              {...form.register("name")}
             />
             {form.formState.errors.name && (
-              <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
+              <p className="text-xs text-destructive">
+                {form.formState.errors.name.message}
+              </p>
             )}
           </div>
 
@@ -441,22 +562,22 @@ export default function CashRegistersPage() {
             <div>
               <p className="text-sm font-semibold">Estado activo</p>
               <p className="text-xs text-muted-foreground">
-                Habilitar para abrir turnos y registrar ventas.
+                {editing?.openShift
+                  ? "Cerrá el turno abierto para poder desactivarla."
+                  : "Habilitar para abrir turnos y registrar ventas."}
               </p>
             </div>
             <Switch
-              checked={form.watch('isActive')}
-              onCheckedChange={(v) => form.setValue('isActive', Boolean(v))}
+              disabled={Boolean(editing?.openShift)}
+              checked={form.watch("isActive")}
+              onCheckedChange={(v) => form.setValue("isActive", Boolean(v))}
             />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-              Cancelar
-            </Button>
+            <DialogCancelButton />
             <Button type="submit" disabled={form.formState.isSubmitting}>
-              <Plus className="mr-1 h-4 w-4" />
-              Crear Caja
+              {editing ? "Guardar Cambios" : "Crear Caja"}
             </Button>
           </div>
         </form>
@@ -466,7 +587,7 @@ export default function CashRegistersPage() {
       <ResponsiveDialog
         open={Boolean(shiftRegister)}
         onOpenChange={(o) => !o && setShiftRegister(null)}
-        title={`Abrir Turno — ${shiftRegister?.name ?? ''}`}
+        title={`Abrir Turno — ${shiftRegister?.name ?? ""}`}
         description="Ingresá el efectivo inicial en caja para comenzar a vender."
         className="sm:max-w-sm"
       >
@@ -482,11 +603,15 @@ export default function CashRegistersPage() {
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setShiftRegister(null)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShiftRegister(null)}
+            >
               Cancelar
             </Button>
             <Button onClick={handleOpenShift} disabled={openingLoading}>
-              {openingLoading ? 'Abriendo...' : 'Abrir Caja e Ingresar'}
+              {openingLoading ? "Abriendo..." : "Abrir Caja e Ingresar"}
             </Button>
           </div>
         </div>
@@ -496,14 +621,14 @@ export default function CashRegistersPage() {
       <ResponsiveDialog
         open={Boolean(movementTarget)}
         onOpenChange={(o) => !o && setMovementTarget(null)}
-        title={`Movimiento de Caja — ${movementTarget?.name ?? ''}`}
+        title={`Movimiento de Caja — ${movementTarget?.name ?? ""}`}
         description="Registrá un ingreso o egreso de efectivo con su motivo."
         className="sm:max-w-sm"
       >
         <form
           onSubmit={(e) => {
-            e.preventDefault();
-            void submitMovement();
+            e.preventDefault()
+            void submitMovement()
           }}
           className="space-y-4"
         >
@@ -512,8 +637,8 @@ export default function CashRegistersPage() {
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  ['in', 'Ingreso (+)'],
-                  ['out', 'Egreso (−)'],
+                  ["in", "Ingreso (+)"],
+                  ["out", "Egreso (−)"],
                 ] as const
               ).map(([t, lbl]) => (
                 <button
@@ -521,10 +646,10 @@ export default function CashRegistersPage() {
                   type="button"
                   onClick={() => setMovementType(t)}
                   className={cn(
-                    'h-10 rounded-xl border text-xs font-semibold transition-colors',
+                    "h-10 rounded-xl border text-xs font-semibold transition-colors",
                     movementType === t
-                      ? 'border-primary bg-accent text-primary'
-                      : 'border-border bg-background text-muted-foreground',
+                      ? "border-primary bg-accent text-primary"
+                      : "border-border bg-background text-muted-foreground"
                   )}
                 >
                   {lbl}
@@ -559,11 +684,15 @@ export default function CashRegistersPage() {
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setMovementTarget(null)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setMovementTarget(null)}
+            >
               Cancelar
             </Button>
             <Button type="submit" disabled={movementLoading}>
-              {movementLoading ? 'Guardando...' : 'Registrar'}
+              {movementLoading ? "Guardando..." : "Registrar"}
             </Button>
           </div>
         </form>
@@ -574,15 +703,15 @@ export default function CashRegistersPage() {
         open={Boolean(closeTarget)}
         onOpenChange={(o) => {
           if (!o) {
-            setCloseTarget(null);
-            setClosedResult(null);
+            setCloseTarget(null)
+            setClosedResult(null)
           }
         }}
-        title={`Cerrar Caja — ${closeTarget?.name ?? ''}`}
+        title={`Cerrar Caja — ${closeTarget?.name ?? ""}`}
         description={
           closeSummary?.blindCount
-            ? 'Arqueo ciego: contá el efectivo físico e ingresá el monto declarado.'
-            : 'Revisá el resumen del turno y declarará el efectivo contado.'
+            ? "Arqueo ciego: contá el efectivo físico e ingresá el monto declarado."
+            : "Revisá el resumen del turno y declarará el efectivo contado."
         }
         className="sm:max-w-md"
       >
@@ -591,19 +720,23 @@ export default function CashRegistersPage() {
             <div className="space-y-2 rounded-xl border border-border bg-secondary/40 p-4 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Esperado:</span>
-                <span className="font-semibold">{formatARS(Number(closedResult.expectedCash))}</span>
+                <span className="font-semibold">
+                  {formatARS(Number(closedResult.expectedCash))}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Declarado:</span>
-                <span className="font-semibold">{formatARS(Number(closedResult.declaredCash))}</span>
+                <span className="font-semibold">
+                  {formatARS(Number(closedResult.declaredCash))}
+                </span>
               </div>
               <div className="flex justify-between border-t border-border pt-2 font-bold">
                 <span>Diferencia:</span>
                 <span
                   className={cn(
                     Number(closedResult.cashDifference) === 0
-                      ? 'text-emerald-600'
-                      : 'text-destructive',
+                      ? "text-emerald-600"
+                      : "text-destructive"
                   )}
                 >
                   {formatARS(Number(closedResult.cashDifference))}
@@ -614,8 +747,8 @@ export default function CashRegistersPage() {
               <Button
                 type="button"
                 onClick={() => {
-                  setCloseTarget(null);
-                  setClosedResult(null);
+                  setCloseTarget(null)
+                  setClosedResult(null)
                 }}
               >
                 Listo
@@ -625,8 +758,8 @@ export default function CashRegistersPage() {
         ) : (
           <form
             onSubmit={(e) => {
-              e.preventDefault();
-              void submitCloseShift();
+              e.preventDefault()
+              void submitCloseShift()
             }}
             className="space-y-4"
           >
@@ -641,7 +774,9 @@ export default function CashRegistersPage() {
                   <span>{formatARS(closeSummary.cashSales ?? 0)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Ingresos / Egresos</span>
+                  <span className="text-muted-foreground">
+                    Ingresos / Egresos
+                  </span>
                   <span>
                     +{formatARS(closeSummary.movementsIn ?? 0)} / −
                     {formatARS(closeSummary.movementsOut ?? 0)}
@@ -682,11 +817,15 @@ export default function CashRegistersPage() {
             </div>
 
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setCloseTarget(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCloseTarget(null)}
+              >
                 Cancelar
               </Button>
               <Button type="submit" disabled={closeLoading || !closeSummary}>
-                {closeLoading ? 'Cerrando...' : 'Confirmar Cierre'}
+                {closeLoading ? "Cerrando..." : "Confirmar Cierre"}
               </Button>
             </div>
           </form>
@@ -698,10 +837,11 @@ export default function CashRegistersPage() {
         onOpenChange={(o) => !o && setPinAction(null)}
         title="Autorizar operación de caja"
         onAuthorize={(auth) =>
-          pinAction === 'movement' ? submitMovement(auth) : submitCloseShift(auth)
+          pinAction === "movement"
+            ? submitMovement(auth)
+            : submitCloseShift(auth)
         }
       />
     </PosShell>
-  );
+  )
 }
-

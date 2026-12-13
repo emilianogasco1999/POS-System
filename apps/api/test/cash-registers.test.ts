@@ -5,6 +5,7 @@ import {
   PASSWORD,
   createTenant,
   loginOperator,
+  openShiftFor,
   resetDatabase,
   type TenantFixture,
 } from './helpers.js';
@@ -69,6 +70,21 @@ describe('Bar -> CashRegister contract', () => {
       .patch(`/api/cash-registers/${b.cashRegisterId}`)
       .send({ name: 'Intruso' });
     expect(foreign.status).toBe(404);
+  });
+
+  it('does not deactivate a cash register that has an open shift, but still renames it', async () => {
+    const agent = await loginOperator(app, a);
+    await openShiftFor(a);
+
+    const blocked = await agent.patch(`/api/cash-registers/${a.cashRegisterId}`).send({ isActive: false });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.code).toBe('CASH_REGISTER_HAS_OPEN_SHIFT');
+    const stillActive = await prisma.cashRegister.findUniqueOrThrow({ where: { id: a.cashRegisterId } });
+    expect(stillActive.isActive).toBe(true);
+
+    const renamed = await agent.patch(`/api/cash-registers/${a.cashRegisterId}`).send({ name: 'Caja Barra' });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.data.name).toBe('Caja Barra');
   });
 
   it('exposes maxCashRegisters (and not maxBars) in tenant login and /me', async () => {

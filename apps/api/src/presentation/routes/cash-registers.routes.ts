@@ -116,6 +116,16 @@ cashRegistersRouter.patch(
   const existing = await prisma.cashRegister.findFirst({ where: { id, tenantId: req.tenantId } });
   if (!existing) throw new AppError(404, 'Cash register not found');
 
+  if (req.body.isActive === false && existing.isActive) {
+    const openShift = await prisma.cashShift.findFirst({
+      where: { tenantId: req.tenantId, cashRegisterId: id, status: 'open' },
+      select: { id: true },
+    });
+    if (openShift) {
+      throw new AppError(409, 'Close the open shift before deactivating this cash register', 'CASH_REGISTER_HAS_OPEN_SHIFT');
+    }
+  }
+
   const updated = await prisma.cashRegister.update({
     where: { id },
     data: req.body,

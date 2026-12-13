@@ -1,10 +1,14 @@
 import { Router, type Router as ExpressRouter } from 'express';
+import type { Prisma } from '@prisma/client';
 import {
   acceptIncomingOrderSchema,
   chargeOrderSchema,
   listIncomingOrdersQuerySchema,
+  listWebOrderHistoryQuerySchema,
   rejectIncomingOrderSchema,
+  type WebOrderHistoryStatus,
 } from '@tano/shared';
+import { businessDayRange } from '../../domain/business-day.js';
 import { chargeOpenOrder } from '../../application/qr-payments.js';
 import { normalizeItemNote } from '../../domain/order.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
@@ -54,6 +58,94 @@ webOrdersRouter.get('/', requirePermission('web_orders.view'), async (req, res) 
   });
 
   res.json({ data: orders });
+});
+
+/** Cancelled web orders: no shift means it was rejected while pending; a shift means a paid sale was voided. */
+function webStatusOf(order: { status: string; cashShiftId: number | null }): WebOrderHistoryStatus {
+  if (order.status === 'pending') return 'pending';
+  if (order.status === 'open') return 'accepted';
+  if (order.status === 'paid') return 'paid';
+  return order.cashShiftId === null ? 'rejected' : 'voided';
+}
+
+function historyStateWhere(status: WebOrderHistoryStatus): Prisma.OrderWhereInput {
+  switch (status) {
+    case 'pending':
+      return { status: 'pending' };
+    case 'accepted':
+      return { status: 'open' };
+    case 'paid':
+      return { status: 'paid' };
+    case 'rejected':
+      return { status: 'cancelled', cashShiftId: null };
+    case 'voided':
+      return { status: 'cancelled', cashShiftId: { not: null } };
+  }
+}
+
+/**
+ * @openapi
+ * /api/web-orders/history:
+ *   get:
+ *     tags: [Web orders]
+ *     summary: Every web order (any state), newest first, filtered and paginated
+ *     parameters:
+ *       - in: query
+ *         name: fulfillment
+ *         schema: { type: string, enum: [pickup, delivery] }
+ *       - in: query
+ *         name: status
+ *         schema: { type: string, enum: [pending, accepted, paid, rejected, voided] }
+ *       - in: query
+ *         name: from
+ *         description: First business day (YYYY-MM-DD, 06:00 to 06:00)
+ *         schema: { type: string }
+ *       - in: query
+ *         name: to
+ *         description: Last business day (YYYY-MM-DD)
+ *         schema: { type: string }
+ *       - in: query
+ *         name: page
+ *         schema: { type: integer, minimum: 1 }
+ *       - in: query
+ *         name: pageSize
+ *         schema: { type: integer, minimum: 1, maximum: 100 }
+ *     responses:
+ *       200:
+ *         description: Web orders with items, a derived webStatus and pagination meta
+ */
+webOrdersRouter.get('/history', requirePermission('web_orders.view'), async (req, res) => {
+  const query = listWebOrderHistoryQuerySchema.safeParse(req.query);
+  if (!query.success) throw new AppError(400, 'Invalid history filters');
+  const { fulfillment, status, from, to, page, pageSize } = query.data;
+
+  const createdAt: Prisma.DateTimeFilter = {};
+  if (from) createdAt.gte = businessDayRange(from).start;
+  if (to) createdAt.lt = businessDayRange(to).end;
+
+  const where: Prisma.OrderWhereInput = {
+    tenantId: req.tenantId,
+    channel: 'web',
+    ...(fulfillment ? { fulfillment } : {}),
+    ...(status ? historyStateWhere(status) : {}),
+    ...(from || to ? { createdAt } : {}),
+  };
+
+  const [total, orders] = await Promise.all([
+    prisma.order.count({ where }),
+    prisma.order.findMany({
+      where,
+      include: webOrderInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+
+  res.json({
+    data: orders.map((order) => ({ ...order, webStatus: webStatusOf(order) })),
+    meta: { total, page, pageSize },
+  });
 });
 
 /**

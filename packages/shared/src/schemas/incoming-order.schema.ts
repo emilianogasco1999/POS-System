@@ -5,6 +5,20 @@ export const listIncomingOrdersQuerySchema = z.object({
   status: z.enum(['pending', 'open']).optional(),
 });
 
+export const WEB_ORDER_HISTORY_STATUS = ['pending', 'accepted', 'paid', 'rejected', 'voided'] as const;
+export type WebOrderHistoryStatus = (typeof WEB_ORDER_HISTORY_STATUS)[number];
+
+const businessDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
+
+export const listWebOrderHistoryQuerySchema = z.object({
+  fulfillment: z.enum(['pickup', 'delivery']).optional(),
+  status: z.enum(WEB_ORDER_HISTORY_STATUS).optional(),
+  from: businessDay.optional(),
+  to: businessDay.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export const acceptIncomingOrderSchema = z.object({
   cashRegisterId: z.number().int().positive(),
 });
@@ -18,6 +32,7 @@ export const chargeIncomingOrderSchema = z.object({
   cashReceived: z.number().nonnegative().optional(),
 });
 
+export type ListWebOrderHistoryQuery = z.infer<typeof listWebOrderHistoryQuerySchema>;
 export type ListIncomingOrdersQuery = z.infer<typeof listIncomingOrdersQuerySchema>;
 export type AcceptIncomingOrderInput = z.infer<typeof acceptIncomingOrderSchema>;
 export type RejectIncomingOrderInput = z.infer<typeof rejectIncomingOrderSchema>;

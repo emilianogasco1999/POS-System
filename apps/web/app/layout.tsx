@@ -28,7 +28,7 @@ export default function RootLayout({
       <body>
         <ThemeSync />
         {children}
-        <Toaster richColors position="top-right" />
+        <Toaster richColors closeButton position="bottom-center" duration={3500} />
       </body>
     </html>
   );

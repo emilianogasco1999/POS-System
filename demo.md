@@ -1,6 +1,6 @@
 # Tano: guía de la demo
 
-Qué hace el sistema hoy, qué incluye cada plan, qué no hace todavía y con qué usuarios recorrerlo. Estado: 2026-12-13, `main`.
+Qué hace el sistema hoy, qué incluye cada plan, qué no hace todavía y con qué usuarios recorrerlo. Estado: 2026-12-14, `main`.
 
 ## 1. Cómo se entra
 
@@ -22,12 +22,12 @@ Qué hace el sistema hoy, qué incluye cada plan, qué no hace todavía y con qu
 | QR de Mercado Pago | Cobro con un QR por el monto exacto, que se confirma solo. Requiere vincular la cuenta de Mercado Pago en Configuración. |
 | Ticket | Impresión y reimpresión del ticket de la venta. |
 | Anulación con PIN | Anular una venta; si el perfil no tiene permiso, un supervisor la autoriza con su PIN. |
-| Cajas y turnos | Apertura y cierre de caja con arqueo ciego (el cajero cuenta sin ver el monto esperado), e ingresos y egresos de efectivo. Las cajas se renombran y se activan o desactivan (no se puede desactivar una con turno abierto). |
+| Cajas y turnos | Apertura y cierre de caja con arqueo ciego: el cajero ve lo cobrado por transferencia, tarjeta y QR, pero no el efectivo ni el monto esperado. Quien tiene el permiso "Ver monto esperado" ve el resumen completo con el desglose por medio de pago. Al abrir se puede indicar la hora de fin de la jornada: un aviso (informativo, no cierra la caja) recuerda cerrar el turno y las cajas con jornada vencida se marcan en rojo. Ingresos y egresos de efectivo. Las cajas se renombran y se activan o desactivan (no se puede desactivar una con turno abierto). |
 | Historial de turnos | Turnos cerrados con esperado, declarado y diferencia (faltante, sobrante o exacto). En el detalle: ventas por medio de pago y movimientos. |
 | Reporte del día | Ventas por jornada (de 06:00 a 06:00): total, cantidad de ventas, ticket promedio, totales por medio de pago y los 10 productos más vendidos. |
 | Carta QR pública | Carta en `/m/<slug>` con un QR para imprimir y poner en las mesas. |
 | Pedidos por WhatsApp | El cliente arma su pedido en la carta y lo envía por WhatsApp; el pedido llega a "Pedidos web". |
-| Bandeja de pedidos web | Lista compacta con filtros por tipo (retiro o delivery) y estado; el bar acepta o rechaza cada pedido y los aceptados se cobran como cualquier venta. La pestaña "Historial" muestra todos los pedidos con filtros y fechas. |
+| Bandeja de pedidos web | Lista compacta con filtros por tipo (retiro o delivery) y estado; el bar acepta o rechaza cada pedido y los aceptados se cobran como cualquier venta. Cada pedido se puede modificar (cantidades, quitar, cambiar o agregar productos) y tiene un botón de WhatsApp para hablar con el cliente con el mensaje ya escrito. Un aviso no modal avisa de los pedidos nuevos sin interrumpir la tarea. La pestaña "Historial" muestra todos los pedidos con filtros y fechas. |
 | Avisos y formularios | Los avisos aparecen abajo y se cierran con una X. Cerrar un formulario con datos sin guardar pide confirmación. |
 
 ### Plan Premium

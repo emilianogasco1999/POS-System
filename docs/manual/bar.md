@@ -83,7 +83,7 @@ Cada persona del bar tiene un **perfil** con un **rol**. El rol define qué opci
 |---|---|---|
 | **Administrador** | Dueño o responsable | Todo, incluido gestionar usuarios, roles, cajas y configuración. No se puede quitar ni limitar. |
 | **Encargado** | Quien supervisa el turno | Vender, anular, descuentos, abrir y cerrar caja viendo el esperado, registrar ingresos y egresos, editar el catálogo, decidir pedidos web, ver reportes. En Premium: mesas, cuentas y comandas. |
-| **Cajero** | Quien cobra en el mostrador | Vender, anular y reimprimir tickets, abrir y cerrar caja (arqueo ciego), ver el catálogo y decidir pedidos web. |
+| **Cajero** | Quien cobra en el mostrador | Vender, anular y reimprimir tickets, abrir y cerrar caja con arqueo ciego (ve lo cobrado por transferencia, tarjeta y QR, pero no el efectivo esperado), ver el catálogo y decidir pedidos web. |
 | **Mozo** *(Premium)* | Atiende el salón | Abrir mesas, mover consumos, dividir cuentas, ver el catálogo y marcar ítems como entregados. |
 | **Barra** *(Premium)* | Prepara bebidas | Ver la pantalla de comandas de barra y marcar ítems listos. |
 | **Cocina** *(Premium)* | Prepara comidas | Ver la pantalla de comandas de cocina y marcar ítems listos. |
@@ -184,7 +184,8 @@ En el plan Estándar, las opciones Premium aparecen con un candado.
 **Figura 6.4 – Abrir turno.**
 
 1. Escribí el **efectivo inicial** que hay en la caja (el "cambio" con el que arrancás).
-2. Hacé clic en **Abrir Caja e Ingresar**. Vas a pasar directo a la pantalla de venta.
+2. Si querés, indicá la hora en que termina tu jornada en **Mi jornada termina a las**. Es opcional y es solo un recordatorio: no cierra la caja (ver [Aviso de fin de jornada](#aviso-de-fin-de-jornada)). La hora es la de Buenos Aires; si ya pasó, se toma la de mañana.
+3. Hacé clic en **Abrir Caja e Ingresar**. Vas a pasar directo a la pantalla de venta.
 
 ### Tarjeta de una caja con turno abierto
 
@@ -195,6 +196,8 @@ En el plan Estándar, las opciones Premium aparecen con un candado.
 1. **Entrar a Caja**: vuelve a la pantalla de venta de ese turno.
 2. **Movimiento**: registra un ingreso o egreso de efectivo.
 3. **Cerrar**: cierra el turno con arqueo.
+
+Si el turno tiene hora de fin, la tarjeta la muestra: **Termina a las HH:MM**, o **Jornada vencida** en rojo cuando ya pasó (ver [Aviso de fin de jornada](#aviso-de-fin-de-jornada)).
 
 ### Registrar un ingreso o egreso de efectivo
 
@@ -213,31 +216,62 @@ Sirve para dejar asentada plata que entra o sale de la caja sin ser una venta (p
 
 Al cerrar, el cajero cuenta el efectivo y declara cuánto hay. El sistema lo compara con lo esperado y muestra la diferencia.
 
-**Cierre ciego (Cajero).** El cajero **no ve** cuánto efectivo debería haber, para que cuente de verdad.
+No se puede cerrar un turno que tiene pedidos abiertos o pendientes: primero hay que cobrarlos, anularlos o rechazarlos.
+
+**Cierre ciego (Cajero).** El cajero ve lo que se cobró por medios digitales, para saber qué debería figurar en transferencias, tarjeta y QR, pero **no ve** el efectivo vendido ni cuánto efectivo debería haber, para que cuente de verdad.
 
 ![Cierre de caja ciego](img/bar-turno-5-cierre-ciego.png)
 
 **Figura 6.7 – Cierre ciego (rol Cajero).**
 
-1. Contá el efectivo y escribilo en **Efectivo contado**.
-2. Agregá **notas** si hay algo para aclarar (opcional).
-3. Hacé clic en **Confirmar Cierre**.
+1. **Cobrado en el turno por medios digitales**: lo cobrado por Transferencia, Tarjeta, QR y QR Mercado Pago. El efectivo no aparece.
+2. Contá el efectivo y escribilo en **Efectivo contado**.
+3. Agregá **notas** si hay algo para aclarar (opcional).
+4. Hacé clic en **Confirmar Cierre**.
 
-**Cierre con esperado (Administrador y Encargado).** Quienes tienen el permiso de ver el monto esperado lo ven antes de declarar.
+**Cierre con esperado (Administrador y Encargado).** Quienes tienen el permiso "Ver monto esperado" ven el resumen completo antes de declarar.
 
 ![Cierre de caja con efectivo esperado](img/bar-turno-3-cierre.png)
 
 **Figura 6.8 – Cierre viendo el esperado.**
 
-1. Escribí el **efectivo contado**.
-2. Agregá **notas** (opcional).
-3. Hacé clic en **Confirmar Cierre**.
+1. **Resumen del efectivo**: caja inicial, ventas en efectivo, ingresos y egresos, y el **efectivo esperado**.
+2. **Ventas del turno por medio de pago**: efectivo, transferencia, tarjeta, QR y QR Mercado Pago. Solo el efectivo entra en el efectivo esperado; el resto es informativo.
+3. Escribí el **efectivo contado**.
+4. Agregá **notas** (opcional).
+5. Hacé clic en **Confirmar Cierre**.
+
+> **Para que el cajero vea todo.** Si el bar prefiere que el Cajero cierre con el esperado a la vista, se le activa el permiso **Ver monto esperado (arqueo no ciego)** en [Equipo y roles](#11-equipo-y-roles).
 
 ![Resultado del cierre](img/bar-turno-4-resultado.png)
 
-**Figura 6.9 – Resultado del cierre.** Muestra lo esperado, lo declarado y la **diferencia** (faltante, sobrante o exacto).
+**Figura 6.9 – Resultado del cierre.** Muestra lo esperado, lo declarado y la **diferencia** (faltante, sobrante o exacto). Lo ve cualquier rol, también el Cajero, una vez cerrado el turno.
 
 1. **Listo**: cierra el aviso. El turno queda guardado en el [historial](#9-historial-de-turnos).
+
+### Aviso de fin de jornada
+
+Si al abrir el turno indicaste a qué hora termina tu jornada, el sistema te lo recuerda para que el turno no quede abierto de más. **Es solo informativo: nunca cierra la caja ni bloquea la venta.**
+
+![Aviso de fin de jornada próximo](img/bar-turno-6-aviso-jornada.png)
+
+**Figura 6.10 – Aviso 15 minutos antes de la hora de fin.** Aparece en todas las pantallas de la caja, debajo del encabezado.
+
+1. El mensaje indica la hora y cuántos minutos faltan.
+2. **Ir a cajas**: lleva a la lista de cajas para cerrar el turno.
+
+![Aviso de jornada vencida](img/bar-turno-8-aviso-vencido.png)
+
+**Figura 6.11 – Aviso cuando la hora ya pasó.** Se vuelve rojo y queda fijo hasta que se cierra el turno.
+
+1. El mensaje avisa que la jornada terminó y pide cerrar la caja.
+
+![Caja con la jornada vencida](img/bar-turno-7-jornada-vencida.png)
+
+**Figura 6.12 – Caja con la jornada vencida en la lista de cajas.** Sirve para que el encargado detecte turnos que quedaron abiertos.
+
+1. **Jornada vencida**: indica a qué hora debía terminar el turno.
+2. **Cerrar**: cierra el turno.
 
 ---
 
@@ -253,6 +287,8 @@ Al cerrar, el cajero cuenta el efectivo y declara cuánto hay. El sistema lo com
 ![Pantalla de venta](img/bar-caja-1-venta.png)
 
 **Figura 7.1 – Pantalla de venta.**
+
+La pantalla ocupa todo el alto del dispositivo: la lista de productos y el pedido en curso se desplazan por separado, así el botón **Cobrar** siempre queda a la vista.
 
 1. **Buscá** el producto escribiendo parte del nombre.
 2. Tocá el **producto** para sumarlo al pedido.
@@ -374,7 +410,7 @@ La pantalla de venta se adapta al celular: el catálogo se muestra en tarjetas y
 
 ![Elegir categoría con buscador](img/bar-productos-3-categoria-busqueda.png)
 
-**Figura 8.4 – El selector de categoría tiene buscador.**
+**Figura 8.4 – El selector de categoría tiene buscador.** La lista se despliega flotando sobre el formulario, así no hace falta desplazarse aunque haya muchas categorías.
 
 1. Escribí parte del nombre de la categoría.
 2. Elegí la categoría de la lista.
@@ -582,9 +618,11 @@ Permite cobrar con un QR por el monto exacto de cada venta, con confirmación au
 1. **Activos**: pedidos pendientes y aceptados por cobrar.
 2. Filtro por tipo: **Todos**, **Retiro** o **Delivery**.
 3. Filtro por estado: **Todos**, **Pendientes** o **Aceptados**.
-4. **Rechazar** un pedido pendiente.
-5. **Aceptar** un pedido pendiente.
-6. **Cobrar** un pedido ya aceptado.
+4. **WhatsApp**: abre un chat con el cliente con el mensaje ya escrito (ver [Hablar con el cliente](#hablar-con-el-cliente-por-whatsapp)).
+5. **Modificar**: cambia los productos del pedido (ver [Modificar un pedido](#modificar-un-pedido)).
+6. **Rechazar** un pedido pendiente.
+7. **Aceptar** un pedido pendiente.
+8. **Cobrar** un pedido ya aceptado.
 
 Al tocar un pedido se despliega su detalle: teléfono, ítems con sus notas y el total.
 
@@ -629,6 +667,54 @@ Al tocar un pedido se despliega su detalle: teléfono, ítems con sus notas y el
 **Figura 14.6 – Historial.**
 
 1. **Historial**: todos los pedidos con su estado (*Pendiente*, *Aceptado*, *Cobrado*, *Rechazado*, *Anulado*), con filtros por tipo, estado y fechas.
+
+### Modificar un pedido
+
+Sirve para ajustar un pedido pendiente o aceptado antes de cobrarlo, por ejemplo cuando un producto se quedó sin stock. Requiere el permiso "Aceptar o rechazar pedido".
+
+![Modificar un pedido](img/bar-pedidos-7-modificar.png)
+
+**Figura 14.7 – Modificar pedido.**
+
+1. **−** y **+**: bajan o suben la cantidad de ese producto. Con cantidad cero el producto queda quitado del pedido.
+2. **⇄**: cambia ese producto por otro y conserva la cantidad.
+3. **Papelera**: elimina el producto del pedido. El producto queda tachado y el botón pasa a ser un **+** que lo restaura.
+4. **Nota**: agrega o corrige la nota del producto (por ejemplo, "bien frías").
+5. **Agregar producto**: suma otro producto al pedido.
+6. **Guardar cambios**: se habilita cuando hay algo para guardar y el pedido conserva al menos un producto. El total se recalcula y aparece el aviso "Pedido #N actualizado".
+
+Los productos agregados se cobran al **precio actual** de la carta, y el **Nuevo total** del diálogo muestra cómo queda el pedido. No se puede modificar un pedido que ya no está activo ni uno con un pago de Mercado Pago en curso.
+
+![Agregar un producto al pedido](img/bar-pedidos-8-agregar.png)
+
+**Figura 14.8 – Agregar o cambiar un producto.** La lista se despliega por encima del formulario y se puede buscar.
+
+1. Escribí parte del nombre del producto.
+2. Elegí el producto de la lista.
+
+> El sistema no le avisa al cliente que su pedido cambió. Conviene comunicárselo por WhatsApp.
+
+### Hablar con el cliente por WhatsApp
+
+El botón **WhatsApp** de cada pedido abre un chat con el teléfono que dejó el cliente, con el mensaje ya escrito:
+
+- Delivery: *"Hola, me comunico por el pedido #618 que contiene 2 x Jarra 1 L, hacia la dirección Belgrano 500."*
+- Retiro: *"Hola, me comunico por el pedido #618 que contiene 2 x Jarra 1 L, para retirar en el local."*
+
+El botón no aparece si el pedido no tiene un teléfono utilizable. El mensaje se puede editar antes de enviarlo.
+
+### Aviso de pedido nuevo
+
+Cuando entra un pedido mientras trabajás en el sistema, aparece un aviso en el centro de la pantalla. **No interrumpe lo que estás haciendo**: no tapa la pantalla ni te saca del formulario o la venta en curso.
+
+![Aviso de pedido nuevo](img/bar-pedidos-9-alerta.png)
+
+**Figura 14.9 – Aviso de pedido nuevo.**
+
+1. **Seguir**: cierra el aviso y seguís con tu tarea. El pedido queda en la bandeja.
+2. **Ver pedido**: lleva a la bandeja de Pedidos web.
+
+El aviso se actualiza solo: el sistema consulta los pedidos nuevos cada 10 segundos, sin recargar la página.
 
 ---
 

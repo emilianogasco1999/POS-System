@@ -2,9 +2,11 @@
 
 import { useState, type ReactNode } from 'react';
 import type { WebOrderHistoryStatus } from '@tano/shared';
-import { Bike, ChevronRight, MapPin, Phone, ShoppingBag } from 'lucide-react';
+import { Bike, ChevronRight, MapPin, MessageCircle, Pencil, Phone, ShoppingBag } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { formatARS } from '@/core/store/pos.store';
+import { buildContactUrl } from '@/lib/whatsapp';
 import { cn } from '@/lib/utils';
 
 export interface WebOrder {
@@ -146,5 +148,32 @@ export function WebOrderRow({ order, actions, showDate = false }: WebOrderRowPro
         </div>
       )}
     </li>
+  );
+}
+
+/** Opens WhatsApp on the customer's number with the predefined opener; hidden without a usable phone. */
+export function WhatsAppButton({ order }: { order: WebOrder }) {
+  const url = buildContactUrl(order);
+  if (!url) return null;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`WhatsApp al cliente del pedido #${order.ticketNumber}`}
+      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+    >
+      <MessageCircle className="h-4 w-4" />
+      <span className="hidden sm:inline">WhatsApp</span>
+    </a>
+  );
+}
+
+export function EditOrderButton({ order, disabled, onEdit }: { order: IncomingOrder; disabled?: boolean; onEdit: (order: IncomingOrder) => void }) {
+  return (
+    <Button variant="outline" size="sm" disabled={disabled} onClick={() => onEdit(order)}>
+      <Pencil className="mr-1 h-3.5 w-3.5" />
+      Modificar
+    </Button>
   );
 }

@@ -27,6 +27,23 @@ export const rejectIncomingOrderSchema = z.object({
   reason: z.string().trim().max(255).optional().nullable(),
 });
 
+/**
+ * Edits the lines of an incoming web order (pending or accepted). Each entry targets an existing
+ * line by id; quantity 0 removes it. Lines left out are kept as they are. At least one line must remain.
+ */
+export const updateIncomingOrderItemsSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.number().int().positive(),
+        quantity: z.number().int().min(0).max(999),
+        note: z.string().trim().max(255).optional().nullable(),
+      }),
+    )
+    .min(1)
+    .max(100),
+});
+
 export const chargeIncomingOrderSchema = z.object({
   paymentMethod: z.enum(PAYMENT_METHOD),
   cashReceived: z.number().nonnegative().optional(),
@@ -36,4 +53,5 @@ export type ListWebOrderHistoryQuery = z.infer<typeof listWebOrderHistoryQuerySc
 export type ListIncomingOrdersQuery = z.infer<typeof listIncomingOrdersQuerySchema>;
 export type AcceptIncomingOrderInput = z.infer<typeof acceptIncomingOrderSchema>;
 export type RejectIncomingOrderInput = z.infer<typeof rejectIncomingOrderSchema>;
+export type UpdateIncomingOrderItemsInput = z.infer<typeof updateIncomingOrderItemsSchema>;
 export type ChargeIncomingOrderInput = z.infer<typeof chargeIncomingOrderSchema>;

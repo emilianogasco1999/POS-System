@@ -5,7 +5,13 @@ import type { PaymentMethod } from '@tano/shared';
 import { toast } from 'sonner';
 import { MpQrDialog } from '@/components/pos/mp-qr-dialog';
 import { PosShell } from '@/components/layout/pos-shell';
-import { WebOrderRow, type IncomingOrder } from '@/components/pos/web-order-row';
+import { EditWebOrderDialog, type OrderItemEdit } from '@/components/pos/edit-web-order-dialog';
+import {
+  EditOrderButton,
+  WebOrderRow,
+  WhatsAppButton,
+  type IncomingOrder,
+} from '@/components/pos/web-order-row';
 import { FULFILLMENT_OPTIONS, Segmented, type FulfillmentFilter } from '@/components/pos/web-orders-filters';
 import { WebOrdersHistory } from '@/components/pos/web-orders-history';
 import { Button } from '@/components/ui/button';
@@ -71,6 +77,7 @@ export default function IncomingOrdersPage() {
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [cashReceived, setCashReceived] = useState('');
 
+  const [editTarget, setEditTarget] = useState<IncomingOrder | null>(null);
   const [mpEnabled, setMpEnabled] = useState(false);
   const [mpTarget, setMpTarget] = useState<{ order: IncomingOrder; payment: MpPayment | null } | null>(
     null,
@@ -169,6 +176,22 @@ export default function IncomingOrdersPage() {
     }
   };
 
+  const saveEdit = async (order: IncomingOrder, items: OrderItemEdit[]) => {
+    setBusyId(order.id);
+    try {
+      await apiClient.patch(`/api/web-orders/${order.id}/items`, { items });
+      toast.success(`Pedido #${order.ticketNumber} actualizado`);
+      setEditTarget(null);
+      await load();
+    } catch (err) {
+      setEditTarget(null);
+      if (isConflict(err)) await handleConflict(errorMessage(err, 'El pedido ya no se puede modificar'));
+      else toast.error(errorMessage(err, 'No se pudo modificar el pedido'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const confirmCharge = async () => {
     if (!chargeTarget) return;
     if (method === 'mp_qr') {
@@ -256,7 +279,13 @@ export default function IncomingOrdersPage() {
                           key={order.id}
                           order={order}
                           actions={
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
+                              <WhatsAppButton order={order} />
+                              <EditOrderButton
+                                order={order}
+                                disabled={busyId === order.id || !canDecide}
+                                onEdit={setEditTarget}
+                              />
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -297,17 +326,25 @@ export default function IncomingOrdersPage() {
                           key={order.id}
                           order={order}
                           actions={
-                            <Button
-                              size="sm"
-                              disabled={busyId === order.id || !canCharge}
-                              onClick={() => {
-                                setMethod('cash');
-                                setCashReceived('');
-                                setChargeTarget(order);
-                              }}
-                            >
-                              Cobrar
-                            </Button>
+                            <div className="flex flex-wrap gap-2">
+                              <WhatsAppButton order={order} />
+                              <EditOrderButton
+                                order={order}
+                                disabled={busyId === order.id || !canDecide}
+                                onEdit={setEditTarget}
+                              />
+                              <Button
+                                size="sm"
+                                disabled={busyId === order.id || !canCharge}
+                                onClick={() => {
+                                  setMethod('cash');
+                                  setCashReceived('');
+                                  setChargeTarget(order);
+                                }}
+                              >
+                                Cobrar
+                              </Button>
+                            </div>
                           }
                         />
                       ))}
@@ -319,6 +356,13 @@ export default function IncomingOrdersPage() {
           </>
         )}
       </div>
+
+      <EditWebOrderDialog
+        order={editTarget}
+        saving={busyId !== null}
+        onClose={() => setEditTarget(null)}
+        onSave={(order, items) => void saveEdit(order, items)}
+      />
 
       <ResponsiveDialog
         open={Boolean(acceptTarget)}

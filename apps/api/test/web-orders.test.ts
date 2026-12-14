@@ -223,3 +223,142 @@ describe('HU-2.3 incoming web orders', () => {
     }
   });
 });
+
+describe('editing incoming web orders', () => {
+  async function addLine(tenant: TenantFixture, orderId: number, name: string, unitPrice: number, quantity: number) {
+    return prisma.orderItem.create({
+      data: {
+        tenantId: tenant.tenantId,
+        orderId,
+        productId: tenant.productId,
+        productNameSnapshot: name,
+        unitPrice,
+        quantity,
+        subtotal: unitPrice * quantity,
+        station: 'bar',
+      },
+    });
+  }
+
+  it('changes a quantity and a note on a pending order and recalculates the total', async () => {
+    const order = await createWebOrder(a, 2000); // 2 x 1000
+    const extra = await addLine(a, order.id, 'Papas', 500, 1);
+    await prisma.order.update({ where: { id: order.id }, data: { totalAmount: 2500 } });
+    const [beer] = await prisma.orderItem.findMany({ where: { orderId: order.id }, orderBy: { id: 'asc' } });
+    const agent = await loginOperator(app, a);
+
+    const res = await agent
+      .patch(`/api/web-orders/${order.id}/items`)
+      .send({ items: [{ id: beer!.id, quantity: 1, note: 'con hielo' }] });
+
+    expect(res.status).toBe(200);
+    expect(Number(res.body.data.totalAmount)).toBe(1500);
+    const lines = await prisma.orderItem.findMany({ where: { orderId: order.id }, orderBy: { id: 'asc' } });
+    expect(lines.map((l) => [l.id, l.quantity, Number(l.subtotal), l.note])).toEqual([
+      [beer!.id, 1, 1000, 'con hielo'],
+      [extra.id, 1, 500, null],
+    ]);
+    const row = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(Number(row.totalAmount)).toBe(1500);
+    expect(row.status).toBe('pending');
+  });
+
+  it('removes a line with quantity 0 and keeps the snapshot price of the others', async () => {
+    const order = await createWebOrder(a, 2000);
+    const extra = await addLine(a, order.id, 'Papas', 500, 2);
+    await prisma.order.update({ where: { id: order.id }, data: { totalAmount: 3000 } });
+    // The catalog price changed after the customer ordered: the line keeps what was shown.
+    await prisma.product.update({ where: { id: a.productId }, data: { price: 9999 } });
+    const [beer] = await prisma.orderItem.findMany({ where: { orderId: order.id }, orderBy: { id: 'asc' } });
+    const agent = await loginOperator(app, a);
+
+    const res = await agent.patch(`/api/web-orders/${order.id}/items`).send({ items: [{ id: beer!.id, quantity: 0 }] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.items.map((i: { id: number }) => i.id)).toEqual([extra.id]);
+    expect(Number(res.body.data.totalAmount)).toBe(1000);
+  });
+
+  it('edits an accepted (open) order too', async () => {
+    const order = await createWebOrder(a, 2000);
+    await openShift(a);
+    const agent = await loginOperator(app, a);
+    await agent.post(`/api/web-orders/${order.id}/accept`).send({ cashRegisterId: a.cashRegisterId }).expect(200);
+    const [beer] = await prisma.orderItem.findMany({ where: { orderId: order.id } });
+
+    const res = await agent.patch(`/api/web-orders/${order.id}/items`).send({ items: [{ id: beer!.id, quantity: 1 }] });
+
+    expect(res.status).toBe(200);
+    expect(Number(res.body.data.totalAmount)).toBe(1000);
+    expect(res.body.data.status).toBe('open');
+  });
+
+  it('rejects removing every line (400), unknown or repeated lines (400)', async () => {
+    const order = await createWebOrder(a);
+    const [beer] = await prisma.orderItem.findMany({ where: { orderId: order.id } });
+    const agent = await loginOperator(app, a);
+
+    const empty = await agent.patch(`/api/web-orders/${order.id}/items`).send({ items: [{ id: beer!.id, quantity: 0 }] });
+    expect(empty.status).toBe(400);
+    const unknown = await agent.patch(`/api/web-orders/${order.id}/items`).send({ items: [{ id: 999999, quantity: 1 }] });
+    expect(unknown.status).toBe(400);
+    const repeated = await agent
+      .patch(`/api/web-orders/${order.id}/items`)
+      .send({ items: [{ id: beer!.id, quantity: 1 }, { id: beer!.id, quantity: 2 }] });
+    expect(repeated.status).toBe(400);
+
+    const row = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { items: true } });
+    expect(row.items).toHaveLength(1);
+    expect(row.items[0]!.quantity).toBe(2);
+    expect(Number(row.totalAmount)).toBe(2000);
+  });
+
+  it('409 once the order is paid or cancelled; 404 for another tenant', async () => {
+    const paid = await createWebOrder(a);
+    await prisma.order.update({ where: { id: paid.id }, data: { status: 'paid' } });
+    const [line] = await prisma.orderItem.findMany({ where: { orderId: paid.id } });
+    const foreign = await createWebOrder(b);
+    const [foreignLine] = await prisma.orderItem.findMany({ where: { orderId: foreign.id } });
+    const agent = await loginOperator(app, a);
+
+    const closed = await agent.patch(`/api/web-orders/${paid.id}/items`).send({ items: [{ id: line!.id, quantity: 1 }] });
+    expect(closed.status).toBe(409);
+    const other = await agent
+      .patch(`/api/web-orders/${foreign.id}/items`)
+      .send({ items: [{ id: foreignLine!.id, quantity: 1 }] });
+    expect(other.status).toBe(404);
+  });
+
+  it('409 while a Mercado Pago payment is pending (the QR carries the old amount)', async () => {
+    const order = await createWebOrder(a);
+    await prisma.order.update({ where: { id: order.id }, data: { status: 'open' } });
+    await prisma.payment.create({
+      data: {
+        tenantId: a.tenantId,
+        orderId: order.id,
+        method: 'mp_qr',
+        status: 'pending',
+        amount: 2000,
+        idempotencyKey: `edit-test-${order.id}`,
+      },
+    });
+    const [line] = await prisma.orderItem.findMany({ where: { orderId: order.id } });
+    const agent = await loginOperator(app, a);
+
+    const res = await agent.patch(`/api/web-orders/${order.id}/items`).send({ items: [{ id: line!.id, quantity: 1 }] });
+
+    expect(res.status).toBe(409);
+  });
+
+  it('requires web_orders.decide (403)', async () => {
+    const order = await createWebOrder(a);
+    const [line] = await prisma.orderItem.findMany({ where: { orderId: order.id } });
+    const barra = await createOperatorProfile(a.tenantId, a.roles['Barra']!.id, 'Barra');
+    const agent = await loginTenant(app, a.email);
+    await agent.post('/api/profiles/pin-login').send({ profileId: barra.id, pin: PIN }).expect(200);
+
+    const res = await agent.patch(`/api/web-orders/${order.id}/items`).send({ items: [{ id: line!.id, quantity: 1 }] });
+
+    expect(res.status).toBe(403);
+  });
+});

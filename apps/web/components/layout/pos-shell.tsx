@@ -23,10 +23,18 @@ import {
 import type { Permission } from '@tano/shared';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { NewWebOrderAlert } from '@/components/layout/new-web-order-alert';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
 import { hasPermission, usePosStore, type ActiveProfile, type ActiveTenant } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
+
+/**
+ * Pending web order ids already seen in this browser session. Module-level on purpose: every page
+ * mounts its own PosShell, and navigating must not re-announce orders or lose ones that arrived meanwhile.
+ * null until the first poll, which only sets the baseline (orders already waiting do not alert).
+ */
+let knownPendingIds: Set<number> | null = null;
 
 const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premium?: boolean; permission?: Permission }> = [
   { href: '/pos', label: 'Caja', icon: Store, permission: 'orders.create' },
@@ -61,13 +69,20 @@ export function PosShell({
   const isPremium = tenant?.plan === 'premium';
   const canViewWebOrders = hasPermission(profile, 'web_orders.view');
   const [pendingWebOrders, setPendingWebOrders] = useState(0);
+  const [newWebOrders, setNewWebOrders] = useState(0);
 
   const refreshPendingCount = useCallback(async () => {
     try {
-      const res = await apiClient.get<{ data: unknown[] }>('/api/web-orders', {
+      const res = await apiClient.get<{ data: Array<{ id: number }> }>('/api/web-orders', {
         params: { status: 'pending' },
       });
-      setPendingWebOrders(res.data.data.length);
+      const ids = new Set(res.data.data.map((o) => o.id));
+      setPendingWebOrders(ids.size);
+      if (knownPendingIds !== null) {
+        const fresh = [...ids].filter((id) => !knownPendingIds!.has(id)).length;
+        if (fresh > 0) setNewWebOrders((n) => n + fresh);
+      }
+      knownPendingIds = ids;
     } catch {
       // Ignore (e.g. 403 or transient failures): the badge keeps its last value.
     }
@@ -77,6 +92,8 @@ export function PosShell({
   useEffect(() => {
     if (!canViewWebOrders) {
       setPendingWebOrders(0);
+      setNewWebOrders(0);
+      knownPendingIds = null;
       return;
     }
     void refreshPendingCount();
@@ -134,6 +151,7 @@ export function PosShell({
 
   const handleLogout = async () => {
     await apiClient.post('/api/profiles/logout').catch(() => undefined);
+    knownPendingIds = null;
     logout();
     router.push('/login');
   };
@@ -174,6 +192,8 @@ export function PosShell({
           {rightSlot}
         </div>
       </header>
+
+      <NewWebOrderAlert count={newWebOrders} onDismiss={() => setNewWebOrders(0)} />
 
       {/* Main Content */}
       <main className={cn('flex-1', fixedHeight && 'min-h-0 overflow-hidden')}>{children}</main>

@@ -6,6 +6,7 @@ import {
   listIncomingOrdersQuerySchema,
   listWebOrderHistoryQuerySchema,
   rejectIncomingOrderSchema,
+  updateIncomingOrderItemsSchema,
   type WebOrderHistoryStatus,
 } from '@tano/shared';
 import { businessDayRange } from '../../domain/business-day.js';
@@ -242,6 +243,92 @@ webOrdersRouter.post(
     });
 
     res.json({ data: rejected });
+  },
+);
+
+/**
+ * @openapi
+ * /api/web-orders/{id}/items:
+ *   patch:
+ *     tags: [Web orders]
+ *     summary: Edits the lines of a pending or accepted web order (quantity 0 removes a line) and recalculates the total
+ *     responses:
+ *       200: { description: Updated order }
+ *       400: { description: Unknown or repeated line, or every line removed }
+ *       404: { description: Order not found }
+ *       409: { description: The order is no longer editable, or a Mercado Pago payment is pending }
+ */
+webOrdersRouter.patch(
+  '/:id/items',
+  requirePermission('web_orders.decide'),
+  validateRequest(updateIncomingOrderItemsSchema),
+  async (req, res) => {
+    const id = parseId(req.params.id);
+    const { items: edits } = req.body as {
+      items: Array<{ id: number; quantity: number; note?: string | null }>;
+    };
+    if (new Set(edits.map((e) => e.id)).size !== edits.length) {
+      throw new AppError(400, 'Repeated order line');
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      // Lock the order so editing, accepting, rejecting and charging it serialize.
+      const locked = await tx.$queryRaw<Array<{ id: number; status: string }>>`
+        SELECT id, status FROM orders
+        WHERE id = ${id} AND tenant_id = ${req.tenantId} AND channel = 'web'
+        FOR UPDATE`;
+      const order = locked[0];
+      if (!order) throw new AppError(404, 'Order not found');
+      if (order.status !== 'pending' && order.status !== 'open') {
+        throw new AppError(409, 'This order can no longer be edited');
+      }
+
+      // A QR attempt already carries the old amount: editing now would charge the wrong total.
+      const pendingPayment = await tx.payment.findFirst({
+        where: { orderId: id, tenantId: req.tenantId, status: 'pending' },
+        select: { id: true },
+      });
+      if (pendingPayment) {
+        throw new AppError(409, 'This order has a pending Mercado Pago payment');
+      }
+
+      const lines = await tx.orderItem.findMany({ where: { orderId: id, tenantId: req.tenantId } });
+      const byId = new Map(lines.map((line) => [line.id, line]));
+      const editById = new Map(edits.map((e) => [e.id, e]));
+      if (edits.some((e) => !byId.has(e.id))) throw new AppError(400, 'Unknown order line');
+
+      let total = 0;
+      let remaining = 0;
+      for (const line of lines) {
+        const edit = editById.get(line.id);
+        const quantity = edit ? edit.quantity : line.quantity;
+        if (quantity === 0) {
+          await tx.orderItem.delete({ where: { id: line.id } });
+          continue;
+        }
+        remaining += 1;
+        const subtotal = Number(line.unitPrice) * quantity;
+        total += subtotal;
+        if (edit) {
+          await tx.orderItem.update({
+            where: { id: line.id },
+            data: {
+              quantity,
+              subtotal,
+              ...(edit.note !== undefined ? { note: normalizeItemNote(edit.note) } : {}),
+            },
+          });
+        }
+      }
+      if (remaining === 0) {
+        throw new AppError(400, 'An order needs at least one item: reject it instead');
+      }
+
+      await tx.order.update({ where: { id }, data: { totalAmount: total } });
+      return tx.order.findUniqueOrThrow({ where: { id }, include: webOrderInclude });
+    });
+
+    res.json({ data: updated });
   },
 );
 

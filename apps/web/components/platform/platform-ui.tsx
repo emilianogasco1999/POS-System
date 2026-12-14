@@ -26,6 +26,26 @@ export function StatusBadge({ status }: { status: SubscriptionStatus }) {
   return <Badge variant={variant}>{STATUS_LABEL[status]}</Badge>;
 }
 
+/** Today in Argentina as YYYY-MM-DD. */
+export function todayString(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+}
+
+/** Whether the subscription end date (YYYY-MM-DD) is already behind us. Informational only. */
+export function isExpired(endsAt: string | null): boolean {
+  return endsAt !== null && endsAt < todayString();
+}
+
+/** "2026-06-30" -> "30/06/2026" (a calendar day, no time zone shift). */
+export function formatDay(day: string): string {
+  const [y, m, d] = day.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+export function ExpiredBadge({ endsAt }: { endsAt: string | null }) {
+  return isExpired(endsAt) ? <Badge variant="destructive">Vencido</Badge> : null;
+}
+
 export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires',

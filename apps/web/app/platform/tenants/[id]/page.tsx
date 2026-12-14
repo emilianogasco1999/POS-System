@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, ExternalLink, KeyRound, UserPlus } from 'lucide-react';
+import { ArrowLeft, ExternalLink, KeyRound, Pencil, Settings2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AddAdminDialog, ResetPinDialog } from '@/components/platform/pin-dialogs';
-import { PlanBadge, StatusBadge, formatDate } from '@/components/platform/platform-ui';
+import { CancelTenantDialog, EditTenantDialog, ProfileManageDialog, SubscriptionDialog } from '@/components/platform/tenant-dialogs';
+import { ExpiredBadge, PlanBadge, StatusBadge, formatDate, formatDay } from '@/components/platform/platform-ui';
 import {
   fetchPlatformTenant,
   platformErrorInfo,
@@ -26,6 +27,10 @@ export default function PlatformTenantDetailPage() {
   const notFound = missing || !validId;
   const [addOpen, setAddOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState<PlatformProfileRow | null>(null);
+  const [manageTarget, setManageTarget] = useState<PlatformProfileRow | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [subscriptionOpen, setSubscriptionOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!validId) return;
@@ -57,7 +62,7 @@ export default function PlatformTenantDetailPage() {
 
   if (!detail) return <p className="py-10 text-center text-sm text-muted-foreground">Cargando…</p>;
 
-  const { tenant, profiles } = detail;
+  const { tenant, profiles, roles } = detail;
   const menuPath = `/m/${tenant.slug}`;
 
   return (
@@ -71,11 +76,53 @@ export default function PlatformTenantDetailPage() {
           <h1 className="text-xl font-bold tracking-tight">{tenant.businessName}</h1>
           <PlanBadge plan={tenant.plan} />
           <StatusBadge status={tenant.subscriptionStatus} />
+          <ExpiredBadge endsAt={tenant.subscriptionEndsAt} />
         </div>
       </div>
 
       <section className="rounded-2xl bg-card p-4 ring-1 ring-border sm:p-6">
-        <h2 className="mb-3 text-sm font-semibold">Datos del bar</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Suscripción</h2>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => setSubscriptionOpen(true)}>
+              <Settings2 />
+              Cambiar plan, estado o fechas
+            </Button>
+            <Button variant={tenant.subscriptionStatus === 'cancelled' ? 'default' : 'outline'} size="sm" onClick={() => setCancelOpen(true)}>
+              {tenant.subscriptionStatus === 'cancelled' ? 'Reactivar' : 'Dar de baja'}
+            </Button>
+          </div>
+        </div>
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <Item label="Plan" value={<PlanBadge plan={tenant.plan} />} />
+          <Item label="Estado" value={<StatusBadge status={tenant.subscriptionStatus} />} />
+          <Item label="Inicio" value={tenant.subscriptionStartsAt ? formatDay(tenant.subscriptionStartsAt) : 'Sin definir'} />
+          <Item
+            label="Vencimiento"
+            value={
+              <span className="inline-flex items-center gap-2">
+                {tenant.subscriptionEndsAt ? formatDay(tenant.subscriptionEndsAt) : 'Sin definir'}
+                <ExpiredBadge endsAt={tenant.subscriptionEndsAt} />
+              </span>
+            }
+          />
+        </dl>
+        {tenant.internalNotes && (
+          <p className="mt-3 whitespace-pre-line rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+            <span className="font-semibold">Notas internas: </span>
+            {tenant.internalNotes}
+          </p>
+        )}
+      </section>
+
+      <section className="rounded-2xl bg-card p-4 ring-1 ring-border sm:p-6">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Datos del bar</h2>
+          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+            <Pencil />
+            Editar
+          </Button>
+        </div>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <Item label="Email de acceso" value={tenant.email} />
           <Item label="Slug" value={<span className="font-mono text-xs">{tenant.slug}</span>} />
@@ -123,10 +170,16 @@ export default function PlatformTenantDetailPage() {
                   </span>
                 </div>
               </div>
-              <Button variant="outline" onClick={() => setResetTarget(p)}>
-                <KeyRound />
-                Blanquear PIN
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => setManageTarget(p)}>
+                  <Settings2 />
+                  Administrar
+                </Button>
+                <Button variant="outline" onClick={() => setResetTarget(p)}>
+                  <KeyRound />
+                  Blanquear PIN
+                </Button>
+              </div>
             </li>
           ))}
           {profiles.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground">Este bar no tiene perfiles.</li>}
@@ -134,6 +187,19 @@ export default function PlatformTenantDetailPage() {
       </section>
 
       <AddAdminDialog tenantId={tenant.id} open={addOpen} onOpenChange={setAddOpen} onDone={load} />
+      <EditTenantDialog key={`edit-${tenant.id}-${editOpen}`} tenant={tenant} open={editOpen} onOpenChange={setEditOpen} onDone={load} />
+      <SubscriptionDialog key={`sub-${tenant.id}-${subscriptionOpen}`} tenant={tenant} open={subscriptionOpen} onOpenChange={setSubscriptionOpen} onDone={load} />
+      <CancelTenantDialog tenant={tenant} open={cancelOpen} onOpenChange={setCancelOpen} onDone={load} />
+      <ProfileManageDialog
+        key={`manage-${manageTarget?.id ?? 0}`}
+        tenantId={tenant.id}
+        profile={manageTarget}
+        roles={roles}
+        adminFull={tenant.adminCount >= tenant.maxAdmins}
+        maxAdmins={tenant.maxAdmins}
+        onClose={() => setManageTarget(null)}
+        onDone={load}
+      />
       <ResetPinDialog tenantId={tenant.id} profile={resetTarget} onClose={() => setResetTarget(null)} onDone={load} />
     </div>
   );

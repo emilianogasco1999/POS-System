@@ -54,7 +54,10 @@ Precios mensuales: Estándar $50.000 y Premium $70.000. Tope de administradores:
 |---|---|
 | Panel de superadministrador | Listado de bares con plan, estado, perfiles y fecha de alta. |
 | Alta de un bar | En un solo paso: negocio, acceso, plan (dos tarjetas con precio y contenido), tope de cajas, roles base, "Caja Principal" y primer Administrador con su PIN, que se puede generar automáticamente. |
-| Administradores | Agregar administradores a un bar existente (con PIN generable), hasta el tope del plan; el detalle muestra "Administradores: N de M". |
+| Administradores | Agregar administradores a un bar existente (con PIN generable), hasta el tope del plan; el detalle muestra "Administradores: N de M". En "Administrar" de cada perfil se cambia su rol (respeta el tope) o se activa/desactiva (al desactivarlo se desconecta de los dispositivos). |
+| Suscripción | Por bar: cambiar plan, estado (Prueba, Activo, Pago vencido, Cancelado) y fechas de inicio y vencimiento. El vencimiento es solo informativo: marca "Vencido" en el detalle y el listado, pero no bloquea al bar. |
+| Dar de baja | Pasa el bar a "Cancelado" (con confirmación): no puede iniciar sesión y su carta pública deja de mostrarse. No borra datos y se reactiva con "Reactivar". |
+| Editar datos | Nombre, WhatsApp, tope de cajas (no menor a las cajas ya creadas) y notas internas. Bajar de plan conserva a los administradores existentes. |
 | Blanqueo de PIN | PIN nuevo para cualquier perfil: lo desbloquea y lo desconecta de los dispositivos donde estaba en uso. |
 
 ## 3. Qué no hace todavía

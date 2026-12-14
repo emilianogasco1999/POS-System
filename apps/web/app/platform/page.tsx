@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { buttonVariants } from '@/components/ui/button';
-import { PlanBadge, StatusBadge, formatDate } from '@/components/platform/platform-ui';
+import { ExpiredBadge, PlanBadge, StatusBadge, formatDate } from '@/components/platform/platform-ui';
 import { fetchPlatformTenants, type PlatformTenantRow } from '@/core/api/platform';
 import { cn } from '@/lib/utils';
 
@@ -72,7 +72,10 @@ export default function PlatformTenantsPage() {
                       <PlanBadge plan={t.plan} />
                     </td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={t.subscriptionStatus} />
+                      <span className="flex flex-wrap items-center gap-1">
+                        <StatusBadge status={t.subscriptionStatus} />
+                        <ExpiredBadge endsAt={t.subscriptionEndsAt} />
+                      </span>
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">{t.profilesCount}</td>
                     <td className="px-4 py-3 text-muted-foreground">{formatDate(t.createdAt)}</td>
@@ -97,7 +100,10 @@ export default function PlatformTenantsPage() {
                   <p className="break-all text-xs text-muted-foreground">{t.email}</p>
                   <p className="font-mono text-xs">{t.slug}</p>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <StatusBadge status={t.subscriptionStatus} />
+                    <span className="flex flex-wrap items-center gap-1">
+                      <StatusBadge status={t.subscriptionStatus} />
+                      <ExpiredBadge endsAt={t.subscriptionEndsAt} />
+                    </span>
                     <span>
                       {t.profilesCount} {t.profilesCount === 1 ? 'perfil' : 'perfiles'} · {formatDate(t.createdAt)}
                     </span>

@@ -3,6 +3,8 @@ import type {
   CreatePlatformAdminProfileInput,
   CreatePlatformTenantInput,
   PlatformLoginInput,
+  UpdatePlatformProfileInput,
+  UpdatePlatformTenantInput,
   SubscriptionStatus,
   TenantPlan,
 } from '@tano/shared';
@@ -51,6 +53,8 @@ export interface PlatformTenantRow {
   plan: TenantPlan;
   subscriptionStatus: SubscriptionStatus;
   maxCashRegisters: number;
+  /** YYYY-MM-DD; informational, an expired date does not block the bar. */
+  subscriptionEndsAt: string | null;
   createdAt: string;
   profilesCount: number;
 }
@@ -59,6 +63,7 @@ export interface PlatformProfile {
   id: number;
   name: string;
   role: string;
+  roleId: number;
   isActive: boolean;
 }
 
@@ -77,6 +82,9 @@ export interface PlatformTenantDetail {
     plan: TenantPlan;
     subscriptionStatus: SubscriptionStatus;
     maxCashRegisters: number;
+    subscriptionStartsAt: string | null;
+    subscriptionEndsAt: string | null;
+    internalNotes: string | null;
     createdAt: string;
     cashRegistersCount: number;
     /** Profiles with the Administrador role, active or not. */
@@ -84,6 +92,7 @@ export interface PlatformTenantDetail {
     /** How many administrators the plan allows. */
     maxAdmins: number;
   };
+  roles: Array<{ id: number; name: string; isSystem: boolean }>;
   profiles: PlatformProfileRow[];
 }
 
@@ -150,4 +159,21 @@ export function platformErrorInfo(err: unknown): {
     err as { response?: { status?: number; data?: { error?: string; code?: string; details?: Record<string, string[]> } } }
   )?.response;
   return { status: res?.status, code: res?.data?.code, message: res?.data?.error, details: res?.data?.details };
+}
+
+export async function updatePlatformTenant(id: number, input: UpdatePlatformTenantInput): Promise<PlatformTenantDetail> {
+  const res = await platformClient.patch<Envelope<PlatformTenantDetail>>(`/api/platform/tenants/${id}`, input);
+  return res.data.data;
+}
+
+export async function updatePlatformProfile(
+  tenantId: number,
+  profileId: number,
+  input: UpdatePlatformProfileInput,
+): Promise<PlatformProfile> {
+  const res = await platformClient.patch<Envelope<PlatformProfile>>(
+    `/api/platform/tenants/${tenantId}/profiles/${profileId}`,
+    input,
+  );
+  return res.data.data;
 }

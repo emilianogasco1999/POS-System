@@ -23,4 +23,4 @@ Objetivo: dos manuales en Markdown dentro de `docs/manual/`, sin informaci√≥n t√
 - L2 usuario: formato "1" (Markdown); 2 archivos (superadmin / bar); solo capturas numeradas; escritorio + celular donde importa; datos de los bares de demo existentes.
 - L3 usuario: costos "No, solo esos costos. De momento no contamos con hardware ni impresoras ni comisiones por mercado pago, ni nada". Nota: el ticket se imprime desde el navegador (cualquier impresora o "guardar como PDF"); no hay impresora propia.
 
-- 2026-12-14: docs/manual/{README,bar,superadmin}.md written; 66 annotated screenshots in docs/manual/img. Known leftover: superadmin list screenshot shows dev test tenants (Verify Uno/Dos, Bar E2E Prueba).
+- 2026-12-14: docs/manual/{README,bar,superadmin}.md written; 66 annotated screenshots in docs/manual/img. Dev test tenants deleted and the superadmin list recaptured.

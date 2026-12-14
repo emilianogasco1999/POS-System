@@ -79,10 +79,11 @@ Para salir, usá **Cerrar sesión** (arriba a la derecha, figura 4.1).
 **Figura 4.1 – Lista de bares.**
 
 1. **Nuevo bar**: abre el formulario de alta.
-2. Cada fila es un bar: nombre, email de acceso, dirección de la carta, **plan** (Estándar o Premium), **estado** y **perfiles**.
-3. La etiqueta **Vencido** aparece junto al estado cuando la fecha de vencimiento de la suscripción ya pasó. Es solo un aviso: no bloquea al bar.
-4. Hacé clic en el nombre de un bar para abrir su [detalle](#6-detalle-de-un-bar).
-5. **Cerrar sesión**.
+2. Cada fila es un bar: nombre, email de acceso, dirección de la carta, **plan** (Estándar o Premium), **estado**, cantidad de **perfiles** y fecha de alta.
+3. Hacé clic en el nombre de un bar para abrir su [detalle](#6-detalle-de-un-bar).
+4. **Cerrar sesión**.
+
+Cuando la fecha de vencimiento de la suscripción ya pasó, aparece la etiqueta **Vencido** junto al estado. Es solo un aviso: no bloquea al bar.
 
 **Estados posibles de un bar:** *Prueba*, *Activo*, *Pago vencido* y *Cancelado*. Un bar *Cancelado* no puede iniciar sesión y su carta pública deja de mostrarse.
 

@@ -4,6 +4,8 @@ import {
   MAX_ADMINS_BY_PLAN,
   type CreatePlatformAdminProfileInput,
   type CreatePlatformTenantInput,
+  type UpdatePlatformProfileInput,
+  type UpdatePlatformTenantInput,
 } from '@tano/shared';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../../presentation/middlewares/error-handler.js';
@@ -18,11 +20,22 @@ const profileSelect = {
   id: true,
   name: true,
   isActive: true,
-  role: { select: { name: true } },
+  role: { select: { id: true, name: true } },
 } satisfies Prisma.ProfileSelect;
 
-function formatAdmin(profile: { id: number; name: string; isActive: boolean; role: { name: string } }) {
-  return { id: profile.id, name: profile.name, role: profile.role.name, isActive: profile.isActive };
+function formatAdmin(profile: { id: number; name: string; isActive: boolean; role: { id: number; name: string } }) {
+  return { id: profile.id, name: profile.name, role: profile.role.name, roleId: profile.role.id, isActive: profile.isActive };
+}
+
+/** Calendar day as YYYY-MM-DD (the columns are DATE, stored at UTC midnight). */
+const dayString = (date: Date | null): string | null => (date ? date.toISOString().slice(0, 10) : null);
+const parseDay = (value: string | null | undefined): Date | null | undefined =>
+  value === undefined ? undefined : value === null ? null : new Date(`${value}T00:00:00.000Z`);
+
+/** Today in Argentina as a UTC-midnight date, so a new bar starts on the local calendar day. */
+function todayInArgentina(): Date {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+  return new Date(`${day}T00:00:00.000Z`);
 }
 
 function parseId(value: unknown, label: string): number {
@@ -46,11 +59,16 @@ export async function listTenants() {
       plan: true,
       subscriptionStatus: true,
       maxCashRegisters: true,
+      subscriptionEndsAt: true,
       createdAt: true,
       _count: { select: { profiles: true } },
     },
   });
-  return rows.map(({ _count, ...tenant }) => ({ ...tenant, profilesCount: _count.profiles }));
+  return rows.map(({ _count, subscriptionEndsAt, ...tenant }) => ({
+    ...tenant,
+    subscriptionEndsAt: dayString(subscriptionEndsAt),
+    profilesCount: _count.profiles,
+  }));
 }
 
 /** Creates tenant, base roles, "Caja Principal" and the first Administrador profile in one transaction. */
@@ -80,6 +98,7 @@ export async function createTenant(input: CreatePlatformTenantInput) {
         plan: input.plan,
         maxCashRegisters: input.maxCashRegisters ?? DEFAULT_REGISTERS[input.plan],
         subscriptionStatus: 'active',
+        subscriptionStartsAt: todayInArgentina(),
       });
       await tx.cashRegister.create({ data: { tenantId: tenant.id, name: 'Caja Principal' } });
       const admin = await tx.profile.create({
@@ -124,7 +143,11 @@ export async function getTenantDetail(tenantId: number) {
       plan: true,
       subscriptionStatus: true,
       maxCashRegisters: true,
+      subscriptionStartsAt: true,
+      subscriptionEndsAt: true,
+      internalNotes: true,
       createdAt: true,
+      roles: { orderBy: { id: 'asc' }, select: { id: true, name: true, isSystem: true } },
       _count: { select: { cashRegisters: true } },
       profiles: {
         orderBy: { id: 'asc' },
@@ -135,10 +158,13 @@ export async function getTenantDetail(tenantId: number) {
   if (!tenant) throw new AppError(404, 'Tenant not found');
 
   const now = Date.now();
-  const { _count, profiles, ...rest } = tenant;
+  const { _count, profiles, roles, subscriptionStartsAt, subscriptionEndsAt, ...rest } = tenant;
   return {
+    roles,
     tenant: {
       ...rest,
+      subscriptionStartsAt: dayString(subscriptionStartsAt),
+      subscriptionEndsAt: dayString(subscriptionEndsAt),
       cashRegistersCount: _count.cashRegisters,
       adminCount: await countAdmins(prisma, tenantId),
       maxAdmins: MAX_ADMINS_BY_PLAN[tenant.plan],
@@ -187,4 +213,75 @@ export async function resetProfilePin(tenantId: number, profileId: number, pin: 
     if (updated.count === 0) throw new AppError(404, 'Profile not found');
     await tx.session.updateMany({ where: { tenantId, profileId }, data: { profileId: null } });
   });
+}
+
+/** Edits a tenant: data, plan, subscription status and the (informational) subscription window. */
+export async function updateTenant(tenantId: number, input: UpdatePlatformTenantInput) {
+  const current = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { subscriptionStartsAt: true, subscriptionEndsAt: true, _count: { select: { cashRegisters: true } } },
+  });
+  if (!current) throw new AppError(404, 'Tenant not found');
+
+  const startsAt = parseDay(input.subscriptionStartsAt);
+  const endsAt = parseDay(input.subscriptionEndsAt);
+  const nextStart = startsAt === undefined ? current.subscriptionStartsAt : startsAt;
+  const nextEnd = endsAt === undefined ? current.subscriptionEndsAt : endsAt;
+  if (nextStart && nextEnd && nextEnd < nextStart) {
+    throw new AppError(400, 'The end date cannot be before the start date');
+  }
+  if (input.maxCashRegisters !== undefined && input.maxCashRegisters < current._count.cashRegisters) {
+    throw new AppError(
+      409,
+      `The bar already has ${current._count.cashRegisters} cash registers`,
+      'CASH_REGISTERS_OVER_LIMIT',
+    );
+  }
+
+  await prisma.tenant.update({
+    where: { id: tenantId },
+    data: {
+      businessName: input.businessName,
+      whatsappNumber: input.whatsappNumber,
+      plan: input.plan,
+      subscriptionStatus: input.subscriptionStatus,
+      maxCashRegisters: input.maxCashRegisters,
+      internalNotes: input.internalNotes,
+      subscriptionStartsAt: startsAt,
+      subscriptionEndsAt: endsAt,
+    },
+  });
+  return getTenantDetail(tenantId);
+}
+
+/**
+ * Switches a profile on or off, or changes its role. Giving the Administrador role respects the plan cap;
+ * switching a profile off sends the devices using it back to the profile selector.
+ */
+export async function updateTenantProfile(tenantId: number, profileId: number, input: UpdatePlatformProfileInput) {
+  const profile = await prisma.profile.findFirst({
+    where: { id: profileId, tenantId },
+    select: { id: true, role: { select: { isSystem: true } } },
+  });
+  if (!profile) throw new AppError(404, 'Profile not found');
+
+  const role =
+    input.roleId === undefined
+      ? null
+      : await prisma.role.findFirst({ where: { id: input.roleId, tenantId }, select: { id: true, isSystem: true } });
+  if (input.roleId !== undefined && !role) throw new AppError(404, 'Role not found');
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (role?.isSystem && !profile.role.isSystem) await reserveAdminSlot(tx, tenantId);
+    const row = await tx.profile.update({
+      where: { id: profileId },
+      data: { isActive: input.isActive, roleId: input.roleId },
+      select: profileSelect,
+    });
+    if (input.isActive === false) {
+      await tx.session.updateMany({ where: { tenantId, profileId }, data: { profileId: null } });
+    }
+    return row;
+  });
+  return formatAdmin(updated);
 }

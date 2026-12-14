@@ -98,20 +98,23 @@ model SuperAdmin {
 }
 
 model Tenant {
-  id                 Int                @id @default(autoincrement())
-  businessName       String             @map("business_name") @db.VarChar(120)
-  email              String             @unique @db.VarChar(150)
+  id                   Int                @id @default(autoincrement())
+  businessName         String             @map("business_name") @db.VarChar(120)
+  email                String             @unique @db.VarChar(150)
   /// Public menu address (/m/<slug>).
-  slug               String             @unique @db.VarChar(60)
+  slug                 String             @unique @db.VarChar(60)
   /// Digits only, international format without "+" (e.g. 5493815551234). Web orders are sent here.
-  whatsappNumber     String?            @map("whatsapp_number") @db.VarChar(20)
-  passwordHash       String             @map("password_hash") @db.VarChar(255)
-  subscriptionStatus SubscriptionStatus @default(trial) @map("subscription_status")
-  plan               TenantPlan         @default(standard)
-  maxCashRegisters   Int                @default(2) @map("max_cash_registers")
-  trialEndsAt        DateTime?          @map("trial_ends_at")
-  internalNotes      String?            @map("internal_notes")
-  createdAt          DateTime           @default(now()) @map("created_at")
+  whatsappNumber       String?            @map("whatsapp_number") @db.VarChar(20)
+  passwordHash         String             @map("password_hash") @db.VarChar(255)
+  subscriptionStatus   SubscriptionStatus @default(trial) @map("subscription_status")
+  plan                 TenantPlan         @default(standard)
+  maxCashRegisters     Int                @default(2) @map("max_cash_registers")
+  trialEndsAt          DateTime?          @map("trial_ends_at")
+  /// Subscription window set by the platform admin. Informational: an expired date does not block the bar.
+  subscriptionStartsAt DateTime?          @map("subscription_starts_at") @db.Date
+  subscriptionEndsAt   DateTime?          @map("subscription_ends_at") @db.Date
+  internalNotes        String?            @map("internal_notes")
+  createdAt            DateTime           @default(now()) @map("created_at")
 
   /// Mercado Pago link. The access token and webhook secret are AES-256-GCM encrypted (see secret-box.ts).
   mpAccessTokenEnc   String?   @map("mp_access_token_enc")

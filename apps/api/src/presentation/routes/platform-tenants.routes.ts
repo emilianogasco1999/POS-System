@@ -3,9 +3,13 @@ import {
   createPlatformAdminProfileSchema,
   createPlatformTenantSchema,
   resetProfilePinSchema,
+  updatePlatformProfileSchema,
+  updatePlatformTenantSchema,
   type CreatePlatformAdminProfileInput,
   type CreatePlatformTenantInput,
   type ResetProfilePinInput,
+  type UpdatePlatformProfileInput,
+  type UpdatePlatformTenantInput,
 } from '@tano/shared';
 import {
   createTenant,
@@ -15,6 +19,8 @@ import {
   parseProfileId,
   parseTenantId,
   resetProfilePin,
+  updateTenant,
+  updateTenantProfile,
 } from '../../application/platform/tenants.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
@@ -151,5 +157,84 @@ platformTenantsRouter.post(
     const { pin } = req.body as ResetProfilePinInput;
     await resetProfilePin(parseTenantId(req.params.id), parseProfileId(req.params.profileId), pin);
     res.json({ data: { ok: true } });
+  },
+);
+
+/**
+ * @openapi
+ * /api/platform/tenants/{id}:
+ *   patch:
+ *     tags: [Platform]
+ *     summary: Edit a tenant (data, plan, subscription status and dates)
+ *     description: >
+ *       Every field is optional. Dates are YYYY-MM-DD or null; the end date is informational and never blocks the bar.
+ *       Status `cancelled` blocks the bar's login and public menu. Lowering the plan keeps existing administrators.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               businessName: { type: string }
+ *               whatsappNumber: { type: string, nullable: true }
+ *               plan: { type: string, enum: [standard, premium] }
+ *               subscriptionStatus: { type: string, enum: [trial, active, past_due, cancelled] }
+ *               maxCashRegisters: { type: integer, minimum: 1, maximum: 20 }
+ *               subscriptionStartsAt: { type: string, format: date, nullable: true }
+ *               subscriptionEndsAt: { type: string, format: date, nullable: true }
+ *               internalNotes: { type: string, nullable: true }
+ *     responses:
+ *       200:
+ *         description: Updated tenant detail
+ *       400:
+ *         description: Validation failed or end date before start date
+ *       404:
+ *         description: Tenant not found
+ *       409:
+ *         description: Register limit below the registers already created (CASH_REGISTERS_OVER_LIMIT)
+ */
+platformTenantsRouter.patch('/:id', validateRequest(updatePlatformTenantSchema), async (req, res) => {
+  res.json({ data: await updateTenant(parseTenantId(req.params.id), req.body as UpdatePlatformTenantInput) });
+});
+
+/**
+ * @openapi
+ * /api/platform/tenants/{id}/profiles/{profileId}:
+ *   patch:
+ *     tags: [Platform]
+ *     summary: Switch a profile on or off, or change its role
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *       - { in: path, name: profileId, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               isActive: { type: boolean }
+ *               roleId: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Updated profile
+ *       404:
+ *         description: Profile or role not found in this tenant
+ *       409:
+ *         description: Plan administrator limit reached (ADMIN_LIMIT_REACHED)
+ */
+platformTenantsRouter.patch(
+  '/:id/profiles/:profileId',
+  validateRequest(updatePlatformProfileSchema),
+  async (req, res) => {
+    const profile = await updateTenantProfile(
+      parseTenantId(req.params.id),
+      parseProfileId(req.params.profileId),
+      req.body as UpdatePlatformProfileInput,
+    );
+    res.json({ data: profile });
   },
 );

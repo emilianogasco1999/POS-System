@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
-import { createTenant, loginTenant, makePremium, resetDatabase } from './helpers.js';
+import { PASSWORD, createTenant, loginTenant, makePremium, resetDatabase } from './helpers.js';
 
 const app = createApp();
 const ADMIN_EMAIL = 'root@tano.test';
@@ -234,3 +234,153 @@ describe('S5 reset PIN', () => {
   });
 });
 
+
+describe('manage a tenant', () => {
+  async function seed() {
+    const fx = await createTenant('gestion');
+    const agent = await platformAgent();
+    return { fx, agent, url: `/api/platform/tenants/${fx.tenantId}` };
+  }
+
+  it('changes plan, status, dates, name, whatsapp, registers and notes', async () => {
+    const { fx, agent, url } = await seed();
+    const res = await agent.patch(url).send({
+      plan: 'premium',
+      subscriptionStatus: 'past_due',
+      subscriptionStartsAt: '2026-01-01',
+      subscriptionEndsAt: '2026-06-30',
+      businessName: 'Nuevo Nombre',
+      whatsappNumber: '5493815551234',
+      maxCashRegisters: 5,
+      internalNotes: 'Paga por transferencia',
+    });
+    expect(res.status).toBe(200);
+    const row = await prisma.tenant.findUniqueOrThrow({ where: { id: fx.tenantId } });
+    expect(row.plan).toBe('premium');
+    expect(row.subscriptionStatus).toBe('past_due');
+    expect(row.subscriptionStartsAt?.toISOString().slice(0, 10)).toBe('2026-01-01');
+    expect(row.subscriptionEndsAt?.toISOString().slice(0, 10)).toBe('2026-06-30');
+    expect(row.businessName).toBe('Nuevo Nombre');
+    expect(row.whatsappNumber).toBe('5493815551234');
+    expect(row.maxCashRegisters).toBe(5);
+    expect(row.internalNotes).toBe('Paga por transferencia');
+    const detail = await agent.get(url);
+    expect(detail.body.data.tenant.subscriptionEndsAt).toBe('2026-06-30');
+    expect(detail.body.data.tenant.internalNotes).toBe('Paga por transferencia');
+  });
+
+  it('clears a date with null and rejects an end before the start', async () => {
+    const { fx, agent, url } = await seed();
+    await agent.patch(url).send({ subscriptionStartsAt: '2026-01-01', subscriptionEndsAt: '2026-02-01' });
+    expect((await agent.patch(url).send({ subscriptionEndsAt: null })).status).toBe(200);
+    expect((await prisma.tenant.findUniqueOrThrow({ where: { id: fx.tenantId } })).subscriptionEndsAt).toBeNull();
+    const bad = await agent.patch(url).send({ subscriptionEndsAt: '2025-12-31' });
+    expect(bad.status).toBe(400);
+  });
+
+  it('rejects an empty body, a bad date and an unknown tenant', async () => {
+    const { agent, url } = await seed();
+    expect((await agent.patch(url).send({})).status).toBe(400);
+    expect((await agent.patch(url).send({ subscriptionEndsAt: '31/12/2026' })).status).toBe(400);
+    expect((await agent.patch('/api/platform/tenants/999999').send({ plan: 'premium' })).status).toBe(404);
+  });
+
+  it('refuses a register limit below the registers already created', async () => {
+    const { fx, agent, url } = await seed();
+    await prisma.cashRegister.create({ data: { tenantId: fx.tenantId, name: 'Extra' } });
+    const res = await agent.patch(url).send({ maxCashRegisters: 1 });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('CASH_REGISTERS_OVER_LIMIT');
+  });
+
+  it('a cancelled bar can no longer log in, and reactivating it restores access', async () => {
+    const { fx, agent, url } = await seed();
+    await agent.patch(url).send({ subscriptionStatus: 'cancelled' });
+    const blocked = await request(app).post('/api/tenants/login').send({ email: fx.email, password: PASSWORD });
+    expect(blocked.status).toBeGreaterThanOrEqual(400);
+    await agent.patch(url).send({ subscriptionStatus: 'active' });
+    const ok = await request(app).post('/api/tenants/login').send({ email: fx.email, password: PASSWORD });
+    expect(ok.status).toBe(200);
+  });
+
+  it('keeps existing administrators when downgrading to Estándar', async () => {
+    const { fx, agent, url } = await seed();
+    await agent.patch(url).send({ plan: 'premium' });
+    await agent.post(`${url}/admins`).send({ name: 'Dos', pin: '2222' });
+    await agent.post(`${url}/admins`).send({ name: 'Tres', pin: '3333' });
+    expect((await agent.patch(url).send({ plan: 'standard' })).status).toBe(200);
+    const detail = await agent.get(url);
+    expect(detail.body.data.tenant.adminCount).toBe(3);
+    expect(detail.body.data.tenant.maxAdmins).toBe(1);
+    expect((await agent.post(`${url}/admins`).send({ name: 'Cuatro', pin: '4444' })).status).toBe(409);
+    expect(fx.tenantId).toBeGreaterThan(0);
+  });
+
+  it('requires a platform session', async () => {
+    const fx = await createTenant('sinsesion');
+    expect((await request(app).patch(`/api/platform/tenants/${fx.tenantId}`).send({ plan: 'premium' })).status).toBe(401);
+  });
+});
+
+describe('manage profiles of a tenant', () => {
+  async function seed() {
+    const fx = await createTenant('perfiles');
+    await makePremium(fx.tenantId);
+    const agent = await platformAgent();
+    const url = `/api/platform/tenants/${fx.tenantId}`;
+    const cashier = await prisma.role.findFirstOrThrow({ where: { tenantId: fx.tenantId, name: 'Cajero' } });
+    const adminRole = await prisma.role.findFirstOrThrow({ where: { tenantId: fx.tenantId, isSystem: true } });
+    const profile = await prisma.profile.create({
+      data: { tenantId: fx.tenantId, roleId: cashier.id, name: 'Cajera', pinHash: await bcrypt.hash('1111', 4) },
+    });
+    return { fx, agent, url, cashier, adminRole, profile };
+  }
+
+  it('deactivates a profile and detaches it from the sessions using it', async () => {
+    const { fx, agent, url, profile } = await seed();
+    const session = await prisma.session.findFirstOrThrow({ where: { tenantId: fx.tenantId } }).catch(() => null);
+    if (session) await prisma.session.update({ where: { id: session.id }, data: { profileId: profile.id } });
+    const res = await agent.patch(`${url}/profiles/${profile.id}`).send({ isActive: false });
+    expect(res.status).toBe(200);
+    expect((await prisma.profile.findUniqueOrThrow({ where: { id: profile.id } })).isActive).toBe(false);
+    if (session) expect((await prisma.session.findUniqueOrThrow({ where: { id: session.id } })).profileId).toBeNull();
+    expect((await agent.patch(`${url}/profiles/${profile.id}`).send({ isActive: true })).status).toBe(200);
+  });
+
+  it('changes the role of a profile and respects the administrator cap', async () => {
+    const { fx, agent, url, adminRole, cashier, profile } = await seed();
+    // Premium allows 3: the fixture already has one administrator.
+    expect((await agent.patch(`${url}/profiles/${profile.id}`).send({ roleId: adminRole.id })).status).toBe(200);
+    const second = await prisma.profile.create({
+      data: { tenantId: fx.tenantId, roleId: cashier.id, name: 'Otro', pinHash: await bcrypt.hash('2222', 4) },
+    });
+    const third = await prisma.profile.create({
+      data: { tenantId: fx.tenantId, roleId: cashier.id, name: 'Otro2', pinHash: await bcrypt.hash('3333', 4) },
+    });
+    expect((await agent.patch(`${url}/profiles/${second.id}`).send({ roleId: adminRole.id })).status).toBe(200);
+    const blocked = await agent.patch(`${url}/profiles/${third.id}`).send({ roleId: adminRole.id });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.code).toBe('ADMIN_LIMIT_REACHED');
+    // Demoting frees the place.
+    expect((await agent.patch(`${url}/profiles/${second.id}`).send({ roleId: cashier.id })).status).toBe(200);
+    expect((await agent.patch(`${url}/profiles/${third.id}`).send({ roleId: adminRole.id })).status).toBe(200);
+  });
+
+  it('rejects a role from another tenant, an unknown profile and an empty body', async () => {
+    const { agent, url, profile } = await seed();
+    const other = await createTenant('otro');
+    const foreignRole = await prisma.role.findFirstOrThrow({ where: { tenantId: other.tenantId, name: 'Cajero' } });
+    expect((await agent.patch(`${url}/profiles/${profile.id}`).send({ roleId: foreignRole.id })).status).toBe(404);
+    expect((await agent.patch(`${url}/profiles/999999`).send({ isActive: false })).status).toBe(404);
+    expect((await agent.patch(`${url}/profiles/${profile.id}`).send({})).status).toBe(400);
+  });
+
+  it('lists the roles of the tenant in its detail', async () => {
+    const { agent, url } = await seed();
+    const detail = await agent.get(url);
+    const names = (detail.body.data.roles as Array<{ name: string; isSystem: boolean }>).map((r) => r.name);
+    expect(names).toContain('Administrador');
+    expect(names).toContain('Cajero');
+    expect(detail.body.data.profiles[0].roleId).toBeGreaterThan(0);
+  });
+});

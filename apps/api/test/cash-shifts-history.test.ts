@@ -164,4 +164,34 @@ describe('closed cash shifts history', () => {
     expect(detail.body.data.movements).toHaveLength(1);
     expect(detail.body.data.movements[0]).toMatchObject({ type: 'out', amount: 500, reason: 'Hielo' });
   });
+  it('summary of an OPEN shift (close preview) already breaks sales down by every method', async () => {
+    const agent = await loginOperator(app, a);
+    const open = await agent
+      .post('/api/cash-shifts/open')
+      .send({ cashRegisterId: a.cashRegisterId, openingCash: 1000 });
+    const shiftId = open.body.data.id as number;
+    const sale = (paymentMethod: string, quantity: number) =>
+      agent.post('/api/orders').send({
+        cashRegisterId: a.cashRegisterId,
+        cashShiftId: shiftId,
+        paymentMethod,
+        items: [{ productId: a.productId, quantity }],
+      });
+    expect((await sale('cash', 1)).status).toBe(201);
+    expect((await sale('card', 1)).status).toBe(201);
+    expect((await sale('transfer', 2)).status).toBe(201);
+    expect((await sale('qr', 1)).status).toBe(201);
+
+    const res = await agent.get(`/api/cash-shifts/${shiftId}/summary`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      status: 'open',
+      blindCount: false,
+      cashSales: 1000,
+      expectedCash: 2000,
+      ordersCount: 4,
+      salesByMethod: { cash: 1000, card: 1000, transfer: 2000, qr: 1000 },
+    });
+  });
 });

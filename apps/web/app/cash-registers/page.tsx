@@ -32,6 +32,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import { SalesByMethodGrid } from "@/components/cash-shifts/sales-by-method"
 import { apiClient } from "@/core/api/api.client"
 import { formatARS, hasPermission, usePosStore } from "@/core/store/pos.store"
 import { cn } from "@/lib/utils"
@@ -56,6 +57,8 @@ interface ShiftSummary {
   movementsIn: number | null
   movementsOut: number | null
   expectedCash: number | null
+  ordersCount?: number
+  salesByMethod?: Record<string, number>
 }
 
 interface ClosedShiftResult {
@@ -786,6 +789,19 @@ export default function CashRegistersPage() {
                   <span>Efectivo esperado</span>
                   <span>{formatARS(closeSummary.expectedCash ?? 0)}</span>
                 </div>
+              </div>
+            )}
+
+            {closeSummary && !closeSummary.blindCount && closeSummary.salesByMethod && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold">
+                  Ventas del turno por medio de pago ({closeSummary.ordersCount ?? 0}{" "}
+                  {closeSummary.ordersCount === 1 ? "venta" : "ventas"})
+                </p>
+                <SalesByMethodGrid salesByMethod={closeSummary.salesByMethod} />
+                <p className="text-[11px] text-muted-foreground">
+                  Solo el efectivo entra en el efectivo esperado; el resto es informativo.
+                </p>
               </div>
             )}
 

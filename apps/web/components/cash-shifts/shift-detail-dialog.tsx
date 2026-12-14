@@ -1,20 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { PAYMENT_METHOD, type PaymentMethod } from '@tano/shared';
 import { Loader2 } from 'lucide-react';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { fetchShiftDetail, type ClosedShiftDetail, type ClosedShiftRow } from '@/core/api/cash-shifts';
 import { formatARS } from '@/core/store/pos.store';
 import { DifferenceBadge } from './difference-badge';
-
-const METHOD_LABELS: Record<PaymentMethod, string> = {
-  cash: 'Efectivo',
-  transfer: 'Transferencia',
-  card: 'Tarjeta',
-  qr: 'QR',
-  mp_qr: 'QR Mercado Pago',
-};
+import { SalesByMethodGrid } from './sales-by-method';
 
 export function formatDateTime(iso: string | null): string {
   if (!iso) return '—';
@@ -101,14 +93,7 @@ export function ShiftDetailDialog({
             <h3 className="mb-1 text-sm font-bold">
               Ventas por medio de pago ({detail.ordersCount} {detail.ordersCount === 1 ? 'venta' : 'ventas'})
             </h3>
-            <div className="grid grid-cols-2 gap-2">
-              {PAYMENT_METHOD.map((method) => (
-                <div key={method} className="rounded-xl border border-border bg-background p-3">
-                  <p className="text-xs text-muted-foreground">{METHOD_LABELS[method]}</p>
-                  <p className="text-sm font-bold">{formatARS(detail.salesByMethod[method] ?? 0)}</p>
-                </div>
-              ))}
-            </div>
+            <SalesByMethodGrid salesByMethod={detail.salesByMethod} />
           </section>
 
           <section>

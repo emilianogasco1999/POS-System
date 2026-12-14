@@ -35,6 +35,8 @@ export interface ActiveShift {
   cashRegisterName: string;
   openingCash: number;
   openedAt: string;
+  /** Informational end of the cashier's workday; drives the reminder banner only. */
+  plannedEndAt?: string | null;
 }
 
 export interface CartItem {

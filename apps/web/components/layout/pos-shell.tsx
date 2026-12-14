@@ -24,6 +24,7 @@ import type { Permission } from '@tano/shared';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { NewWebOrderAlert } from '@/components/layout/new-web-order-alert';
+import { ShiftEndReminder } from '@/components/layout/shift-end-reminder';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
 import { hasPermission, usePosStore, type ActiveProfile, type ActiveTenant } from '@/core/store/pos.store';
@@ -192,6 +193,8 @@ export function PosShell({
           {rightSlot}
         </div>
       </header>
+
+      <ShiftEndReminder />
 
       <NewWebOrderAlert count={newWebOrders} onDismiss={() => setNewWebOrders(0)} />
 

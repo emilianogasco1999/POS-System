@@ -6,6 +6,8 @@ export const openCashShiftSchema = z.object({
   cashRegisterId: z.number().int().positive(),
   openingCash: z.number().nonnegative('Opening cash must be >= 0').default(0),
   notes: z.string().trim().max(500).optional().nullable(),
+  /** ISO datetime when the cashier expects to end the shift (informational reminder). */
+  plannedEndAt: z.string().datetime().optional().nullable(),
 });
 
 export const closeCashShiftSchema = z.object({

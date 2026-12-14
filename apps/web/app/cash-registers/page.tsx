@@ -36,6 +36,7 @@ import { SalesByMethodGrid } from "@/components/cash-shifts/sales-by-method"
 import { apiClient } from "@/core/api/api.client"
 import { formatARS, hasPermission, usePosStore } from "@/core/store/pos.store"
 import { cn } from "@/lib/utils"
+import { formatClock, minutesUntil, nextOccurrenceIso } from "@/lib/shift-time"
 
 interface CashRegisterItem {
   id: number
@@ -46,6 +47,7 @@ interface CashRegisterItem {
     openedAt: string
     openedById: number
     openingCash: string | number
+    plannedEndAt: string | null
   } | null
 }
 
@@ -59,6 +61,7 @@ interface ShiftSummary {
   expectedCash: number | null
   ordersCount?: number
   salesByMethod?: Record<string, number>
+  plannedEndAt?: string | null
 }
 
 interface ClosedShiftResult {
@@ -83,6 +86,7 @@ export default function CashRegistersPage() {
     null
   )
   const [openingCash, setOpeningCash] = useState("25000")
+  const [plannedEndTime, setPlannedEndTime] = useState("")
   const [openingLoading, setOpeningLoading] = useState(false)
 
   const [movementTarget, setMovementTarget] = useState<CashRegisterItem | null>(
@@ -182,6 +186,7 @@ export default function CashRegistersPage() {
         cashRegisterName: cashRegister.name,
         openingCash: Number(cashRegister.openShift.openingCash),
         openedAt: cashRegister.openShift.openedAt,
+        plannedEndAt: cashRegister.openShift.plannedEndAt,
       })
       router.push("/pos")
       return
@@ -200,10 +205,12 @@ export default function CashRegistersPage() {
           cashRegisterId: number
           openingCash: string | number
           openedAt: string
+          plannedEndAt: string | null
         }
       }>("/api/cash-shifts/open", {
         cashRegisterId: shiftRegister.id,
         openingCash: cashNum,
+        plannedEndAt: nextOccurrenceIso(plannedEndTime),
       })
       setShift({
         id: res.data.data.id,
@@ -211,6 +218,7 @@ export default function CashRegistersPage() {
         cashRegisterName: shiftRegister.name,
         openingCash: Number(res.data.data.openingCash),
         openedAt: res.data.data.openedAt,
+        plannedEndAt: res.data.data.plannedEndAt,
       })
       toast.success(
         `Turno #${res.data.data.id} abierto en ${shiftRegister.name}`
@@ -464,6 +472,20 @@ export default function CashRegistersPage() {
                         ? "Lista para abrir turno de caja"
                         : "Deshabilitada"}
                   </p>
+                  {isOpen && cashRegister.openShift?.plannedEndAt && (
+                    <p
+                      className={cn(
+                        "text-xs",
+                        minutesUntil(cashRegister.openShift.plannedEndAt) <= 0
+                          ? "font-semibold text-red-600"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      {minutesUntil(cashRegister.openShift.plannedEndAt) <= 0
+                        ? `Jornada vencida (terminaba a las ${formatClock(cashRegister.openShift.plannedEndAt)})`
+                        : `Termina a las ${formatClock(cashRegister.openShift.plannedEndAt)}`}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -605,6 +627,18 @@ export default function CashRegistersPage() {
               onChange={(e) => setOpeningCash(e.target.value)}
             />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="planned-end">Mi jornada termina a las (opcional)</Label>
+            <Input
+              id="planned-end"
+              type="time"
+              value={plannedEndTime}
+              onChange={(e) => setPlannedEndTime(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Es solo un recordatorio: no cierra la caja. Te avisamos 15 minutos antes.
+            </p>
+          </div>
           <div className="flex justify-end gap-2">
             <Button
               type="button"
@@ -712,9 +746,11 @@ export default function CashRegistersPage() {
         }}
         title={`Cerrar Caja — ${closeTarget?.name ?? ""}`}
         description={
-          closeSummary?.blindCount
-            ? "Arqueo ciego: contá el efectivo físico e ingresá el monto declarado."
-            : "Revisá el resumen del turno y declarará el efectivo contado."
+          closedResult
+            ? "Turno cerrado. Este es el resultado del arqueo."
+            : closeSummary?.blindCount
+              ? "Arqueo ciego: revisá lo cobrado por transferencia y QR, contá el efectivo físico e ingresá el monto declarado."
+              : "Revisá el resumen del turno y declará el efectivo contado."
         }
         className="sm:max-w-md"
       >
@@ -792,15 +828,23 @@ export default function CashRegistersPage() {
               </div>
             )}
 
-            {closeSummary && !closeSummary.blindCount && closeSummary.salesByMethod && (
+            {closeSummary && closeSummary.salesByMethod && (
               <div className="space-y-2">
                 <p className="text-xs font-semibold">
-                  Ventas del turno por medio de pago ({closeSummary.ordersCount ?? 0}{" "}
-                  {closeSummary.ordersCount === 1 ? "venta" : "ventas"})
+                  {closeSummary.blindCount
+                    ? "Cobrado en el turno por medios digitales"
+                    : `Ventas del turno por medio de pago (${closeSummary.ordersCount ?? 0} ${
+                        closeSummary.ordersCount === 1 ? "venta" : "ventas"
+                      })`}
                 </p>
-                <SalesByMethodGrid salesByMethod={closeSummary.salesByMethod} />
+                <SalesByMethodGrid
+                  salesByMethod={closeSummary.salesByMethod}
+                  hideCash={closeSummary.blindCount}
+                />
                 <p className="text-[11px] text-muted-foreground">
-                  Solo el efectivo entra en el efectivo esperado; el resto es informativo.
+                  {closeSummary.blindCount
+                    ? "El efectivo se cuenta a ciegas: ingresá lo que hay en la caja."
+                    : "Solo el efectivo entra en el efectivo esperado; el resto es informativo."}
                 </p>
               </div>
             )}

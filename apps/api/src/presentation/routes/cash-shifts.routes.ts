@@ -94,6 +94,9 @@ async function getSalesByMethod(tenantId: number, cashShiftId: number) {
 
 const HISTORY_LIMIT = 200;
 
+/** A planned shift end further than this is almost surely a typo (e.g. the wrong day). */
+const MAX_PLANNED_SHIFT_MS = 24 * 60 * 60 * 1000;
+
 cashShiftsRouter.get(
   '/',
   requirePermission('cash.view_expected', 'cash.close'),
@@ -158,7 +161,17 @@ cashShiftsRouter.post(
   requirePermission('cash.open'),
   validateRequest(openCashShiftSchema),
   async (req, res) => {
-    const { cashRegisterId, openingCash, notes } = req.body;
+    const { cashRegisterId, openingCash, notes, plannedEndAt } = req.body as {
+      cashRegisterId: number;
+      openingCash: number;
+      notes?: string | null;
+      plannedEndAt?: string | null;
+    };
+
+    const plannedEnd = plannedEndAt ? new Date(plannedEndAt) : null;
+    if (plannedEnd && (plannedEnd.getTime() <= Date.now() || plannedEnd.getTime() > Date.now() + MAX_PLANNED_SHIFT_MS)) {
+      throw new AppError(400, 'The planned end must be in the next 24 hours');
+    }
 
     const cashRegister = await prisma.cashRegister.findFirst({
       where: { id: cashRegisterId, tenantId: req.tenantId, isActive: true },
@@ -179,6 +192,7 @@ cashShiftsRouter.post(
         openedById: req.profileId!,
         openingCash,
         notes: notes ?? null,
+        plannedEndAt: plannedEnd,
         status: 'open',
       },
     });
@@ -277,6 +291,9 @@ cashShiftsRouter.get(
     const canViewExpected = hasOperatorPermission(req, 'cash.view_expected');
 
     if (!canViewExpected && shift.status === 'open') {
+      // Non-cash sales are what the digital channels must show; cash stays out so the count remains blind.
+      const nonCashSales = { ...(await getSalesByMethod(req.tenantId, id)).salesByMethod };
+      delete nonCashSales.cash;
       res.json({
         data: {
           id: shift.id,
@@ -289,6 +306,8 @@ cashShiftsRouter.get(
           movementsIn: null,
           movementsOut: null,
           expectedCash: null,
+          plannedEndAt: shift.plannedEndAt,
+          salesByMethod: nonCashSales,
         },
       });
       return;
@@ -325,6 +344,7 @@ cashShiftsRouter.get(
         cashDifference: shift.cashDifference === null ? null : Number(shift.cashDifference),
         notes: shift.notes,
         openedAt: shift.openedAt,
+        plannedEndAt: shift.plannedEndAt,
         closedAt: shift.closedAt,
         openedBy: shift.openedBy,
         closedBy: shift.closedBy,

@@ -24,7 +24,7 @@ export function NewWebOrderAlert({ count, onDismiss }: { count: number; onDismis
           </div>
           <div>
             <p className="text-sm font-bold">
-              {count === 1 ? 'Tienes una solicitud nueva desde la web' : `Tienes ${count} solicitudes nuevas desde la web`}
+              {count === 1 ? 'Tenés una solicitud nueva desde la web' : `Tienes ${count} solicitudes nuevas desde la web`}
             </p>
             <p className="text-xs text-muted-foreground">Podés verla ahora o seguir con tu tarea.</p>
           </div>

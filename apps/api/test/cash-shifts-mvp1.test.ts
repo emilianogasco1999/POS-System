@@ -72,6 +72,13 @@ describe('HU-1.3 & HU-1.4 cash movements and blind shift close', () => {
     // Cajero (without cash.view_expected) gets blind summary
     const cashierAgent = await loginTenant(app, a.email);
     await cashierAgent.post('/api/profiles/pin-login').send({ profileId: cashier.id, pin: '2468' });
+    // A transfer sale of $3,000 is visible to the cashier, the cash sale is not
+    await adminAgent.post('/api/orders').send({
+      cashRegisterId: a.cashRegisterId,
+      cashShiftId: shiftId,
+      paymentMethod: 'transfer',
+      items: [{ productId: a.productId, quantity: 3 }],
+    });
     const blindSummary = await cashierAgent.get(`/api/cash-shifts/${shiftId}/summary`);
     expect(blindSummary.status).toBe(200);
     expect(blindSummary.body.data).toMatchObject({
@@ -80,7 +87,9 @@ describe('HU-1.3 & HU-1.4 cash movements and blind shift close', () => {
       cashSales: null,
       movementsIn: null,
       movementsOut: null,
+      salesByMethod: { transfer: 3000 },
     });
+    expect(blindSummary.body.data.salesByMethod).not.toHaveProperty('cash');
 
     // Encargado (with cash.view_expected) sees full summary
     const managerAgent = await loginTenant(app, a.email);
@@ -94,6 +103,7 @@ describe('HU-1.3 & HU-1.4 cash movements and blind shift close', () => {
       movementsIn: 0,
       movementsOut: 5000,
       expectedCash: 17000,
+      salesByMethod: { cash: 2000, transfer: 3000 },
     });
 
     // Cashier closes declaring 16,500 -> difference -500
@@ -105,5 +115,41 @@ describe('HU-1.3 & HU-1.4 cash movements and blind shift close', () => {
     expect(Number(closed.body.data.declaredCash)).toBe(16500);
     expect(Number(closed.body.data.cashDifference)).toBe(-500);
     expect(closed.body.data.closedById).toBe(cashier.id);
+  });
+
+  it('stores an informational planned end when opening and rejects a past or distant one (400)', async () => {
+    const agent = await loginOperator(app, a);
+    const inFourHours = new Date(Date.now() + 4 * 3600_000);
+    const opened = await agent
+      .post('/api/cash-shifts/open')
+      .send({ cashRegisterId: a.cashRegisterId, openingCash: 0, plannedEndAt: inFourHours.toISOString() });
+    expect(opened.status).toBe(201);
+    expect(new Date(opened.body.data.plannedEndAt).getTime()).toBe(inFourHours.getTime());
+
+    const list = await agent.get('/api/cash-registers');
+    expect(new Date(list.body.data[0].openShift.plannedEndAt).getTime()).toBe(inFourHours.getTime());
+    await agent.post(`/api/cash-shifts/${opened.body.data.id}/close`).send({ declaredCash: 0 }).expect(200);
+
+    const past = await agent.post('/api/cash-shifts/open').send({
+      cashRegisterId: a.cashRegisterId,
+      openingCash: 0,
+      plannedEndAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    expect(past.status).toBe(400);
+    const far = await agent.post('/api/cash-shifts/open').send({
+      cashRegisterId: a.cashRegisterId,
+      openingCash: 0,
+      plannedEndAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
+    });
+    expect(far.status).toBe(400);
+  });
+
+  it('opens without a planned end (null) and is not closed by it passing', async () => {
+    const agent = await loginOperator(app, a);
+    const opened = await agent.post('/api/cash-shifts/open').send({ cashRegisterId: a.cashRegisterId, openingCash: 0 });
+    expect(opened.status).toBe(201);
+    expect(opened.body.data.plannedEndAt).toBeNull();
+    const open = await agent.get('/api/cash-shifts/open');
+    expect(open.body.data[0].status).toBe('open');
   });
 });

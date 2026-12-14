@@ -306,6 +306,8 @@ model CashShift {
   status         ShiftStatus @default(open)
   notes          String?
   openedAt       DateTime    @default(now()) @map("opened_at")
+  /// When the cashier expects to end the shift. Informational: it only drives reminders, never closes anything.
+  plannedEndAt   DateTime?   @map("planned_end_at")
   closedAt       DateTime?   @map("closed_at")
 
   tenant       Tenant         @relation(fields: [tenantId], references: [id])

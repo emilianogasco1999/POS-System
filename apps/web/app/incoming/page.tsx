@@ -5,7 +5,7 @@ import type { PaymentMethod } from '@tano/shared';
 import { toast } from 'sonner';
 import { MpQrDialog } from '@/components/pos/mp-qr-dialog';
 import { PosShell } from '@/components/layout/pos-shell';
-import { EditWebOrderDialog, type OrderItemEdit } from '@/components/pos/edit-web-order-dialog';
+import { EditWebOrderDialog, type OrderItemAddition, type OrderItemEdit } from '@/components/pos/edit-web-order-dialog';
 import {
   EditOrderButton,
   WebOrderRow,
@@ -176,10 +176,10 @@ export default function IncomingOrdersPage() {
     }
   };
 
-  const saveEdit = async (order: IncomingOrder, items: OrderItemEdit[]) => {
+  const saveEdit = async (order: IncomingOrder, items: OrderItemEdit[], add: OrderItemAddition[]) => {
     setBusyId(order.id);
     try {
-      await apiClient.patch(`/api/web-orders/${order.id}/items`, { items });
+      await apiClient.patch(`/api/web-orders/${order.id}/items`, { items, add });
       toast.success(`Pedido #${order.ticketNumber} actualizado`);
       setEditTarget(null);
       await load();
@@ -361,7 +361,7 @@ export default function IncomingOrdersPage() {
         order={editTarget}
         saving={busyId !== null}
         onClose={() => setEditTarget(null)}
-        onSave={(order, items) => void saveEdit(order, items)}
+        onSave={(order, items, add) => void saveEdit(order, items, add)}
       />
 
       <ResponsiveDialog

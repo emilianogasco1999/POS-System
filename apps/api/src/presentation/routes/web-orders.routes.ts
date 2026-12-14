@@ -10,6 +10,7 @@ import {
   type WebOrderHistoryStatus,
 } from '@tano/shared';
 import { businessDayRange } from '../../domain/business-day.js';
+import { buildOrderItems } from '../../application/order-builder.js';
 import { chargeOpenOrder } from '../../application/qr-payments.js';
 import { normalizeItemNote } from '../../domain/order.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
@@ -251,7 +252,7 @@ webOrdersRouter.post(
  * /api/web-orders/{id}/items:
  *   patch:
  *     tags: [Web orders]
- *     summary: Edits the lines of a pending or accepted web order (quantity 0 removes a line) and recalculates the total
+ *     summary: Edits a pending or accepted web order (change or remove lines, add products) and recalculates the total
  *     responses:
  *       200: { description: Updated order }
  *       400: { description: Unknown or repeated line, or every line removed }
@@ -264,8 +265,9 @@ webOrdersRouter.patch(
   validateRequest(updateIncomingOrderItemsSchema),
   async (req, res) => {
     const id = parseId(req.params.id);
-    const { items: edits } = req.body as {
+    const { items: edits, add } = req.body as {
       items: Array<{ id: number; quantity: number; note?: string | null }>;
+      add: Array<{ productId: number; quantity: number; note?: string | null }>;
     };
     if (new Set(edits.map((e) => e.id)).size !== edits.length) {
       throw new AppError(400, 'Repeated order line');
@@ -319,6 +321,15 @@ webOrdersRouter.patch(
             },
           });
         }
+      }
+
+      // New products are priced today (unlike existing lines, which keep what the customer saw)
+      // and must be available; they join the kitchen/bar queue from now.
+      if (add.length > 0) {
+        const built = await buildOrderItems(tx, req.tenantId, add);
+        await tx.orderItem.createMany({ data: built.data.map((line) => ({ ...line, orderId: id })) });
+        total += built.totalAmount;
+        remaining += built.data.length;
       }
       if (remaining === 0) {
         throw new AppError(400, 'An order needs at least one item: reject it instead');

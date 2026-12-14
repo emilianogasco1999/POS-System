@@ -361,4 +361,65 @@ describe('editing incoming web orders', () => {
 
     expect(res.status).toBe(403);
   });
+
+  it('adds a product at today\'s price, keeping the other lines at their snapshot price', async () => {
+    const order = await createWebOrder(a, 2000); // 2 x 1000 snapshot
+    await prisma.product.update({ where: { id: a.productId }, data: { price: 700 } });
+    const agent = await loginOperator(app, a);
+
+    const res = await agent
+      .patch(`/api/web-orders/${order.id}/items`)
+      .send({ add: [{ productId: a.productId, quantity: 2, note: 'bien frío' }] });
+
+    expect(res.status).toBe(200);
+    expect(Number(res.body.data.totalAmount)).toBe(3400); // 2000 + 2 x 700
+    const lines = await prisma.orderItem.findMany({ where: { orderId: order.id }, orderBy: { id: 'asc' } });
+    expect(lines.map((l) => [Number(l.unitPrice), l.quantity, l.note])).toEqual([
+      [1000, 2, 'sin hielo'],
+      [700, 2, 'bien frío'],
+    ]);
+    expect(lines[1]!.prepStatus).toBe('pending');
+  });
+
+  it('swaps a product: removes the old line and adds the new one in one call', async () => {
+    const order = await createWebOrder(a, 2000);
+    const [beer] = await prisma.orderItem.findMany({ where: { orderId: order.id } });
+    const agent = await loginOperator(app, a);
+
+    const res = await agent
+      .patch(`/api/web-orders/${order.id}/items`)
+      .send({ items: [{ id: beer!.id, quantity: 0 }], add: [{ productId: a.productId, quantity: 1 }] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.items).toHaveLength(1);
+    expect(res.body.data.items[0].id).not.toBe(beer!.id);
+    const price = Number((await prisma.product.findUniqueOrThrow({ where: { id: a.productId } })).price);
+    expect(Number(res.body.data.totalAmount)).toBe(price);
+  });
+
+  it('rejects adding an unavailable or foreign product (400) without touching the order', async () => {
+    const order = await createWebOrder(a, 2000);
+    await prisma.product.update({ where: { id: a.productId }, data: { isAvailable: false } });
+    const agent = await loginOperator(app, a);
+
+    const paused = await agent
+      .patch(`/api/web-orders/${order.id}/items`)
+      .send({ add: [{ productId: a.productId, quantity: 1 }] });
+    expect(paused.status).toBe(400);
+    const foreign = await agent
+      .patch(`/api/web-orders/${order.id}/items`)
+      .send({ add: [{ productId: b.productId, quantity: 1 }] });
+    expect(foreign.status).toBe(400);
+
+    const row = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { items: true } });
+    expect(row.items).toHaveLength(1);
+    expect(Number(row.totalAmount)).toBe(2000);
+  });
+
+  it('400 when the body changes nothing', async () => {
+    const order = await createWebOrder(a);
+    const agent = await loginOperator(app, a);
+    const res = await agent.patch(`/api/web-orders/${order.id}/items`).send({});
+    expect(res.status).toBe(400);
+  });
 });

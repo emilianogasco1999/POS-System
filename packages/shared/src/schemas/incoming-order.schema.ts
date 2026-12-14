@@ -28,21 +28,34 @@ export const rejectIncomingOrderSchema = z.object({
 });
 
 /**
- * Edits the lines of an incoming web order (pending or accepted). Each entry targets an existing
- * line by id; quantity 0 removes it. Lines left out are kept as they are. At least one line must remain.
+ * Edits an incoming web order (pending or accepted). `items` targets existing lines by id (quantity 0
+ * removes one); `add` appends new products at today's catalog price. Swapping a product is a removal
+ * plus an addition. Lines left out are kept as they are, and at least one line must remain.
  */
-export const updateIncomingOrderItemsSchema = z.object({
-  items: z
-    .array(
-      z.object({
-        id: z.number().int().positive(),
-        quantity: z.number().int().min(0).max(999),
-        note: z.string().trim().max(255).optional().nullable(),
-      }),
-    )
-    .min(1)
-    .max(100),
-});
+export const updateIncomingOrderItemsSchema = z
+  .object({
+    items: z
+      .array(
+        z.object({
+          id: z.number().int().positive(),
+          quantity: z.number().int().min(0).max(999),
+          note: z.string().trim().max(255).optional().nullable(),
+        }),
+      )
+      .max(100)
+      .default([]),
+    add: z
+      .array(
+        z.object({
+          productId: z.number().int().positive(),
+          quantity: z.number().int().min(1).max(999),
+          note: z.string().trim().max(255).optional().nullable(),
+        }),
+      )
+      .max(100)
+      .default([]),
+  })
+  .refine((v) => v.items.length + v.add.length > 0, { message: 'Nothing to update' });
 
 export const chargeIncomingOrderSchema = z.object({
   paymentMethod: z.enum(PAYMENT_METHOD),

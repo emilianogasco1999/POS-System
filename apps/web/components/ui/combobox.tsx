@@ -23,8 +23,9 @@ interface ComboboxProps {
 }
 
 /**
- * Searchable select. The list opens in the normal flow (not a floating layer) so it also works
- * inside dialogs and drawers that scroll or clip their content.
+ * Searchable select. The list floats over the content below the trigger (absolute, not a portal),
+ * so opening it never pushes the form down and, being inside the dialog's own DOM, it keeps working
+ * with the dialog's focus handling. A long list scrolls inside the floating panel.
  */
 export function Combobox({
   id,
@@ -41,6 +42,7 @@ export function Combobox({
   const [query, setQuery] = React.useState("")
   const [active, setActive] = React.useState(0)
   const searchRef = React.useRef<HTMLInputElement>(null)
+  const rootRef = React.useRef<HTMLDivElement>(null)
 
   const selected = options.find((o) => o.value === value)
   const normalized = query.trim().toLowerCase()
@@ -52,11 +54,21 @@ export function Combobox({
     if (open) searchRef.current?.focus()
   }, [open])
 
-  const close = () => {
+  const close = React.useCallback(() => {
     setOpen(false)
     setQuery("")
     setActive(0)
-  }
+  }, [])
+
+  // The floating list has no overlay of its own: a press anywhere outside the field closes it.
+  React.useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) close()
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    return () => document.removeEventListener("pointerdown", onPointerDown)
+  }, [open, close])
 
   const choose = (option: ComboboxOption) => {
     onChange(option.value)
@@ -83,7 +95,7 @@ export function Combobox({
   }
 
   return (
-    <div className={cn("space-y-1.5", className)}>
+    <div ref={rootRef} className={cn("relative", className)}>
       <button
         id={id}
         type="button"
@@ -103,7 +115,7 @@ export function Combobox({
       </button>
 
       {open && (
-        <div className="rounded-lg border border-border bg-card p-1.5 shadow-xs">
+        <div className="absolute top-full right-0 left-0 z-50 mt-1 rounded-lg border border-border bg-card p-1.5 shadow-lg">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input

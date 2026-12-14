@@ -6,6 +6,7 @@ import { encryptSecret, parseCredentialsKey } from '../src/infrastructure/crypto
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
 import { setPaymentGatewayForTests } from '../src/infrastructure/payment-gateway-registry.js';
 import { FakePaymentGateway } from './fakes/fake-payment-gateway.js';
+import { businessDayOf } from '../src/domain/business-day.js';
 import { createTenant, loginOperator, resetDatabase, type TenantFixture } from './helpers.js';
 
 const app = createApp();
@@ -188,7 +189,7 @@ describe('S2.2 automatic confirmation by polling', () => {
     expect(row.status).toBe('paid');
     expect(row.paymentMethod).toBe('mp_qr');
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = businessDayOf(new Date());
     const report = await agent.get(`/api/reports/daily?date=${today}&tzOffsetMinutes=0`);
     expect(report.body.data.byPaymentMethod.mp_qr).toBe(2000);
     expect(report.body.data.ordersCount).toBe(1);
@@ -315,7 +316,7 @@ describe('S2.4 idempotent approval', () => {
     for (const r of results) expect(r.body.data.status).toBe('approved');
     const orders = await prisma.order.findMany({ where: { tenantId: a.tenantId, status: 'paid' } });
     expect(orders).toHaveLength(1);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = businessDayOf(new Date());
     const report = await agent.get(`/api/reports/daily?date=${today}&tzOffsetMinutes=0`);
     expect(report.body.data.byPaymentMethod.mp_qr).toBe(1000);
     expect(report.body.data.ordersCount).toBe(1);

@@ -8,6 +8,7 @@ import { encryptSecret, parseCredentialsKey } from '../src/infrastructure/crypto
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
 import { setPaymentGatewayForTests } from '../src/infrastructure/payment-gateway-registry.js';
 import { FakePaymentGateway } from './fakes/fake-payment-gateway.js';
+import { businessDayOf } from '../src/domain/business-day.js';
 import { createTenant, loginOperator, resetDatabase, type TenantFixture } from './helpers.js';
 
 const app = createApp();
@@ -139,7 +140,7 @@ describe('Mercado Pago webhook', () => {
     expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
     expect(await prisma.order.count({ where: { id: orderId, status: 'paid' } })).toBe(1);
     expect((await post('bar-a', mpOrderId)).status).toBe(200);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = businessDayOf(new Date());
     const report = await agent.get(`/api/reports/daily?date=${today}&tzOffsetMinutes=0`);
     expect(report.body.data.ordersCount).toBe(1);
     expect(report.body.data.byPaymentMethod.mp_qr).toBe(2000);

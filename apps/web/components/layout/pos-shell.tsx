@@ -45,10 +45,13 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premiu
 export function PosShell({
   title,
   rightSlot,
+  fixedHeight = false,
   children,
 }: {
   title: string;
   rightSlot?: React.ReactNode;
+  /** Locks the shell to the viewport height; the page owns its inner scroll areas. */
+  fixedHeight?: boolean;
   children: React.ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -136,9 +139,14 @@ export function PosShell({
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div
+      className={cn(
+        'flex flex-col bg-background text-foreground',
+        fixedHeight ? 'h-screen overflow-hidden' : 'min-h-screen',
+      )}
+    >
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-card px-4 lg:px-6 print:hidden">
+      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-border bg-card px-4 lg:px-6 print:hidden">
         <div className="flex items-center gap-3">
           <Button
             variant="outline"
@@ -168,7 +176,7 @@ export function PosShell({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1">{children}</main>
+      <main className={cn('flex-1', fixedHeight && 'min-h-0 overflow-hidden')}>{children}</main>
 
       {/* Sidebar Drawer Overlay */}
       {drawerOpen && (

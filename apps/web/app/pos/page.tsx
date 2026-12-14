@@ -548,6 +548,7 @@ export default function PosPage() {
   return (
     <PosShell
       title="Caja"
+      fixedHeight
       rightSlot={
         <div className="flex items-center gap-2">
           <Button
@@ -579,9 +580,9 @@ export default function PosPage() {
         </div>
       }
     >
-      <div className="grid min-h-[calc(100vh-4rem)] grid-cols-1 lg:grid-cols-12">
+      <div className="grid h-full min-h-0 grid-cols-1 grid-rows-1 lg:grid-cols-12">
         {/* Left/Center: Menu Grid */}
-        <section className="flex flex-col gap-5 p-4 pb-24 lg:col-span-8 lg:p-6 lg:pb-6">
+        <section className="flex min-h-0 flex-col gap-5 p-4 pb-0 lg:col-span-8 lg:p-6 lg:pb-0">
           {!shift && (
             <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 sm:flex-row sm:items-center">
               <div>
@@ -632,7 +633,7 @@ export default function PosPage() {
           )}
 
           {/* Search + Keyboard Hints */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative w-full max-w-md">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -657,7 +658,7 @@ export default function PosPage() {
           {/* Menu Cards */}
           <div
             ref={gridRef}
-            className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4"
+            className="grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-y-auto p-1 pb-24 sm:grid-cols-3 lg:pb-6 xl:grid-cols-4"
           >
             {filteredProducts.map((product, idx) => {
               const inCart = cart.find((c) => c.productId === product.id);
@@ -706,9 +707,9 @@ export default function PosPage() {
         </section>
 
         {/* Right: Desktop Checkout Panel */}
-        <aside className="hidden flex-col justify-between border-l border-border bg-card lg:col-span-4 lg:flex">
-          <div className="flex flex-1 flex-col overflow-hidden">
-            <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <aside className="hidden min-h-0 flex-col border-l border-border bg-card lg:col-span-4 lg:flex">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
               <div>
                 <h2 className="text-base font-bold">Orden Actual</h2>
                 <p className="text-xs text-muted-foreground">
@@ -723,7 +724,7 @@ export default function PosPage() {
               )}
             </div>
 
-            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
               {cart.length === 0 ? (
                 <div className="flex h-48 flex-col items-center justify-center text-center text-muted-foreground">
                   <ShoppingBag className="mb-2 h-8 w-8 opacity-40" />
@@ -780,7 +781,7 @@ export default function PosPage() {
             </div>
           </div>
 
-          <div className="space-y-4 border-t border-border p-5">
+          <div className="shrink-0 space-y-4 border-t border-border p-5">
             <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3">
               <span className="text-sm font-semibold">Total ({totalQty} ítems)</span>
               <span className="text-xl font-bold text-primary">{formatARS(total)}</span>

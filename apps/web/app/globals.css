@@ -131,7 +131,14 @@
     }
   html {
     @apply font-sans;
+    /* Landing anchors land below the fixed 56px nav. */
+    scroll-padding-top: 4rem;
     }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+      }
+  }
 }
 
 @media print {

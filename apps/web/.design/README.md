@@ -2,12 +2,13 @@
 
 Fuente única de verdad extraída del archivo de Penpot **`POS - System`** (páginas `Components` y `Design`) para implementar la interfaz en `apps/web` (Next.js 16 + React 19 + Tailwind v4 + shadcn sobre Base UI + Lucide).
 
-La guía completa (marca, criterios de uso, pantallas, brechas y diferencias con el código) está en [`../../../design.md`](../../../design.md).
+La guía completa (marca, criterios de uso, pantallas, brechas y diferencias con el código) está en [`../../../design.md`](../../../design.md). **La versión 2 (rediseño unificado, 2026-12) prevalece sobre la v1 donde difieran**; ver la sección "Versión 2" de esa guía.
 
 ## Archivos
 
 - [`tokens.json`](./tokens.json): tokens de Penpot (`Tailwind/Primitives`, `Shadcn/Semantic-Light`, `Shadcn/Semantic-Dark`), tipografías, espaciado, radios y bordes. Cada token semántico incluye su referencia (`{orange.600}`) y su valor resuelto.
-- [`tokens.css`](./tokens.css): variables CSS listas para usar (`:root` y `.dark`).
+- [`tokens.css`](./tokens.css): variables CSS listas para usar (`:root` y `.dark`), con los tokens v2 (`faint`, `primary-ink` y los pares `*-bg` / `*-ink` de cada estado). La fuente en código es `app/globals.css`.
+- La clave `v2` de `tokens.json` resume la escala v2: alturas de control, radios, shell, tipografía y movimiento.
 - [`components-map.md`](./components-map.md): mapa de componentes de Penpot a `apps/web`, a primitivas de shadcn y a endpoints de `apps/api`.
 
 ## Breakpoints y grillas

@@ -3,7 +3,133 @@
 > Guía de diseño de la interfaz. Fuente: archivo de Penpot **`POS - System`**, extraído el 2026-12-10.
 > **Fuente de verdad:** las páginas `Design` (pantallas) y `Components` (biblioteca). `NO TOCA - BASE` es la base inicial de la que salieron ambas; se usa solo como respaldo para crear pantallas nuevas.
 > Especificación técnica de tokens y componentes: [`apps/web/.design/`](./apps/web/.design/README.md).
+> **Versión 2 (2026-12):** el rediseño unificado vive en la sección [Versión 2](#versión-2-rediseño-unificado) y **prevalece sobre las secciones 1 a 7 donde difieran**. Esas secciones se conservan como referencia del archivo de Penpot (v1).
 > Producto: [`product.md`](./product.md) · Arquitectura: [`architecture.md`](./architecture.md) · Planificación: [`planning.md`](./planning.md).
+
+## Versión 2: rediseño unificado
+
+Objetivo: **un solo estilo en toda la app**. Ninguna vista define su propio radio, altura, color ni sombra: todo sale de los tokens (`apps/web/app/globals.css`, [`.design/tokens.css`](./apps/web/.design/tokens.css)) y de los primitivos de `apps/web/components/ui/`. Si una vista necesita algo que no existe, se agrega al sistema, no a la vista.
+
+### V2.1 Dirección
+
+| | |
+|---|---|
+| Producto | POS web para bares: cobra, cierra la caja y vende por su propia carta QR y WhatsApp |
+| Carácter | Rápido, exacto, de barra. Legible con poca luz y mucho movimiento |
+| Mundo | La barra de noche y el ticket térmico de 80 mm |
+| Momentos | Donde la pantalla tiene color y detalle: la venta exitosa con su ticket, los gráficos de reportes y las fotos de productos. El resto es chrome quieto |
+| Detalle propio | Números de ticket en monoespaciada y borde dentado de ticket, solo donde corresponde |
+
+### V2.2 Reglas de estilo
+
+1. **Superficies neutras.** Fondos, tarjetas, bordes y texto salen de la rampa zinc. El color vive en el acento, los estados y los momentos.
+2. **Un acento.** El naranja marca la acción principal, la selección y el dato que importa. Nunca decora.
+3. **Tres roles de texto.** `foreground` (principal), `muted-foreground` (secundario), `faint` (meta, deshabilitado).
+4. **Sin ornamento.** No hay degradados de color, brillos, sombras de color, emojis, etiquetas en mayúsculas con tracking ancho ni animaciones en bucle.
+5. **Íconos.** Lucide, 16 px (18 px en navegación), trazo 1.5, color del rol de texto.
+6. **Copy.** Etiquetas cortas en minúscula normal (sentence case), sin signos de exclamación y sin punto final en textos cortos.
+7. **Dos temas.** Claro y oscuro en todas las vistas, sin colores fijos: solo tokens.
+
+### V2.3 Color
+
+Se mantienen los semánticos de la v1 (§3.1) y se agrega:
+
+| Token | Claro | Oscuro | Uso |
+|---|---|---|---|
+| `faint` | `#A1A1AA` | `#71717A` | Texto meta y deshabilitado (tercer rol) |
+| `primary-ink` | `#C2410C` | `#FB923C` | Acento usado **como texto** o ícono sobre superficie (5.2:1 sobre blanco) |
+| `success-ink` / `warning-ink` / `info-ink` / `destructive-ink` | `#047857` / `#B45309` / `#1D4ED8` / `#B91C1C` | `#34D399` / `#FBBF24` / `#60A5FA` / `#F87171` | Texto de un estado sobre su fondo suave |
+| `success-bg` / `warning-bg` / `info-bg` / `destructive-bg` | `#ECFDF5` / `#FFFBEB` / `#EFF6FF` / `#FEF2F2` | El color al 14% sobre `card` | Fondo suave de un estado (badge, aviso) |
+
+Cada estado son tres piezas: el color pleno (punto o relleno), el fondo suave y la tinta para el texto. Nunca se usan `emerald-*`, `amber-*`, `sky-*` ni `red-*` sueltos en una vista.
+
+**Excepción de contraste, a revisar:** el texto blanco sobre el naranja de marca `#F94E18` llega a 3.4:1, por debajo de 4.5:1. Se acepta en botones de 14 px o más, porque es el color definido en Penpot; el acento usado como texto siempre usa `primary-ink`.
+
+### V2.4 Tipografía
+
+Inter Tight. Pesos 400 y 500; 600 solo para títulos y totales. No se usan 700 a 900.
+
+| Tamaño | Uso |
+|---|---|
+| 11 | Metadatos mínimos |
+| 12 | Captions, badges |
+| 13 | Listas densas |
+| 14 | Texto general, botones, campos |
+| 16 | Título de sección |
+| 20 | Título de modal |
+| 24 | Título de página |
+| 32 | Display (login) |
+
+Importes y cantidades con `tabular-nums` y un único formato en la pantalla. Monoespaciada (`font-mono`, Geist Mono) para números de ticket, atajos de teclado (`kbd`) y el ticket térmico.
+
+### V2.5 Espaciado y alturas
+
+- **Grilla de 4 px.** Márgenes, rellenos y separaciones son múltiplos de 4.
+- **Espacio que agrupa:** 8 dentro de un grupo, 24 entre grupos. Página: 16 en móvil, 24 en escritorio. Tarjetas: 16 en densas, 20 en generales.
+- **Alturas de control:** `xs` 24 · `sm` 32 · `default` 36 · `lg` 44 · `xl` 48 (botón de cobrar). Campos de formulario: 40. Filas de navegación: 36. Filas de lista táctil: 48.
+
+### V2.6 Radios y bordes
+
+| Elemento | Radio | Clase |
+|---|---|---|
+| Botones, campos, selects | 10 | `rounded-lg` |
+| Tarjetas | 14 | `rounded-xl` |
+| Paneles, diálogos, drawer | 18 | `rounded-2xl` |
+| Badges | 6 | `rounded-md` |
+| Avatares y puntos de estado | completo | `rounded-full` |
+
+El radio interno es el externo menos el relleno que los separa, nunca menos de 4. Bordes de 1 px (`border-border`); el de 2 px queda para la selección.
+
+### V2.7 Elevación y movimiento
+
+- **Elevación:** las tarjetas no llevan sombra, solo borde. Solo flotan los diálogos, popovers y el drawer, con una sombra neutra suave. En oscuro, la profundidad sale del escalón de superficie.
+- **Movimiento:** se anima color, fondo, borde, opacidad y transform; nunca medidas ni `transition-all`. Duraciones `--duration-fast` (120 ms) y `--duration-base` (200 ms) con `--ease-ui`. Al presionar, `translate-y-px`. Sin `hover:scale` en tarjetas.
+- **Foco:** anillo visible (`ring-ring`) en todo elemento interactivo.
+
+### V2.8 Shell
+
+- **Escritorio (`lg`, desde 1024 px):** barra lateral fija de 248 px con la marca y la navegación, y una barra superior de 56 px con el título de la página, la insignia del turno, las acciones y el selector de tema. El contenido ocupa el resto.
+- **Móvil y tablet (menos de 1024 px):** barra superior con botón de menú y un drawer con la misma navegación.
+- **Navegación agrupada:** Operación (Caja, Pedidos web, Turnos, Cajas) · Catálogo (Productos) · Gestión (Reportes, Equipo y Roles, Configuración) · Salón, solo Premium (Mesas, Barra, Cocina). Se filtra por permisos como hoy.
+- **Cajero activo** y salir de sesión al pie de la barra lateral.
+
+### V2.9 Patrones de vista
+
+| Patrón | Regla |
+|---|---|
+| Encabezado de página | Título (24, 600), descripción opcional en `muted-foreground` y acciones a la derecha |
+| Estado | `Badge` con punto + etiqueta, siempre con las variantes `success`, `warning`, `info`, `destructive` |
+| Listas | Fila de 48 con separador de 1 px, acciones a la derecha, sin tarjeta por fila salvo que la fila sea una acción |
+| Formularios | Etiqueta arriba, campo de 40, error debajo en `destructive-ink`; cierre con confirmación si hay datos cargados |
+| Diálogos | Título, cuerpo y pie con acciones alineadas a la derecha; la principal a la derecha del todo |
+| Tarjeta de cifra | Etiqueta, cifra grande y variación con su comparación. Sin minigráficos de relleno |
+| Estado vacío | Un ícono de línea, una frase y una acción |
+| Avisos | Fondo y tinta del estado (`*-bg`, `*-ink`), nunca colores sueltos |
+| Notificaciones | Abajo, con cierre manual |
+
+### V2.10 Cómo se migra una vista
+
+1. Auditar con `/unslop` y listar los signos de la vista.
+2. Reemplazar clases sueltas (radios, alturas, colores, sombras) por los primitivos y tokens de arriba.
+3. Pasar el checklist de `/unslop` y verificar en claro y oscuro, en móvil y escritorio.
+4. Anotar la vista en la tabla de abajo y actualizar [`components-map.md`](./apps/web/.design/components-map.md).
+
+### V2.11 Estado de la migración
+
+| Vista | Estado |
+|---|---|
+| Tokens y primitivos (`button`, `badge`, `input`, `textarea`) | Hecho |
+| Shell | Pendiente |
+| `/pos` y diálogos de cobro | Pendiente |
+| `/incoming`, `/cash-shifts`, `/cash-registers` | Pendiente |
+| `/products`, `/roles`, `/settings`, `/reports` | Pendiente |
+| `/tables`, `/kds/*` | Pendiente |
+| `/login`, `/platform/*` | Pendiente |
+| Landing y carta pública `/m/[slug]` | Pendiente |
+
+---
+
+# Versión 1 (Penpot, referencia)
 
 ## 1. Marca
 

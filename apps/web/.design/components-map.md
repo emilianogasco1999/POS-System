@@ -51,3 +51,20 @@ Instalación: `pnpm --filter @tano/web exec shadcn add <componente>`.
 | `Template/Thermal Print Ticket 80mm` | `features/orders/presentation/components/thermal-receipt.tsx` | `window.print()` con layout `@media print` de `80mm`. |
 
 > Los nombres `drinks` y `bars` ya migraron a `Product` y `CashRegister`. Ver [`../../../planning.md`](../../../planning.md).
+
+## v2 · Primitivos y componentes compartidos (rediseño unificado)
+
+Los primitivos de `components/ui/` ya siguen la v2. Los componentes compartidos se crean cuando la primera vista que los necesita se migra, y las demás vistas los reutilizan. Detalle de reglas en [`../../../design.md`](../../../design.md) (sección "Versión 2").
+
+| Pieza | Archivo destino (`apps/web/`) | Estado |
+| :--- | :--- | :--- |
+| `Button` (`xs` 24 · `sm` 32 · `default` 36 · `lg` 44 · `xl` 48, radio 10) | `components/ui/button.tsx` | Hecho |
+| `Badge` (variantes `success`, `warning`, `info`, `destructive`, radio 6) | `components/ui/badge.tsx` | Hecho |
+| `Input`, `Textarea` (40 de alto, borde visible, radio 10) | `components/ui/input.tsx`, `textarea.tsx` | Hecho |
+| `AppShell` (barra lateral fija en `lg`, drawer debajo) | `components/layout/pos-shell.tsx` | Pendiente |
+| `PageHeader` (título, descripción, acciones) | `components/layout/page-header.tsx` | Pendiente |
+| `StatusBadge` (punto + etiqueta con variante de estado) | `components/ui/status-badge.tsx` | Pendiente |
+| `StatCard` (etiqueta, cifra, variación) | `components/ui/stat-card.tsx` | Pendiente |
+| `ProductCard` y `CartLine` presentacionales, compartidos con la landing | `components/pos/` | Pendiente |
+| `EmptyState` | `components/ui/empty-state.tsx` | Pendiente |
+| `Kbd` (atajo de teclado en monoespaciada) | `components/ui/kbd.tsx` | Pendiente |

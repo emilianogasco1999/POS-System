@@ -1,0 +1,35 @@
+# Rediseño UI v2 de toda la app (un solo estilo)
+
+Objetivo: aplicar `/unslop` vista por vista a `apps/web` para que todas las pantallas compartan un único estilo, y documentarlo como v2 en `design.md` y `apps/web/.design/`.
+Rama: `feat/ui-v2-redesign` · Entrega: `ask-on-risk` (un commit por vista o grupo; el forecast supera 400 líneas, la estrategia de cadena se pregunta al publicar) · Runner: `tsc --noEmit` + `eslint` (web), Vitest (`apps/api`, sin cambios esperados) · Verificación visual: capturas antes y después por vista.
+
+## Specs
+
+- **S1 Vista por vista.** "Apliquemos unslop vista por vista". Cada vista se rediseña con `/unslop` (auditoría, dirección, nueve pasadas, checklist).
+- **S2 Documentar v2.** "documentemos v2 para el nuevo rediseño en @design.md y @apps/web/.design/". Se actualizan `design.md` y `apps/web/.design/` (tokens, componentes, mapa) con la v2.
+- **S3 Un solo estilo.** "la idea es que no tenga diseños distintos en cada vista, sino que sea todo un solo estilo homologo". Mismos tokens, primitivos y patrones en todas las pantallas.
+- **S4 Prioridad.** "Me interesa rehacer la UI de los paneles administrativos a nivel cajero, administrador mas que la landing page." Cajero y administrador primero; la landing y la carta pública al final, con piezas compartidas de la app.
+- **S5 (supuesto) Solo presentación.** El rediseño no cambia comportamiento, rutas, permisos ni atajos de teclado del POS (`↑↓←→`, `Espacio`, `Ctrl+Enter`). Supuesto, no pedido textualmente.
+- **S6 (supuesto) Dos temas.** Claro y oscuro siguen soportados en todas las vistas (`design.md` §2.5).
+
+## Tasks
+
+- [x] T1 · S2,S3 · inline · Dirección v2, tokens, primitivos `ui/` (button, badge, input, textarea) y documentación v2 (`design.md`, `.design/`) · tsc y eslint limpios; verificado en navegador (oscuro) · commit: ver git log
+- Decisión del shell tomada: sidebar fija en escritorio (`lg`), drawer en móvil y tablet.
+- [ ] T2 · S1,S3 · inline · Shell (`components/layout/pos-shell.tsx`) · commit: —
+- [ ] T3 · S1,S4 · inline · Cajero: `/pos` y diálogos de cobro (`mp-qr-dialog`, `pin-override-dialog`) · commit: —
+- [ ] T4 · S1,S4 · inline · Cajero: `/incoming`, `/cash-shifts`, `/cash-registers` · commit: —
+- [ ] T5 · S1,S4 · inline · Administrador: `/products`, `/roles`, `/settings`, `/reports` · commit: —
+- [ ] T6 · S1 · inline · Premium: `/tables`, `/kds/bar`, `/kds/kitchen` · commit: —
+- [ ] T7 · S1 · inline · Acceso y plataforma: `/login`, `/platform/*` · commit: —
+- [ ] T8 · S1,S4 · inline · Landing y carta pública `/m/[slug]` con piezas compartidas · commit: —
+
+Ruta: todas inline. Sin razón de escritor delegado por ahora (las vistas comparten primitivos y tokens, no son unidades independientes). Se reevalúa si T3 a T7 se paralelizan una vez cerrada T1.
+
+## Log
+
+- **L1 (2026-12-16)** Usuario: "Me interesa rehacer la UI de los paneles administrativos a nivel cajero, administrador mas que la landing page. Podriamos planificar un rediseño de UI de toda la app siguiendo el estilo de la home o utilizar /unslop para homologar la app + modelos presentados en la home"
+- **L2 (2026-12-16)** Usuario: "me parece una excelente idea. Apliquemos unslop vista por vista, tambien documentemos v2 para el nuevo rediseño en @design.md y @apps/web/.design/ , la idea es que no tenga diseños distintos en cada vista, sino que sea todo un solo estilo homologo"
+- **2026-12-16** Contexto: el POS real tiene barra superior de 64 px con drawer de 11 ítems, buscador sin pastillas de categoría y panel "Orden Actual"; la landing mostraba una sidebar y pastillas que no existen. Fuente de diseño actual: Penpot (`design.md`), primario `#F94E18`, Inter Tight, radio base 10 px.
+- **2026-12-16** Usuario: "sidebar fija en escritorio con drawer en movil y tablet". Decidido para T2.
+- **2026-12-16** T1: tokens v2 en `globals.css` (faint, primary-ink, pares `*-bg`/`*-ink`, movimiento), primitivos con alturas `xs/sm/default/lg/xl`, radio de control 10, `Badge` con variantes de estado. Excepción de contraste documentada: blanco sobre `#F94E18` = 3.4:1. Falta un primitivo `Select` (el `<select>` nativo de la landing tiene otro estilo).

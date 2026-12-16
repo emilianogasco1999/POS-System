@@ -1,4 +1,4 @@
-/* Tano design tokens — generated from Penpot 'POS - System' (2026-12-10). Brand primary follows the Design screens (#F94E18). See ../../../design.md */
+/* Tano design tokens. v1 from Penpot 'POS - System' (2026-12-10); v2 (2026-12) adds the faint text role, primary-ink and the soft/ink pairs of each state. Source of truth in code: ../app/globals.css. See ../../../design.md */
 
 :root {
   --background: #fafafa;
@@ -16,20 +16,31 @@
   --muted-foreground: #71717a;
   --accent: #fff7ed;
   --accent-foreground: #c2410c;
+  --faint: #a1a1aa; /* v2: third text role (meta, disabled) */
+  --primary-ink: #c2410c; /* v2: accent used as text or icon, 5.2:1 on white */
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
   --destructive-bg: #fef2f2;
+  --destructive-ink: #b91c1c;
   --success: #059669;
   --success-bg: #ecfdf5;
+  --success-ink: #047857;
   --warning: #d97706;
   --warning-bg: #fffbeb;
+  --warning-ink: #b45309;
   --info: #2563eb;
   --info-bg: #eff6ff;
+  --info-ink: #1d4ed8;
   --border: #e4e4e7;
   --input: #e4e4e7;
   --ring: #f94e18;
   --radius: 0.625rem; /* 10px, most used radius in Design screens */
   --font-sans: 'Inter Tight', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  /* v2: motion */
+  --ease-ui: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
 }
 
 .dark {
@@ -48,15 +59,21 @@
   --muted-foreground: #a1a1aa;
   --accent: #7c2d12;
   --accent-foreground: #ffedd5;
+  --faint: #71717a;
+  --primary-ink: #fb923c;
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --destructive-bg: #18181b;
+  --destructive-bg: color-mix(in oklab, #ef4444 14%, #18181b);
+  --destructive-ink: #f87171;
   --success: #10b981;
-  --success-bg: #18181b;
+  --success-bg: color-mix(in oklab, #10b981 14%, #18181b);
+  --success-ink: #34d399;
   --warning: #f59e0b;
-  --warning-bg: #18181b;
+  --warning-bg: color-mix(in oklab, #f59e0b 14%, #18181b);
+  --warning-ink: #fbbf24;
   --info: #3b82f6;
-  --info-bg: #18181b;
+  --info-bg: color-mix(in oklab, #3b82f6 14%, #18181b);
+  --info-ink: #60a5fa;
   --border: #27272a;
   --input: #27272a;
   --ring: #f97316;

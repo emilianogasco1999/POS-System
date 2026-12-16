@@ -10,12 +10,10 @@ import {
   type ProductStation,
 } from "@tano/shared"
 import {
-  CupSoda,
   FolderPlus,
   Pencil,
   Plus,
   Search,
-  UtensilsCrossed,
 } from "lucide-react"
 import { toast } from "sonner"
 import { PosShell } from "@/components/layout/pos-shell"
@@ -186,20 +184,20 @@ export default function ProductsPage() {
 
   return (
     <PosShell
-      title="Catálogo de Productos"
+      title="Catálogo de productos"
       rightSlot={
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
             onClick={openCategory}
-            className="h-9 gap-1.5 rounded-xl"
+            className="h-9 gap-1.5"
           >
             <FolderPlus className="h-4 w-4" />
-            <span className="hidden sm:inline">Nueva Categoría</span>
+            <span className="hidden sm:inline">Nueva categoría</span>
           </Button>
-          <Button onClick={openCreate} className="h-9 gap-1.5 rounded-xl">
+          <Button onClick={openCreate} className="h-9 gap-1.5">
             <Plus className="h-4 w-4" />
-            <span className="hidden sm:inline">Nuevo Producto</span>
+            <span className="hidden sm:inline">Nuevo producto</span>
             <span className="sm:hidden">Nuevo</span>
           </Button>
         </div>
@@ -208,8 +206,8 @@ export default function ProductsPage() {
       <div className="mx-auto max-w-7xl space-y-6 p-4 lg:p-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h2 className="text-xl font-bold tracking-tight">
-              Bebidas y Comidas
+            <h2 className="text-xl font-semibold">
+              Bebidas y comidas
             </h2>
             <p className="text-sm text-muted-foreground">
               Administrá precios y pausá productos en tiempo real sin borrar
@@ -218,7 +216,7 @@ export default function ProductsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex rounded-xl bg-secondary p-1">
+            <div className="flex rounded-lg bg-secondary p-1">
               {(
                 [
                   ["all", `Todos (${products.length})`],
@@ -231,9 +229,9 @@ export default function ProductsPage() {
                   type="button"
                   onClick={() => setFilter(k)}
                   className={cn(
-                    "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                     filter === k
-                      ? "bg-card text-foreground shadow-xs"
+                      ? "bg-card text-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -247,8 +245,8 @@ export default function ProductsPage() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar producto..."
-                className="h-9 rounded-xl pl-9"
+                placeholder="Buscar producto…"
+                className="h-9 pl-9"
               />
             </div>
           </div>
@@ -277,7 +275,7 @@ export default function ProductsPage() {
                 type="button"
                 onClick={() => setCategoryFilter(key)}
                 className={cn(
-                  "shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+                  "shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
                   categoryFilter === key
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-card text-muted-foreground hover:text-foreground"
@@ -297,21 +295,16 @@ export default function ProductsPage() {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {filtered.map((product) => {
-            const StationIcon =
-              product.station === "kitchen" ? UtensilsCrossed : CupSoda
             return (
               <div
                 key={product.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs"
+                className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4"
               >
                 <div className="flex items-start gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
-                    <StationIcon className="h-5 w-5" />
-                  </div>
                   <div className="min-w-0 flex-1">
                     <h3
                       className={cn(
-                        "truncate text-sm font-semibold",
+                        "truncate text-sm font-medium",
                         !product.isAvailable &&
                           "text-muted-foreground line-through"
                       )}
@@ -322,10 +315,10 @@ export default function ProductsPage() {
                       {product.description ?? "Sin descripción"}
                     </p>
                     <div className="mt-1.5 flex flex-wrap gap-1">
-                      <Badge variant="outline" className="text-[10px]">
+                      <Badge variant="outline">
                         {product.category.name}
                       </Badge>
-                      <Badge variant="secondary" className="text-[10px]">
+                      <Badge variant="secondary">
                         {STATION_LABEL[product.station]}
                       </Badge>
                     </div>
@@ -335,10 +328,8 @@ export default function ProductsPage() {
                 <div className="flex items-center justify-between border-t border-border pt-3">
                   <span
                     className={cn(
-                      "text-base font-bold",
-                      product.isAvailable
-                        ? "text-primary"
-                        : "text-muted-foreground"
+                      "text-base font-semibold tabular-nums",
+                      !product.isAvailable && "text-muted-foreground"
                     )}
                   >
                     {formatARS(Number(product.price))}
@@ -357,9 +348,8 @@ export default function ProductsPage() {
                     <Badge
                       variant="secondary"
                       className={cn(
-                        "text-[10px]",
                         product.isAvailable
-                          ? "bg-emerald-50 text-emerald-700"
+                          ? "bg-success-bg text-success-ink"
                           : "bg-secondary text-muted-foreground"
                       )}
                     >
@@ -377,11 +367,11 @@ export default function ProductsPage() {
         </div>
       </div>
 
-      {/* Modal/Drawer: Nuevo / Editar Producto */}
+      {/* Modal/Drawer: Nuevo / Editar producto */}
       <ResponsiveDialog
         open={formOpen}
         onOpenChange={setFormOpen}
-        title={editing ? "Editar Producto" : "Nuevo Producto"}
+        title={editing ? "Editar producto" : "Nuevo producto"}
         description={
           editing
             ? "Los cambios de precio no alteran las ventas ya registradas."
@@ -436,7 +426,7 @@ export default function ProductsPage() {
                   label: c.name,
                 }))}
                 placeholder="Elegí una categoría"
-                searchPlaceholder="Buscar categoría..."
+                searchPlaceholder="Buscar categoría…"
                 invalid={Boolean(form.formState.errors.categoryId)}
               />
               {form.formState.errors.categoryId && (
@@ -452,9 +442,9 @@ export default function ProductsPage() {
                     type="button"
                     onClick={() => form.setValue("station", station)}
                     className={cn(
-                      "flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                      "flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                       form.watch("station") === station
-                        ? "bg-card text-foreground shadow-xs"
+                        ? "bg-card text-foreground"
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >
@@ -470,14 +460,14 @@ export default function ProductsPage() {
             <Textarea
               id="product-desc"
               rows={2}
-              placeholder="Detalle de ingredientes o tamaño..."
+              placeholder="Detalle de ingredientes o tamaño…"
               {...form.register("description")}
             />
           </div>
 
           <div className="flex items-center justify-between rounded-xl border border-border bg-background p-3.5">
             <div>
-              <p className="text-sm font-semibold">Disponible para venta</p>
+              <p className="text-sm font-medium">Disponible para venta</p>
               <p className="text-xs text-muted-foreground">
                 Visible inmediatamente en la caja.
               </p>
@@ -491,17 +481,17 @@ export default function ProductsPage() {
           <div className="flex justify-end gap-2 pt-2">
             <DialogCancelButton />
             <Button type="submit" disabled={form.formState.isSubmitting}>
-              {editing ? "Guardar Cambios" : "Guardar Producto"}
+              {editing ? "Guardar cambios" : "Guardar producto"}
             </Button>
           </div>
         </form>
       </ResponsiveDialog>
 
-      {/* Modal/Drawer: Nueva Categoría */}
+      {/* Modal/Drawer: Nueva categoría */}
       <ResponsiveDialog
         open={categoryOpen}
         onOpenChange={setCategoryOpen}
-        title="Nueva Categoría"
+        title="Nueva categoría"
         description="Agrupa productos en la carta y en la caja (ej: Tragos, Comidas)."
         confirmClose={categoryName.trim().length > 0}
       >

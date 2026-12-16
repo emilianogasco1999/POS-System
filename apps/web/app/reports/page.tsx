@@ -97,7 +97,7 @@ export default function ReportsPage() {
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="h-9 w-40 rounded-xl text-xs"
+              className="h-9 w-40 text-xs"
             />
           </div>
         ) : undefined
@@ -110,9 +110,9 @@ export default function ReportsPage() {
           </p>
         )}
         {!canViewDaily ? (
-          <div className="rounded-2xl border border-border bg-card p-6 text-center">
+          <div className="rounded-xl border border-border bg-card p-6 text-center">
             <Lock className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
-            <p className="text-sm font-semibold">Sin permiso para ver reportes</p>
+            <p className="text-sm font-medium">Sin permiso para ver reportes</p>
             <p className="text-xs text-muted-foreground">
               Tu rol actual no tiene acceso al reporte del día.
             </p>
@@ -120,39 +120,39 @@ export default function ReportsPage() {
         ) : (
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="rounded-2xl border border-border bg-card p-4">
+              <div className="rounded-xl border border-border bg-card p-4">
                 <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                   <span>Total vendido</span>
-                  <TrendingUp className="h-4 w-4 text-primary" />
+                  <TrendingUp className="h-4 w-4" />
                 </div>
-                <p className="mt-2 text-2xl font-bold">
+                <p className="mt-2 text-2xl font-semibold tabular-nums">
                   {loading && !report ? '—' : formatARS(report?.totalSales ?? 0)}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-border bg-card p-4">
+              <div className="rounded-xl border border-border bg-card p-4">
                 <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                   <span>Cantidad de ventas</span>
-                  <Receipt className="h-4 w-4 text-primary" />
+                  <Receipt className="h-4 w-4" />
                 </div>
-                <p className="mt-2 text-2xl font-bold">
+                <p className="mt-2 text-2xl font-semibold tabular-nums">
                   {loading && !report ? '—' : (report?.ordersCount ?? 0)}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-border bg-card p-4">
+              <div className="rounded-xl border border-border bg-card p-4">
                 <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                   <span>Ticket promedio</span>
-                  <BarChart3 className="h-4 w-4 text-primary" />
+                  <BarChart3 className="h-4 w-4" />
                 </div>
-                <p className="mt-2 text-2xl font-bold">
+                <p className="mt-2 text-2xl font-semibold tabular-nums">
                   {loading && !report ? '—' : formatARS(report?.averageTicket ?? 0)}
                 </p>
               </div>
             </div>
 
-            <section className="rounded-2xl border border-border bg-card p-5">
-              <h2 className="mb-3 text-base font-bold">Ventas por medio de pago</h2>
+            <section className="rounded-xl border border-border bg-card p-5">
+              <h2 className="mb-3 text-base font-semibold">Ventas por medio de pago</h2>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {PAYMENT_METHOD.filter(
                   // Mercado Pago QR only shows for businesses that used it, not as a missing feature.
@@ -163,7 +163,7 @@ export default function ReportsPage() {
                     className="rounded-xl border border-border bg-background p-3.5"
                   >
                     <p className="text-xs text-muted-foreground">{METHOD_LABELS[method]}</p>
-                    <p className="mt-1 text-base font-bold">
+                    <p className="mt-1 text-base font-semibold tabular-nums">
                       {formatARS(report?.byPaymentMethod[method] ?? 0)}
                     </p>
                   </div>
@@ -171,8 +171,8 @@ export default function ReportsPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-border bg-card p-5">
-              <h2 id="top-products-heading" className="mb-3 text-base font-bold">
+            <section className="rounded-xl border border-border bg-card p-5">
+              <h2 id="top-products-heading" className="mb-3 text-base font-semibold">
                 Top 10 productos más vendidos
               </h2>
               {!report || report.topProducts.length === 0 ? (
@@ -187,7 +187,7 @@ export default function ReportsPage() {
                   className="overflow-x-auto rounded-xl border border-border"
                 >
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-border bg-secondary/50 text-xs font-semibold uppercase text-muted-foreground">
+                    <thead className="border-b border-border bg-secondary/50 text-xs font-medium text-muted-foreground">
                       <tr>
                         <th className="px-4 py-2.5">#</th>
                         <th className="px-4 py-2.5">Producto</th>
@@ -199,9 +199,9 @@ export default function ReportsPage() {
                       {report.topProducts.map((item, idx) => (
                         <tr key={item.productId}>
                           <td className="px-4 py-2.5 text-muted-foreground">{idx + 1}</td>
-                          <th className="px-4 py-2.5 font-semibold">{item.productName}</th>
+                          <th className="px-4 py-2.5 font-medium">{item.productName}</th>
                           <td className="px-4 py-2.5 text-right">{item.quantity}</td>
-                          <td className="px-4 py-2.5 text-right font-semibold">
+                          <td className="px-4 py-2.5 text-right font-medium tabular-nums">
                             {formatARS(item.revenue)}
                           </td>
                         </tr>

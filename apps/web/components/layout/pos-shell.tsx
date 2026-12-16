@@ -54,7 +54,7 @@ const NAV_ITEMS: Array<{
   { href: '/cash-registers', label: 'Cajas', icon: Armchair, group: 'Operación' },
   { href: '/products', label: 'Productos', icon: CupSoda, group: 'Catálogo', permission: 'catalog.edit' },
   { href: '/reports', label: 'Reportes', icon: BarChart3, group: 'Gestión', permission: 'reports.daily' },
-  { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck, group: 'Gestión', permission: 'settings.roles' },
+  { href: '/roles', label: 'Equipo y roles', icon: ShieldCheck, group: 'Gestión', permission: 'settings.roles' },
   { href: '/settings', label: 'Configuración', icon: Settings, group: 'Gestión', permission: 'settings.business' },
   { href: '/tables', label: 'Mesas', icon: LayoutGrid, group: 'Salón', premium: true, permission: 'tables.open' },
   { href: '/kds/bar', label: 'Barra', icon: GlassWater, group: 'Salón', premium: true, permission: 'kds.bar' },

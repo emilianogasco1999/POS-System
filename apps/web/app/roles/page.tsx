@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { DialogCancelButton, ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { Switch } from '@/components/ui/switch';
 import { apiClient } from '@/core/api/api.client';
@@ -217,7 +218,7 @@ export default function RolesPage() {
 
   return (
     <PosShell
-      title="Equipo y Roles"
+      title="Equipo y roles"
       rightSlot={
         <div className="flex items-center gap-2">
           {canManageRoles && (
@@ -229,10 +230,10 @@ export default function RolesPage() {
                 setNewRoleName('');
                 setNewRoleOpen(true);
               }}
-              className="rounded-xl gap-1.5"
+              className="gap-1.5"
             >
               <Plus className="h-4 w-4" />
-              Nuevo Rol
+              Nuevo rol
             </Button>
           )}
           {canManageUsers && (
@@ -245,7 +246,7 @@ export default function RolesPage() {
                 setUserRoleId(roles.find((r) => r.name === 'Cajero')?.id ?? roles[0]?.id ?? '');
                 setNewUserOpen(true);
               }}
-              className="rounded-xl gap-1.5"
+              className="gap-1.5"
             >
               <UserPlus className="h-4 w-4" />
               Nuevo Usuario
@@ -256,29 +257,29 @@ export default function RolesPage() {
     >
       <div className="mx-auto max-w-6xl space-y-6 p-4 lg:p-6">
         {!canManageRoles && !canManageUsers ? (
-          <div className="rounded-2xl border border-border bg-card p-6 text-center">
+          <div className="rounded-xl border border-border bg-card p-6 text-center">
             <Lock className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
-            <p className="text-sm font-semibold">Sin acceso a configuración de equipo</p>
+            <p className="text-sm font-medium">Sin acceso a configuración de equipo</p>
             <p className="text-xs text-muted-foreground">
               Tu rol actual no tiene permisos para gestionar roles o usuarios.
             </p>
           </div>
         ) : (
           <>
-            <div className="flex gap-2 rounded-xl bg-secondary p-1 w-fit">
+            <div className="flex gap-1 rounded-lg bg-secondary p-1 w-fit">
               {canManageRoles && (
                 <button
                   type="button"
                   onClick={() => setTab('roles')}
                   className={cn(
-                    'flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors',
+                    'flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium transition-colors',
                     tab === 'roles'
-                      ? 'bg-card text-foreground shadow-xs'
+                      ? 'bg-card text-foreground'
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
                   <ShieldCheck className="h-4 w-4" />
-                  Roles y Permisos
+                  Roles y permisos
                 </button>
               )}
               {canManageUsers && (
@@ -286,9 +287,9 @@ export default function RolesPage() {
                   type="button"
                   onClick={() => setTab('users')}
                   className={cn(
-                    'flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors',
+                    'flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium transition-colors',
                     tab === 'users'
-                      ? 'bg-card text-foreground shadow-xs'
+                      ? 'bg-card text-foreground'
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
@@ -307,20 +308,20 @@ export default function RolesPage() {
                       type="button"
                       onClick={() => setSelectedRoleId(r.id)}
                       className={cn(
-                        'flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors',
+                        'flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors',
                         selectedRoleId === r.id
                           ? 'border-primary bg-accent text-foreground'
                           : 'border-border bg-card hover:bg-secondary/60',
                       )}
                     >
                       <div>
-                        <p className="text-sm font-bold">{r.name}</p>
+                        <p className="text-sm font-medium">{r.name}</p>
                         <p className="text-xs text-muted-foreground">
                           {r.permissions.length} permisos
                         </p>
                       </div>
                       {r.isSystem && (
-                        <Badge variant="secondary" className="text-[10px]">
+                        <Badge variant="secondary">
                           Sistema · Acceso total
                         </Badge>
                       )}
@@ -328,7 +329,7 @@ export default function RolesPage() {
                   ))}
                 </aside>
 
-                <section className="rounded-2xl border border-border bg-card p-5 lg:col-span-8">
+                <section className="rounded-xl border border-border bg-card p-5 lg:col-span-8">
                   {selectedRole ? (
                     <form onSubmit={handleSaveRole} className="space-y-6">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -362,7 +363,7 @@ export default function RolesPage() {
                             key={group.group}
                             className="space-y-2.5 rounded-xl border border-border p-3.5"
                           >
-                            <legend className="px-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                            <legend className="px-1 text-xs font-medium text-muted-foreground">
                               {group.group}
                             </legend>
                             {group.items.map((item) => {
@@ -403,13 +404,13 @@ export default function RolesPage() {
                 tabIndex={0}
                 role="region"
                 aria-labelledby="users-table-caption"
-                className="overflow-x-auto rounded-2xl border border-border bg-card"
+                className="overflow-x-auto rounded-xl border border-border bg-card"
               >
                 <table className="w-full text-left text-sm">
                   <caption id="users-table-caption" className="sr-only">
                     Usuarios operativos del negocio
                   </caption>
-                  <thead className="border-b border-border bg-secondary/50 text-xs font-semibold uppercase text-muted-foreground">
+                  <thead className="border-b border-border bg-secondary/50 text-xs font-medium text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3">Nombre</th>
                       <th className="px-4 py-3">Rol</th>
@@ -420,7 +421,7 @@ export default function RolesPage() {
                   <tbody className="divide-y divide-border">
                     {profiles.map((item) => (
                       <tr key={item.id}>
-                        <th className="px-4 py-3 font-semibold">{item.name}</th>
+                        <th className="px-4 py-3 font-medium">{item.name}</th>
                         <td className="px-4 py-3">{item.role}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
@@ -458,11 +459,11 @@ export default function RolesPage() {
         )}
       </div>
 
-      {/* Modal: Nuevo Rol */}
+      {/* Modal: Nuevo rol */}
       <ResponsiveDialog
         open={newRoleOpen}
         onOpenChange={setNewRoleOpen}
-        title="Nuevo Rol"
+        title="Nuevo rol"
         description="Creá un rol personalizado y luego ajustá sus permisos."
         className="sm:max-w-sm"
         confirmClose={newRoleName.trim().length > 0}
@@ -482,7 +483,7 @@ export default function RolesPage() {
           </div>
           <div className="flex justify-end gap-2">
             <DialogCancelButton />
-            <Button type="submit">Crear Rol</Button>
+            <Button type="submit">Crear rol</Button>
           </div>
         </form>
       </ResponsiveDialog>
@@ -491,7 +492,7 @@ export default function RolesPage() {
       <ResponsiveDialog
         open={newUserOpen}
         onOpenChange={setNewUserOpen}
-        title="Nuevo Usuario Operativo"
+        title="Nuevo usuario operativo"
         description="Ingresá con este usuario y su PIN en el POS."
         className="sm:max-w-sm"
         confirmClose={userName.trim().length > 0 || userPin.length > 0}
@@ -511,12 +512,11 @@ export default function RolesPage() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="new-user-role">Rol *</Label>
-            <select
+            <Select
               id="new-user-role"
               name="roleId"
               value={userRoleId}
               onChange={(e) => setUserRoleId(Number(e.target.value))}
-              className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
             >
               {roles.map((r) => (
                 <option key={r.id} value={r.id} disabled={r.isSystem && adminsFull}>
@@ -524,7 +524,7 @@ export default function RolesPage() {
                   {r.isSystem && adminsFull ? ' (límite del plan)' : ''}
                 </option>
               ))}
-            </select>
+            </Select>
             {adminsFull && <p className="text-xs text-muted-foreground">{adminLimitText}</p>}
           </div>
           <div className="space-y-1.5">
@@ -545,7 +545,7 @@ export default function RolesPage() {
           <div className="flex justify-end gap-2">
             <DialogCancelButton />
             <Button type="submit" disabled={savingUser}>
-              {savingUser ? 'Creando...' : 'Crear Usuario'}
+              {savingUser ? 'Creando…' : 'Crear usuario'}
             </Button>
           </div>
         </form>
@@ -576,12 +576,11 @@ export default function RolesPage() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="edit-user-role">Rol *</Label>
-            <select
+            <Select
               id="edit-user-role"
               name="roleId"
               value={editUserRoleId}
               onChange={(e) => setEditUserRoleId(Number(e.target.value))}
-              className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
             >
               {roles.map((r) => {
                 const blocked = r.isSystem && adminsFull && editingUser?.roleId !== r.id;
@@ -592,7 +591,7 @@ export default function RolesPage() {
                   </option>
                 );
               })}
-            </select>
+            </Select>
             {adminsFull && editingUser?.roleId !== adminRoleId && (
               <p className="text-xs text-muted-foreground">{adminLimitText}</p>
             )}

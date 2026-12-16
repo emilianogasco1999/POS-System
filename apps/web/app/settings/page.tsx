@@ -90,16 +90,16 @@ function MercadoPagoSection() {
   };
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-card p-5 lg:col-span-2">
+    <section className="space-y-4 rounded-xl border border-border bg-card p-5 lg:col-span-2">
       <div>
-        <h2 className="text-base font-bold">Mercado Pago</h2>
+        <h2 className="text-base font-semibold">Mercado Pago</h2>
         <p className="text-sm text-muted-foreground">Cobrá con QR por el monto exacto de cada venta.</p>
       </div>
 
       {link?.linked ? (
         <div className="space-y-4">
           <div className="grid gap-1 text-sm">
-            <p className="font-semibold text-emerald-600">Vinculado · token terminado en ••••{link.tokenLast4}</p>
+            <p className="font-medium text-success-ink">Vinculado · token terminado en ••••{link.tokenLast4}</p>
             <p className="text-muted-foreground">Usuario de Mercado Pago: {link.userId}</p>
             {link.linkedAt && (
               <p className="text-muted-foreground">Vinculado el {new Date(link.linkedAt).toLocaleString('es-AR')}</p>
@@ -245,9 +245,9 @@ export default function SettingsPage() {
   return (
     <PosShell title="Configuración">
       <div className="mx-auto grid max-w-4xl gap-6 p-4 lg:grid-cols-2 lg:p-6">
-        <form onSubmit={handleSave} className="space-y-5 rounded-2xl border border-border bg-card p-5">
+        <form onSubmit={handleSave} className="space-y-5 rounded-xl border border-border bg-card p-5">
           <div>
-            <h2 className="text-base font-bold">Carta pública</h2>
+            <h2 className="text-base font-semibold">Carta pública</h2>
             <p className="text-sm text-muted-foreground">Administrá la dirección de tu carta y el WhatsApp de pedidos.</p>
           </div>
           <div className="space-y-2">
@@ -277,7 +277,7 @@ export default function SettingsPage() {
               Solo números, con código de país y sin &quot;+&quot; (ej: 5493815551234).
             </p>
             {settings && settings.whatsappNumber === null && (
-              <p className="text-xs font-medium text-amber-600">
+              <p className="text-xs font-medium text-warning-ink">
                 Sin WhatsApp la carta se ve pero no recibe pedidos.
               </p>
             )}
@@ -287,9 +287,9 @@ export default function SettingsPage() {
           </Button>
         </form>
 
-        <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+        <section className="space-y-4 rounded-xl border border-border bg-card p-5">
           <div>
-            <h2 className="text-base font-bold">Código QR</h2>
+            <h2 className="text-base font-semibold">Código QR</h2>
             <p className="text-sm text-muted-foreground">Imprimilo y pegalo en las mesas o la barra.</p>
           </div>
           {settings && (

@@ -85,6 +85,7 @@ export default function ReportsPage() {
   return (
     <PosShell
       title="Reporte del día"
+      shortTitle="Reporte"
       rightSlot={
         canViewDaily ? (
           <div className="flex items-center gap-2">

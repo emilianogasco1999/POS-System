@@ -228,7 +228,7 @@ export default function LoginPage() {
                 />
                 {tenantForm.formState.errors.email && (
                   <p className="text-xs text-destructive">
-                    {tenantForm.formState.errors.email.message}
+                    Ingresá un correo válido
                   </p>
                 )}
               </div>
@@ -243,7 +243,7 @@ export default function LoginPage() {
                 />
                 {tenantForm.formState.errors.password && (
                   <p className="text-xs text-destructive">
-                    {tenantForm.formState.errors.password.message}
+                    Ingresá la contraseña
                   </p>
                 )}
               </div>

@@ -185,6 +185,7 @@ export default function ProductsPage() {
   return (
     <PosShell
       title="Catálogo de productos"
+      shortTitle="Catálogo"
       rightSlot={
         <div className="flex items-center gap-2">
           <Button

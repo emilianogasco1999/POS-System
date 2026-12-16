@@ -162,11 +162,14 @@ function ShellNav({
 
 export function PosShell({
   title,
+  shortTitle,
   rightSlot,
   fixedHeight = false,
   children,
 }: {
   title: string;
+  /** Shown instead of `title` below the `sm` breakpoint, when the top bar actions leave little room. */
+  shortTitle?: string;
   rightSlot?: React.ReactNode;
   /** Locks the shell to the viewport height; the page owns its inner scroll areas. */
   fixedHeight?: boolean;
@@ -297,7 +300,16 @@ export function PosShell({
             >
               <PanelLeft strokeWidth={1.5} />
             </Button>
-            <h1 className="truncate text-base font-semibold tracking-tight">{title}</h1>
+            <h1 className="truncate text-base font-semibold tracking-tight">
+              {shortTitle ? (
+                <>
+                  <span className="sm:hidden">{shortTitle}</span>
+                  <span className="hidden sm:inline">{title}</span>
+                </>
+              ) : (
+                title
+              )}
+            </h1>
             {shift && (
               <Badge variant="success" className="hidden sm:inline-flex">
                 <span className="size-1.5 rounded-full bg-success" aria-hidden />

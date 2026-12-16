@@ -191,14 +191,14 @@ export default function ProductsPage() {
             variant="outline"
             onClick={openCategory}
             className="h-9 gap-1.5"
+            aria-label="Nueva categoría"
           >
             <FolderPlus className="h-4 w-4" />
             <span className="hidden sm:inline">Nueva categoría</span>
           </Button>
-          <Button onClick={openCreate} className="h-9 gap-1.5">
+          <Button onClick={openCreate} className="h-9 gap-1.5" aria-label="Nuevo producto">
             <Plus className="h-4 w-4" />
             <span className="hidden sm:inline">Nuevo producto</span>
-            <span className="sm:hidden">Nuevo</span>
           </Button>
         </div>
       }
@@ -298,7 +298,7 @@ export default function ProductsPage() {
             return (
               <div
                 key={product.id}
-                className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4"
+                className="@container flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4"
               >
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
@@ -348,6 +348,7 @@ export default function ProductsPage() {
                     <Badge
                       variant="secondary"
                       className={cn(
+                        "hidden @xs:inline-flex",
                         product.isAvailable
                           ? "bg-success-bg text-success-ink"
                           : "bg-secondary text-muted-foreground"

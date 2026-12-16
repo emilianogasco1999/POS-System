@@ -792,7 +792,7 @@ export default function PosPage() {
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label>Método de pago</Label>
-              <span className="text-xs text-muted-foreground">← → Elegir · ↑ ↓ Bajar</span>
+              <span className="hidden text-xs text-muted-foreground sm:inline">← → Elegir · ↑ ↓ Bajar</span>
             </div>
             <div
               className={cn(
@@ -895,7 +895,7 @@ export default function PosPage() {
             ) : (
               <>
                 Confirmar cobro
-                <Kbd className="border-primary-foreground/30 bg-transparent text-primary-foreground/80">Ctrl+Enter</Kbd>
+                <Kbd className="hidden sm:inline-flex border-primary-foreground/30 bg-transparent text-primary-foreground/80">Ctrl+Enter</Kbd>
               </>
             )}
           </Button>

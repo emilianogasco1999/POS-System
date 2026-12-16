@@ -231,9 +231,10 @@ export default function RolesPage() {
                 setNewRoleOpen(true);
               }}
               className="gap-1.5"
+              aria-label="Nuevo rol"
             >
               <Plus className="h-4 w-4" />
-              Nuevo rol
+              <span className="hidden sm:inline">Nuevo rol</span>
             </Button>
           )}
           {canManageUsers && (
@@ -247,9 +248,10 @@ export default function RolesPage() {
                 setNewUserOpen(true);
               }}
               className="gap-1.5"
+              aria-label="Nuevo usuario"
             >
               <UserPlus className="h-4 w-4" />
-              Nuevo Usuario
+              <span className="hidden sm:inline">Nuevo usuario</span>
             </Button>
           )}
         </div>

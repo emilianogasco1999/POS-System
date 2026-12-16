@@ -11,8 +11,6 @@ import {
   CheckCircle2,
   CreditCard,
   History,
-  Minus,
-  Plus,
   Printer,
   QrCode,
   Search,
@@ -27,6 +25,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { Input } from '@/components/ui/input';
+import { CartLine } from '@/components/pos/cart-line';
+import { ProductTile } from '@/components/pos/product-tile';
 import { Kbd } from '@/components/ui/kbd';
 import { Label } from '@/components/ui/label';
 import { apiClient } from '@/core/api/api.client';
@@ -668,12 +668,16 @@ export default function PosPage() {
               const inCart = cart.find((c) => c.productId === product.id);
               const isFocused = idx === focusedIndex;
               return (
-                <button
+                <ProductTile
                   key={product.id}
                   ref={(el) => {
                     cardRefs.current[idx] = el;
                   }}
-                  type="button"
+                  name={product.name}
+                  price={Number(product.price)}
+                  imageUrl={product.imageUrl}
+                  quantity={inCart?.quantity}
+                  focused={isFocused}
                   onClick={() => {
                     setFocusedIndex(idx);
                     addToCart({
@@ -682,28 +686,7 @@ export default function PosPage() {
                       unitPrice: Number(product.price),
                     });
                   }}
-                  className={cn(
-                    'flex min-h-24 flex-col justify-between gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/40 active:translate-y-px',
-                    inCart ? 'border-primary bg-accent' : 'border-border bg-card',
-                    isFocused && 'ring-2 ring-ring ring-offset-2 ring-offset-background',
-                  )}
-                >
-                  {product.imageUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={product.imageUrl} alt="" className="h-20 w-full rounded-lg object-cover" />
-                  )}
-                  <p className="line-clamp-2 text-sm font-medium leading-snug">{product.name}</p>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold tabular-nums">
-                      {formatARS(Number(product.price))}
-                    </span>
-                    {inCart && (
-                      <span className="flex h-6 min-w-6 items-center justify-center rounded-md bg-primary px-1.5 text-xs font-medium tabular-nums text-primary-foreground">
-                        {inCart.quantity}
-                      </span>
-                    )}
-                  </div>
-                </button>
+                />
               );
             })}
           </div>
@@ -736,49 +719,23 @@ export default function PosPage() {
                 </div>
               ) : (
                 cart.map((item) => (
-                  <div
+                  <CartLine
                     key={item.productId}
-                    className="space-y-2.5 rounded-xl border border-border p-3"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="min-w-0 flex-1 text-sm font-medium leading-snug">{item.name}</p>
-                      <span className="text-sm font-medium tabular-nums">
-                        {formatARS(item.unitPrice * item.quantity)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs tabular-nums text-muted-foreground">
-                        {formatARS(item.unitPrice)} c/u
-                      </span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => updateQty(item.productId, -1)}
-                            aria-label={`Quitar uno de ${item.name}`}
-                            className="flex size-8 items-center justify-center rounded-lg border border-border bg-card transition-colors hover:bg-muted"
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                          <span className="w-6 text-center text-sm font-medium tabular-nums">{item.quantity}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateQty(item.productId, 1)}
-                            aria-label={`Agregar uno de ${item.name}`}
-                            className="flex size-8 items-center justify-center rounded-lg border border-border bg-card transition-colors hover:bg-muted"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                    </div>
-                    <Input
-                      value={item.note ?? ''}
-                      onChange={(e) => updateNote(item.productId, e.target.value)}
-                      maxLength={255}
-                      placeholder="Nota (ej: sin cebolla)"
-                      aria-label={`Nota para ${item.name}`}
-                      className="h-8 text-xs"
-                    />
-                  </div>
+                    name={item.name}
+                    unitPrice={item.unitPrice}
+                    quantity={item.quantity}
+                    onQtyChange={(delta) => updateQty(item.productId, delta)}
+                    note={
+                      <Input
+                        value={item.note ?? ''}
+                        onChange={(e) => updateNote(item.productId, e.target.value)}
+                        maxLength={255}
+                        placeholder="Nota (ej: sin cebolla)"
+                        aria-label={`Nota para ${item.name}`}
+                        className="h-8 text-xs"
+                      />
+                    }
+                  />
                 ))
               )}
             </div>

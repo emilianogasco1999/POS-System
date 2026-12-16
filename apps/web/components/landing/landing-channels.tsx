@@ -1,4 +1,5 @@
-import { FileText, Phone, CreditCard, Plus } from 'lucide-react';
+import { FileText, Phone, CreditCard } from 'lucide-react';
+import { MenuRow } from '@/components/menu/menu-row';
 
 const channels = [
   {
@@ -19,9 +20,9 @@ const channels = [
 ];
 
 const menuItems = [
-  { name: 'Fernet y Coca', price: '$2.800' },
-  { name: 'Campari Orange', price: '$3.400' },
-  { name: 'Clericó blanco', price: '$3.200' },
+  { name: 'Aperol Spritz', description: 'Aperol, espumante, soda y naranja', price: 11000 },
+  { name: 'Gin Tonic', description: 'Gin, tónica, pepino y limón', price: 10500 },
+  { name: 'Negroni', description: 'Gin, Campari y vermut rosso', price: 11500 },
 ];
 
 export function LandingChannels() {
@@ -34,76 +35,33 @@ export function LandingChannels() {
       <div className="max-w-[1100px] mx-auto">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-16 items-center">
 
-          {/* QR menu preview */}
+          {/* Public menu preview: same header and rows as /m/[slug] */}
           <div
-            className="bg-card border border-border rounded-2xl overflow-hidden"
+            className="overflow-hidden rounded-xl border border-border bg-background"
             role="img"
             aria-label="Vista previa de la carta pública de Tano"
           >
-            {/* Tabs */}
-            <div className="flex border-b border-border bg-background">
-              <div className="px-4 py-2.5 text-xs font-medium text-primary border-b-2 border-primary">
-                Carta QR
-              </div>
-              <div className="px-4 py-2.5 text-xs font-medium text-muted-foreground">
-                Pedido web
-              </div>
+            <div className="border-b border-border bg-card px-4 py-4" aria-hidden>
+              <p className="text-lg font-semibold">Bar La Esquina</p>
             </div>
-
-            {/* Content */}
-            <div className="p-5 flex flex-col gap-3" aria-hidden>
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-foreground">Bar La Esquina</span>
-                <span className="text-[11px] font-medium text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                  ● Abierto
-                </span>
-              </div>
-
-              <div className="flex gap-1.5">
-                {['Bebidas', 'Cócteles', 'Comidas'].map((cat, i) => (
-                  <span
-                    key={cat}
-                    className={`text-[11px] font-medium px-2.5 py-1 rounded-full border ${
-                      i === 0
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : 'border-border text-muted-foreground'
-                    }`}
-                  >
-                    {cat}
-                  </span>
+            <div className="space-y-3 p-4" aria-hidden>
+              <p className="text-base font-semibold">Tragos</p>
+              <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                {menuItems.map((item) => (
+                  <MenuRow key={item.name} {...item} />
                 ))}
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                {menuItems.map(({ name, price }) => (
-                  <div
-                    key={name}
-                    className="flex items-center justify-between px-3 py-2.5 bg-muted/50 rounded-lg"
-                  >
-                    <span className="text-sm text-foreground">{name}</span>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-sm font-medium text-muted-foreground tabular-nums">{price}</span>
-                      <button
-                        className="w-6 h-6 bg-primary rounded-md flex items-center justify-center shrink-0"
-                        aria-label={`Agregar ${name}`}
-                      >
-                        <Plus className="w-3 h-3 text-primary-foreground" strokeWidth={2.5} aria-hidden />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              </ul>
             </div>
           </div>
 
           {/* Text */}
           <div>
-            <p className="text-xs font-medium text-primary uppercase tracking-widest mb-4">
+            <p className="text-sm font-medium text-muted-foreground mb-4">
               Canales propios
             </p>
             <h2
               id="canales-heading"
-              className="text-3xl md:text-4xl font-medium tracking-tight text-foreground mb-4"
+              className="text-3xl md:text-4xl font-medium text-foreground mb-4"
             >
               Vendé por tus canales, sin pagar comisiones
             </h2>
@@ -114,11 +72,11 @@ export function LandingChannels() {
             <ul className="flex flex-col gap-5" role="list">
               {channels.map(({ icon: Icon, title, desc }) => (
                 <li key={title} className="flex gap-3.5">
-                  <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-                    <Icon className="w-[17px] h-[17px] text-primary" strokeWidth={1.8} aria-hidden />
+                  <div className="w-9 h-9 rounded-lg bg-secondary flex items-center justify-center shrink-0 mt-0.5">
+                    <Icon className="w-[17px] h-[17px] text-muted-foreground" strokeWidth={1.5} aria-hidden />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-foreground mb-0.5">{title}</p>
+                    <p className="text-sm font-medium text-foreground mb-0.5">{title}</p>
                     <p className="text-sm text-muted-foreground leading-relaxed">{desc}</p>
                   </div>
                 </li>

@@ -141,10 +141,4 @@ export const usePosStore = create<PosState>()(
   ),
 );
 
-export function formatARS(value: number): string {
-  return new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: 'ARS',
-    minimumFractionDigits: 2,
-  }).format(value);
-}
+export { formatARS } from '@/lib/format';

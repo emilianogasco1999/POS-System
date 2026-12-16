@@ -65,7 +65,7 @@ Los primitivos de `components/ui/` ya siguen la v2. Los componentes compartidos 
 | `PageHeader` (título, descripción, acciones) | `components/layout/page-header.tsx` | Pendiente |
 | `StatusBadge` (punto + etiqueta con variante de estado) | `components/ui/status-badge.tsx` | Pendiente |
 | `StatCard` (etiqueta, cifra, variación) | `components/ui/stat-card.tsx` | Pendiente |
-| `ProductCard` y `CartLine` presentacionales, compartidos con la landing | `components/pos/` | Pendiente |
+| `ProductTile`, `CartLine` y `MenuRow` presentacionales, compartidos con la landing | `components/pos/`, `components/menu/` | Hecho |
 | `EmptyState` | `components/ui/empty-state.tsx` | Pendiente |
 | `Select` (nativo con el estilo de `Input`) | `components/ui/select.tsx` | Hecho |
 | `Dialog` (radio 18, sin desenfoque, título 18/600) | `components/ui/dialog.tsx` | Hecho |

@@ -10,6 +10,7 @@ import { apiClient } from '@/core/api/api.client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 
 const highlights = [
@@ -91,12 +92,12 @@ export function LandingContact() {
 
           {/* Info */}
           <div>
-            <p className="text-xs font-medium text-primary uppercase tracking-widest mb-4">
+            <p className="text-sm font-medium text-muted-foreground mb-4">
               Demo y contratación
             </p>
             <h2
               id="contacto-heading"
-              className="text-3xl md:text-4xl font-medium tracking-tight text-foreground mb-4"
+              className="text-3xl md:text-4xl font-medium text-foreground mb-4"
             >
               Probalo en tu bar sin costo
             </h2>
@@ -107,11 +108,11 @@ export function LandingContact() {
             <ul className="flex flex-col gap-4" role="list">
               {highlights.map(({ icon: Icon, title, desc }) => (
                 <li key={title} className="flex gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-                    <Icon className="w-4 h-4 text-primary" strokeWidth={1.8} aria-hidden />
+                  <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0 mt-0.5">
+                    <Icon className="w-4 h-4 text-muted-foreground" strokeWidth={1.5} aria-hidden />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-foreground mb-0.5">{title}</p>
+                    <p className="text-sm font-medium text-foreground mb-0.5">{title}</p>
                     <p className="text-sm text-muted-foreground leading-relaxed">{desc}</p>
                   </div>
                 </li>
@@ -120,7 +121,7 @@ export function LandingContact() {
           </div>
 
           {/* Form */}
-          <div className="bg-card border border-border rounded-2xl p-7 md:p-8">
+          <div className="bg-card border border-border rounded-xl p-7 md:p-8">
             <h3 className="text-lg font-semibold text-foreground mb-1">Solicitá tu demo</h3>
             <p className="text-sm text-muted-foreground mb-6">
               O completá el formulario para contratar directamente.
@@ -128,12 +129,12 @@ export function LandingContact() {
 
             {submitted ? (
               <div className="py-8 text-center">
-                <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center mx-auto mb-3">
-                  <svg className="w-5 h-5 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <div className="w-10 h-10 rounded-full bg-success-bg flex items-center justify-center mx-auto mb-3">
+                  <svg className="w-5 h-5 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 </div>
-                <p className="text-sm font-semibold text-foreground mb-1">Solicitud enviada</p>
+                <p className="text-sm font-medium text-foreground mb-1">Solicitud enviada</p>
                 <p className="text-sm text-muted-foreground">Te contactamos en menos de 24 horas.</p>
               </div>
             ) : (
@@ -180,15 +181,14 @@ export function LandingContact() {
 
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="plan">Plan de interés</Label>
-                  <select
+                  <Select
                     id="plan"
                     {...register('plan', { setValueAs: (v: string) => (v === '' ? undefined : v) })}
-                    className="flex h-9 w-full rounded-lg border border-input bg-input/50 px-3 py-2 text-sm text-foreground transition-colors focus:outline-none focus:ring-2 focus:ring-ring"
                   >
                     <option value="">Todavía no sé</option>
                     <option value="estandar">Estándar — $50.000/mes</option>
                     <option value="premium">Premium — $70.000/mes</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <fieldset className="flex flex-col gap-2">

@@ -125,7 +125,7 @@ El radio interno es el externo menos el relleno que los separa, nunca menos de 4
 | `/products`, `/roles`, `/settings`, `/reports` | Hecho |
 | `/tables`, `/kds/*` | Hecho |
 | `/login`, `/platform/*` | Hecho |
-| Landing y carta pública `/m/[slug]` | Pendiente |
+| Landing y carta pública `/m/[slug]` | Hecho |
 
 ---
 

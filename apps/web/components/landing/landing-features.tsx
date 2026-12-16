@@ -37,11 +37,11 @@ const features: { icon: LucideIcon; title: string; desc: string }[] = [
 function FeatureCard({ icon: Icon, title, desc }: (typeof features)[number]) {
   return (
     <div className="p-6 md:p-8 flex flex-col gap-4">
-      <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-        <Icon className="w-[17px] h-[17px] text-primary" strokeWidth={1.8} aria-hidden />
+      <div className="w-9 h-9 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+        <Icon className="w-[17px] h-[17px] text-muted-foreground" strokeWidth={1.5} aria-hidden />
       </div>
       <div>
-        <h3 className="text-sm font-semibold text-foreground mb-1.5">{title}</h3>
+        <h3 className="text-sm font-medium text-foreground mb-1.5">{title}</h3>
         <p className="text-sm text-muted-foreground leading-relaxed">{desc}</p>
       </div>
     </div>
@@ -56,10 +56,10 @@ export function LandingFeatures() {
     <section id="servicios" aria-labelledby="servicios-heading" className="py-16 md:py-24 px-5 md:px-8">
       <div className="max-w-[1100px] mx-auto">
         <div className="text-center mb-12">
-          <p className="text-xs font-medium text-primary uppercase tracking-widest mb-4">
+          <p className="text-sm font-medium text-muted-foreground mb-4">
             Qué resuelve Tano
           </p>
-          <h2 id="servicios-heading" className="text-3xl md:text-4xl font-medium tracking-tight text-foreground mb-4">
+          <h2 id="servicios-heading" className="text-3xl md:text-4xl font-medium text-foreground mb-4">
             Todo lo que un bar necesita para operar
           </h2>
           <p className="text-muted-foreground leading-relaxed max-w-lg mx-auto">
@@ -67,7 +67,7 @@ export function LandingFeatures() {
           </p>
         </div>
 
-        <div className="border border-border rounded-2xl overflow-hidden">
+        <div className="border border-border rounded-xl overflow-hidden">
           {/* Row 1 */}
           <div className="grid grid-cols-1 md:grid-cols-3 border-b border-border divide-y divide-border md:divide-y-0 md:divide-x md:divide-border">
             {row1.map((f) => <FeatureCard key={f.title} {...f} />)}

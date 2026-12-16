@@ -15,7 +15,7 @@ export function LandingFooter() {
               <li key={href}>
                 <Link
                   href={href}
-                  className="text-[13px] text-muted-foreground/70 hover:text-muted-foreground transition-colors no-underline"
+                  className="text-sm text-muted-foreground/70 hover:text-muted-foreground transition-colors no-underline"
                 >
                   {label}
                 </Link>
@@ -23,7 +23,7 @@ export function LandingFooter() {
             ))}
           </ul>
         </div>
-        <span className="text-[13px] text-muted-foreground/70">© 2026 Tano. Todos los derechos reservados.</span>
+        <span className="text-sm text-muted-foreground/70">© 2026 Tano. Todos los derechos reservados.</span>
       </div>
     </footer>
   );

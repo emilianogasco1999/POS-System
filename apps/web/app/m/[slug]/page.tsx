@@ -1,5 +1,6 @@
 'use client';
 
+import { MenuRow } from '@/components/menu/menu-row';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { createWebOrderSchema } from '@tano/shared';
@@ -99,7 +100,7 @@ export default function PublicMenuPage() {
   if (state.kind === 'not-found') {
     return (
       <Centered>
-        <h1 className="text-xl font-bold">No encontramos esta carta</h1>
+        <h1 className="text-xl font-semibold">No encontramos esta carta</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Revisá el enlace o pedile al local que te comparta el QR de nuevo.
         </p>
@@ -109,7 +110,7 @@ export default function PublicMenuPage() {
   if (state.kind === 'error') {
     return (
       <Centered>
-        <h1 className="text-xl font-bold">No pudimos cargar la carta</h1>
+        <h1 className="text-xl font-semibold">No pudimos cargar la carta</h1>
         <p className="mt-2 text-sm text-muted-foreground">Intentá de nuevo en unos minutos.</p>
       </Centered>
     );
@@ -120,7 +121,7 @@ export default function PublicMenuPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-10 border-b border-border bg-card px-4 py-4">
-        <h1 className="text-lg font-bold tracking-tight">{business.name}</h1>
+        <h1 className="text-lg font-semibold">{business.name}</h1>
         {!business.canOrder && (
           <p className="mt-0.5 text-xs text-muted-foreground">Este bar todavía no recibe pedidos online</p>
         )}
@@ -132,39 +133,20 @@ export default function PublicMenuPage() {
         )}
         {categories.map((category) => (
           <section key={category.id} aria-labelledby={`cat-${category.id}`}>
-            <h2 id={`cat-${category.id}`} className="mb-3 text-base font-bold">
+            <h2 id={`cat-${category.id}`} className="mb-3 text-base font-semibold">
               {category.name}
             </h2>
-            <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+            <ul className="divide-y divide-border rounded-xl border border-border bg-card">
               {category.products.map((product) => (
-                <li key={product.id} className="flex items-start gap-3 p-3">
-                  {product.imageUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={product.imageUrl}
-                      alt={product.name}
-                      className="h-16 w-16 shrink-0 rounded-xl object-cover"
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold">{product.name}</p>
-                    {product.description && (
-                      <p className="mt-0.5 text-xs text-muted-foreground">{product.description}</p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-2">
-                    <span className="text-sm font-semibold tabular-nums">{formatARS(product.price)}</span>
-                    {business.canOrder && (
-                      <button
-                        type="button"
-                        onClick={() => addToCart(product)}
-                        className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground active:scale-95"
-                      >
-                        Agregar
-                      </button>
-                    )}
-                  </div>
-                </li>
+                <MenuRow
+                  key={product.id}
+                  name={product.name}
+                  price={product.price}
+                  description={product.description}
+                  imageUrl={product.imageUrl}
+                  readOnly={!business.canOrder}
+                  onAdd={() => addToCart(product)}
+                />
               ))}
             </ul>
           </section>
@@ -176,7 +158,7 @@ export default function PublicMenuPage() {
           <button
             type="button"
             onClick={() => setCheckoutOpen(true)}
-            className="mx-auto flex w-full max-w-2xl items-center justify-between rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground"
+            className="mx-auto flex w-full max-w-2xl items-center justify-between rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground"
           >
             <span>Ver pedido ({itemCount})</span>
             <span className="tabular-nums">{formatARS(total)}</span>
@@ -201,22 +183,22 @@ export default function PublicMenuPage() {
       )}
 
       {confirmation && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-card p-6 text-center">
-            <h2 className="text-lg font-bold">Pedido #{confirmation.ticketNumber} registrado</h2>
+            <h2 className="text-lg font-semibold">Pedido #{confirmation.ticketNumber} registrado</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Enviá el mensaje por WhatsApp para que el bar lo confirme.
             </p>
             <a
               href={confirmation.whatsappUrl}
-              className="mt-4 block rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground"
+              className="mt-4 block rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground"
             >
               Abrir WhatsApp
             </a>
             <button
               type="button"
               onClick={() => setConfirmation(null)}
-              className="mt-2 w-full rounded-xl px-4 py-2 text-sm text-muted-foreground"
+              className="mt-2 w-full rounded-lg px-4 py-2 text-sm text-muted-foreground"
             >
               Volver a la carta
             </button>
@@ -314,17 +296,17 @@ function CheckoutSheet({ slug, cart, total, onQuantity, onNote, onClose, onPlace
     }
   }
 
-  const inputClass = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm';
+  const inputClass = 'h-10 w-full rounded-lg border border-input bg-card px-3 text-sm';
 
   return (
-    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/50 sm:items-center">
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 sm:items-center">
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="max-h-[92vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl bg-card p-4 sm:rounded-2xl"
+        className="max-h-[92vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl bg-card p-4 sm:rounded-xl"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold">Tu pedido</h2>
+          <h2 className="text-base font-semibold">Tu pedido</h2>
           <button type="button" onClick={onClose} className="text-sm text-muted-foreground">
             Cerrar
           </button>
@@ -335,7 +317,7 @@ function CheckoutSheet({ slug, cart, total, onQuantity, onNote, onClose, onPlace
           {cart.map((line) => (
             <li key={line.product.id} className="space-y-1.5 rounded-xl border border-border p-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold">{line.product.name}</span>
+                <span className="text-sm font-medium">{line.product.name}</span>
                 <span className="text-sm tabular-nums">{formatARS(line.product.price * line.quantity)}</span>
               </div>
               <div className="flex items-center gap-2">
@@ -370,7 +352,7 @@ function CheckoutSheet({ slug, cart, total, onQuantity, onNote, onClose, onPlace
         </ul>
         {errors.items && <p className="text-xs text-destructive">{errors.items}</p>}
 
-        <div className="flex items-center justify-between border-t border-border pt-3 text-sm font-bold">
+        <div className="flex items-center justify-between border-t border-border pt-3 text-sm font-medium">
           <span>Total</span>
           <span className="tabular-nums">{formatARS(total)}</span>
         </div>
@@ -398,7 +380,7 @@ function CheckoutSheet({ slug, cart, total, onQuantity, onNote, onClose, onPlace
             {(['pickup', 'delivery'] as const).map((mode) => (
               <label
                 key={mode}
-                className={`flex-1 cursor-pointer rounded-lg border px-3 py-2 text-center text-sm font-semibold ${
+                className={`flex-1 cursor-pointer rounded-lg border px-3 py-2 text-center text-sm font-medium ${
                   fulfillment === mode ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
                 }`}
               >
@@ -441,7 +423,7 @@ function CheckoutSheet({ slug, cart, total, onQuantity, onNote, onClose, onPlace
         <button
           type="submit"
           disabled={submitting || cart.length === 0}
-          className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
+          className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
         >
           {submitting ? 'Enviando…' : 'Confirmar y enviar por WhatsApp'}
         </button>
@@ -462,7 +444,7 @@ function fieldMessage(field: string, message: string): string {
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1">
-      <span className="text-xs font-semibold text-muted-foreground">{label}</span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       {children}
       {error && <span className="block text-xs text-destructive">{error}</span>}
     </label>

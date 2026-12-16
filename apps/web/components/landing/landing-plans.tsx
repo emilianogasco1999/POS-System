@@ -32,10 +32,10 @@ export function LandingPlans() {
     <section id="planes" aria-labelledby="planes-heading" className="py-16 md:py-24 px-5 md:px-8 bg-muted/30">
       <div className="max-w-[1100px] mx-auto">
         <div className="text-center mb-12">
-          <p className="text-xs font-medium text-primary uppercase tracking-widest mb-4">
+          <p className="text-sm font-medium text-muted-foreground mb-4">
             Precios
           </p>
-          <h2 id="planes-heading" className="text-3xl md:text-4xl font-medium tracking-tight text-foreground mb-4">
+          <h2 id="planes-heading" className="text-3xl md:text-4xl font-medium text-foreground mb-4">
             Dos planes, sin sorpresas
           </h2>
           <p className="text-muted-foreground leading-relaxed max-w-lg mx-auto">
@@ -45,9 +45,9 @@ export function LandingPlans() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto">
           {/* Standard */}
-          <div className="relative bg-card border border-border rounded-2xl p-7 flex flex-col">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest mb-2">Estándar</p>
-            <div className="text-[40px] font-semibold text-foreground leading-none tracking-tight tabular-nums mb-1">
+          <div className="relative bg-card border border-border rounded-xl p-7 flex flex-col">
+            <p className="text-sm font-medium text-muted-foreground mb-2">Estándar</p>
+            <div className="text-[40px] font-semibold text-foreground leading-none tabular-nums mb-1">
               $50.000
             </div>
             <p className="text-sm text-muted-foreground mb-6">por mes + IVA</p>
@@ -57,7 +57,7 @@ export function LandingPlans() {
               {standardFeatures.map(({ text, available }) => (
                 <li key={text} className={`flex items-start gap-2.5 text-sm ${available ? 'text-muted-foreground' : 'text-muted-foreground/50'}`}>
                   {available ? (
-                    <Check className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" strokeWidth={2} aria-hidden />
+                    <Check className="w-4 h-4 text-success mt-0.5 shrink-0" strokeWidth={2} aria-hidden />
                   ) : (
                     <Lock className="w-4 h-4 text-muted-foreground/40 mt-0.5 shrink-0" strokeWidth={1.8} aria-hidden />
                   )}
@@ -75,12 +75,12 @@ export function LandingPlans() {
           </div>
 
           {/* Premium */}
-          <div className="relative bg-card border-2 border-primary/30 rounded-2xl p-7 flex flex-col">
-            <div className="absolute -top-px right-6 text-[11px] font-semibold text-primary-foreground bg-primary px-2.5 py-1 rounded-b-lg tracking-wide uppercase">
+          <div className="relative bg-card border-2 border-primary/30 rounded-xl p-7 flex flex-col">
+            <div className="absolute -top-px right-6 text-xs font-medium text-primary-foreground bg-primary px-2.5 py-1 rounded-b-lg">
               Popular
             </div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest mb-2">Premium</p>
-            <div className="text-[40px] font-semibold text-foreground leading-none tracking-tight tabular-nums mb-1">
+            <p className="text-sm font-medium text-muted-foreground mb-2">Premium</p>
+            <div className="text-[40px] font-semibold text-foreground leading-none tabular-nums mb-1">
               $70.000
             </div>
             <p className="text-sm text-muted-foreground mb-6">por mes + IVA</p>
@@ -89,7 +89,7 @@ export function LandingPlans() {
             <ul className="flex flex-col gap-2.5 mb-8 flex-1" role="list">
               {premiumFeatures.map(({ text }) => (
                 <li key={text} className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <Check className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" strokeWidth={2} aria-hidden />
+                  <Check className="w-4 h-4 text-success mt-0.5 shrink-0" strokeWidth={2} aria-hidden />
                   {text}
                 </li>
               ))}

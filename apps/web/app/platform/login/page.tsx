@@ -48,13 +48,13 @@ export default function PlatformLoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="w-full max-w-sm space-y-6 rounded-3xl bg-card p-6 shadow-sm ring-1 ring-border sm:p-8">
+      <div className="w-full max-w-sm space-y-6 rounded-xl bg-card p-6 ring-1 ring-border sm:p-8">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-xl font-extrabold text-primary-foreground">
+          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-xl font-semibold text-primary-foreground">
             T
           </span>
           <div>
-            <h1 className="text-lg font-bold leading-tight tracking-tight">Tano · Plataforma</h1>
+            <h1 className="text-lg font-semibold leading-tight">Tano · Plataforma</h1>
             <p className="text-sm text-muted-foreground">Acceso para el equipo de Tano</p>
           </div>
         </div>

@@ -147,10 +147,10 @@ export default function NewTenantPage() {
           <ArrowLeft className="size-4" />
           Bares
         </Link>
-        <h1 className="text-xl font-bold tracking-tight">Nuevo bar</h1>
+        <h1 className="text-xl font-semibold">Nuevo bar</h1>
       </div>
 
-      <form onSubmit={submit} noValidate className="space-y-6 rounded-2xl bg-card p-4 ring-1 ring-border sm:p-6">
+      <form onSubmit={submit} noValidate className="space-y-6 rounded-xl bg-card p-4 ring-1 ring-border sm:p-6">
         <section className="space-y-4">
           <h2 className="text-sm font-semibold">Datos del bar</h2>
           <Field id="businessName" label="Nombre del bar" value={businessName} onChange={(e) => changeName(e.target.value)} error={errors.businessName} autoComplete="off" />
@@ -239,7 +239,7 @@ export default function NewTenantPage() {
         </section>
 
         <div className="flex justify-end gap-2">
-          <Link href="/platform" className="inline-flex h-9 items-center rounded-2xl border border-border px-4 text-sm font-medium hover:bg-muted">
+          <Link href="/platform" className="inline-flex h-9 items-center rounded-lg border border-border px-4 text-sm font-medium hover:bg-muted">
             Cancelar
           </Link>
           <Button type="submit" size="lg" disabled={saving}>

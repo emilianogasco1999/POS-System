@@ -73,14 +73,14 @@ export default function PlatformTenantDetailPage() {
           Bares
         </Link>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-bold tracking-tight">{tenant.businessName}</h1>
+          <h1 className="text-xl font-semibold">{tenant.businessName}</h1>
           <PlanBadge plan={tenant.plan} />
           <StatusBadge status={tenant.subscriptionStatus} />
           <ExpiredBadge endsAt={tenant.subscriptionEndsAt} />
         </div>
       </div>
 
-      <section className="rounded-2xl bg-card p-4 ring-1 ring-border sm:p-6">
+      <section className="rounded-xl bg-card p-4 ring-1 ring-border sm:p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Suscripción</h2>
           <div className="flex flex-wrap gap-2">
@@ -115,7 +115,7 @@ export default function PlatformTenantDetailPage() {
         )}
       </section>
 
-      <section className="rounded-2xl bg-card p-4 ring-1 ring-border sm:p-6">
+      <section className="rounded-xl bg-card p-4 ring-1 ring-border sm:p-6">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Datos del bar</h2>
           <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
@@ -156,7 +156,7 @@ export default function PlatformTenantDetailPage() {
           </Button>
         </div>
 
-        <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-card ring-1 ring-border">
+        <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-border">
           {profiles.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0 space-y-1">

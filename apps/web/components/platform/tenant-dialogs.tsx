@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { DialogCancelButton, ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { PlanSelector } from '@/components/platform/plan-selector';
@@ -25,7 +26,6 @@ const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   cancelled: 'Cancelado',
 };
 
-const selectClass = 'flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm';
 
 type Tenant = PlatformTenantDetail['tenant'];
 
@@ -212,13 +212,13 @@ export function SubscriptionDialog({
         )}
         <div className="space-y-1.5">
           <Label htmlFor="sub-status">Estado</Label>
-          <select id="sub-status" className={selectClass} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as SubscriptionStatus })}>
+          <Select id="sub-status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as SubscriptionStatus })}>
             {SUBSCRIPTION_STATUS.map((s) => (
               <option key={s} value={s}>
                 {STATUS_LABEL[s]}
               </option>
             ))}
-          </select>
+          </Select>
           {form.status === 'cancelled' && (
             <p className="text-xs text-destructive">Cancelado: el bar no podrá iniciar sesión y su carta pública deja de mostrarse.</p>
           )}
@@ -356,7 +356,7 @@ export function ProfileManageDialog({
         <div className="space-y-5">
           <div className="space-y-1.5">
             <Label htmlFor="profile-role">Rol</Label>
-            <select id="profile-role" className={selectClass} value={current} onChange={(e) => setRoleId(Number(e.target.value))}>
+            <Select id="profile-role" value={current} onChange={(e) => setRoleId(Number(e.target.value))}>
               {roles.map((r) => {
                 const blocked = r.isSystem && adminFull && r.id !== profile.roleId;
                 return (
@@ -366,7 +366,7 @@ export function ProfileManageDialog({
                   </option>
                 );
               })}
-            </select>
+            </Select>
             <Button
               type="button"
               variant="outline"

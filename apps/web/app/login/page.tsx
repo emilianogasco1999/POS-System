@@ -136,61 +136,47 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-card lg:grid lg:grid-cols-12 lg:p-6">
-      {/* Mobile Compact Brand Header */}
-      <div className="flex items-center justify-between bg-primary px-5 py-6 text-primary-foreground lg:hidden">
+      {/* Mobile brand header */}
+      <div className="flex items-center justify-between border-b border-border px-5 py-4 lg:hidden">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20 text-base font-extrabold">
-            P
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-base font-semibold text-primary-foreground">
+            T
           </div>
-          <span className="text-lg font-bold tracking-tight">Tano</span>
+          <span className="text-lg font-semibold">Tano</span>
         </div>
-        <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">
-          {tenant ? tenant.businessName : 'POS Móvil'}
-        </span>
+        <span className="text-sm text-muted-foreground">{tenant ? tenant.businessName : 'POS móvil'}</span>
       </div>
 
-      {/* Desktop Left Orange Brand Hero */}
-      <section className="hidden flex-col justify-between rounded-3xl bg-primary p-12 text-primary-foreground lg:col-span-6 lg:flex xl:col-span-7">
-        <div className="space-y-2">
-          <p className="text-4xl font-normal leading-tight tracking-tight xl:text-5xl">
-            Transforma Tu
-            <br />
-            Negocio con
+      {/* Desktop brand panel */}
+      <section className="hidden flex-col justify-between rounded-2xl bg-secondary p-12 lg:col-span-6 lg:flex xl:col-span-7">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-xl font-semibold text-primary-foreground">
+            T
+          </div>
+          <span className="text-2xl font-semibold">Tano</span>
+        </div>
+
+        <div className="max-w-xl space-y-3">
+          <p className="text-sm text-muted-foreground">
+            {tenant ? tenant.businessName : 'Sistema para bares'}
           </p>
-          <div className="flex items-center gap-3 pt-1">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/20 text-2xl font-extrabold">
-              P
+          <p className="text-4xl font-medium leading-tight xl:text-5xl">
+            Cobros, salón y canales en un solo sistema
+          </p>
+        </div>
+
+        <dl className="grid grid-cols-3 gap-4 border-t border-border pt-6">
+          {[
+            ['Cobros', 'Efectivo, tarjeta y QR'],
+            ['Salón', 'Mesas y comandas'],
+            ['Canales', 'Menú QR y WhatsApp'],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-1 text-sm font-medium">{value}</dd>
             </div>
-            <span className="text-4xl font-bold tracking-tight xl:text-5xl">Tano</span>
-          </div>
-        </div>
-
-        <div className="space-y-4 rounded-2xl border border-white/25 bg-white/15 p-6 backdrop-blur-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold">
-              {tenant ? tenant.businessName : 'Tano · Sistema para bares'}
-            </span>
-            <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-600">
-              ● En línea
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            {[
-              ['Cobros', 'Efectivo, tarjeta y QR'],
-              ['Salón', 'Mesas y comandas'],
-              ['Canales', 'Menú QR y WhatsApp'],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-xl bg-white p-3.5 text-zinc-950">
-                <p className="text-[11px] font-medium text-zinc-500">{label}</p>
-                <p className="mt-1 text-sm font-bold leading-snug">{value}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <p className="text-sm text-white/90">
-          Tu camino hacia cobros más rápidos y una operación ágil comienza aquí.
-        </p>
+          ))}
+        </dl>
       </section>
 
       {/* Right Auth Column */}
@@ -219,10 +205,10 @@ export default function LoginPage() {
         {!tenant ? (
           <div className="my-auto w-full max-w-md space-y-6 py-8">
             <div className="flex flex-col items-center text-center">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                 <Building2 className="h-6 w-6" />
               </div>
-              <h1 className="text-2xl font-bold tracking-tight">Ingresar al Local</h1>
+              <h1 className="text-2xl font-semibold">Ingresar al local</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 Iniciá sesión con la cuenta principal de tu bar para habilitar los turnos.
               </p>
@@ -230,7 +216,7 @@ export default function LoginPage() {
 
             <form
               onSubmit={tenantForm.handleSubmit(handleTenantSubmit)}
-              className="space-y-4 rounded-2xl border border-border bg-background p-5"
+              className="space-y-4 rounded-xl border border-border bg-background p-5"
             >
               <div className="space-y-1.5">
                 <Label htmlFor="tenant-email">Correo del local</Label>
@@ -270,9 +256,9 @@ export default function LoginPage() {
               <Button
                 type="submit"
                 disabled={tenantForm.formState.isSubmitting}
-                className="h-11 w-full rounded-xl text-sm font-semibold"
+                className="h-11 w-full text-sm"
               >
-                {tenantForm.formState.isSubmitting ? 'Conectando...' : 'Conectar Local'}
+                {tenantForm.formState.isSubmitting ? 'Conectando…' : 'Conectar local'}
               </Button>
             </form>
           </div>
@@ -280,10 +266,10 @@ export default function LoginPage() {
           /* STEP 2: CASHIER PIN LOGIN (Physical keyboard + Touch keypad) */
           <div className="w-full max-w-md space-y-5">
             <div className="flex flex-col items-center text-center">
-              <div className="mb-3 hidden h-12 w-12 items-center justify-center rounded-xl bg-primary text-xl font-extrabold text-primary-foreground lg:flex">
-                P
+              <div className="mb-3 hidden h-12 w-12 items-center justify-center rounded-lg bg-primary text-xl font-semibold text-primary-foreground lg:flex">
+                T
               </div>
-              <h1 className="text-2xl font-bold tracking-tight">Acceso del equipo</h1>
+              <h1 className="text-2xl font-semibold">Acceso del equipo</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 {tenant.businessName} · Seleccioná tu perfil e ingresá tu PIN.
               </p>
@@ -295,17 +281,17 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => setDropdownOpen((v) => !v)}
                 className={cn(
-                  'flex h-16 w-full items-center justify-between rounded-xl border bg-card px-3.5 text-left transition-colors',
+                  'flex h-16 w-full items-center justify-between rounded-lg border bg-card px-3.5 text-left transition-colors',
                   dropdownOpen ? 'border-primary ring-2 ring-primary/15' : 'border-border',
                 )}
               >
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-900 text-xs font-bold text-white">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-secondary text-xs font-medium text-foreground">
                     {selected ? selected.name.slice(0, 2).toUpperCase() : '…'}
                   </div>
                   <div>
                     <p className="text-sm font-semibold">
-                      {selected?.name ?? 'Cargando perfiles...'}
+                      {selected?.name ?? 'Cargando perfiles…'}
                     </p>
                     <p className="text-xs capitalize text-muted-foreground">
                       {selected ? `Rol: ${selected.role}` : 'Elegí tu perfil'}
@@ -337,7 +323,7 @@ export default function LoginPage() {
                         )}
                       >
                         <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-800 text-xs font-bold text-white">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary text-xs font-medium text-foreground">
                             {p.name.slice(0, 2).toUpperCase()}
                           </div>
                           <div>
@@ -384,7 +370,7 @@ export default function LoginPage() {
                   <div
                     key={idx}
                     className={cn(
-                      'flex h-12 w-12 items-center justify-center rounded-xl border bg-card transition-all sm:h-13 sm:w-13',
+                      'flex h-12 w-12 items-center justify-center rounded-lg border bg-card transition-colors sm:h-13 sm:w-13',
                       active
                         ? 'border-2 border-primary'
                         : filled
@@ -405,7 +391,7 @@ export default function LoginPage() {
                   key={d}
                   type="button"
                   onClick={() => handleDigit(d)}
-                  className="flex h-13 items-center justify-center rounded-xl border border-border bg-card text-xl font-semibold transition-colors hover:bg-secondary active:scale-95"
+                  className="flex h-13 items-center justify-center rounded-lg border border-border bg-card text-xl font-medium transition-colors hover:bg-secondary active:scale-95"
                 >
                   {d}
                 </button>
@@ -414,7 +400,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => handleDigit('0')}
-                className="flex h-13 items-center justify-center rounded-xl border border-border bg-card text-xl font-semibold transition-colors hover:bg-secondary active:scale-95"
+                className="flex h-13 items-center justify-center rounded-lg border border-border bg-card text-xl font-medium transition-colors hover:bg-secondary active:scale-95"
               >
                 0
               </button>
@@ -422,7 +408,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={handleBackspace}
                 aria-label="Borrar"
-                className="flex h-13 items-center justify-center rounded-xl border border-border bg-card text-foreground transition-colors hover:bg-secondary active:scale-95"
+                className="flex h-13 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:bg-secondary active:scale-95"
               >
                 <Delete className="h-5 w-5" />
               </button>
@@ -431,14 +417,14 @@ export default function LoginPage() {
             <Button
               onClick={handlePinSubmit}
               disabled={loading || pin.length < 4}
-              className="h-12 w-full rounded-xl text-base font-semibold"
+              className="h-12 w-full text-base"
             >
-              {loading ? 'Validando...' : 'Iniciar Turno'}
+              {loading ? 'Validando…' : 'Iniciar turno'}
             </Button>
           </div>
         )}
 
-        <footer className="mt-6 flex w-full max-w-md items-center justify-between text-[11px] text-muted-foreground">
+        <footer className="mt-6 flex w-full max-w-md items-center justify-between text-xs text-muted-foreground">
           <span>©2026 Tano - Sistemas para bar</span>
           <span>Privacidad · Términos y Condiciones</span>
         </footer>

@@ -66,10 +66,10 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
           <Link href="/platform" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-base font-extrabold text-primary-foreground">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-base font-semibold text-primary-foreground">
               T
             </span>
-            <span className="text-base font-bold tracking-tight">Tano · Plataforma</span>
+            <span className="text-base font-semibold">Tano · Plataforma</span>
           </Link>
           <div className="flex items-center gap-2">
             {admin && <span className="hidden text-sm text-muted-foreground sm:inline">{admin.name}</span>}

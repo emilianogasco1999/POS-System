@@ -65,9 +65,9 @@ export function PlanSelector({ value, onChange }: { value: TenantPlan; onChange:
             aria-checked={selected}
             onClick={() => onChange(plan)}
             className={cn(
-              'flex flex-col rounded-2xl p-4 text-left transition-colors',
+              'flex flex-col rounded-xl p-4 text-left transition-colors',
               selected
-                ? 'border-2 border-primary bg-accent/40 shadow-sm'
+                ? 'border-2 border-primary bg-accent'
                 : 'border border-border bg-card hover:bg-muted/50',
             )}
           >
@@ -84,7 +84,7 @@ export function PlanSelector({ value, onChange }: { value: TenantPlan; onChange:
               </span>
             </div>
             <p className="mt-2">
-              <span className="text-3xl font-bold tracking-tight">${priceFormat.format(PLAN_PRICE_ARS[plan])}</span>
+              <span className="text-3xl font-semibold">${priceFormat.format(PLAN_PRICE_ARS[plan])}</span>
               <span className="ml-1 text-sm text-muted-foreground">/mes</span>
             </p>
             <p className="mt-2 text-sm text-muted-foreground">{info.description}</p>

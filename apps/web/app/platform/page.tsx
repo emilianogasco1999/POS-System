@@ -25,7 +25,7 @@ export default function PlatformTenantsPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">Bares</h1>
+          <h1 className="text-xl font-semibold">Bares</h1>
           <p className="text-sm text-muted-foreground">
             {tenants ? `${tenants.length} ${tenants.length === 1 ? 'bar registrado' : 'bares registrados'}` : 'Cargando…'}
           </p>
@@ -37,7 +37,7 @@ export default function PlatformTenantsPage() {
       </div>
 
       {tenants && tenants.length === 0 && (
-        <p className="rounded-2xl bg-card p-8 text-center text-sm text-muted-foreground ring-1 ring-border">
+        <p className="rounded-xl bg-card p-8 text-center text-sm text-muted-foreground ring-1 ring-border">
           Todavía no hay bares. Crea el primero con &quot;Nuevo bar&quot;.
         </p>
       )}
@@ -45,7 +45,7 @@ export default function PlatformTenantsPage() {
       {tenants && tenants.length > 0 && (
         <>
           {/* Desktop: table */}
-          <div className="hidden overflow-hidden rounded-2xl bg-card ring-1 ring-border md:block">
+          <div className="hidden overflow-hidden rounded-xl bg-card ring-1 ring-border md:block">
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
                 <tr>
@@ -91,7 +91,7 @@ export default function PlatformTenantsPage() {
               <li key={t.id}>
                 <Link
                   href={`/platform/tenants/${t.id}`}
-                  className="block space-y-2 rounded-2xl bg-card p-4 ring-1 ring-border"
+                  className="block space-y-2 rounded-xl bg-card p-4 ring-1 ring-border"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="font-semibold">{t.businessName}</span>

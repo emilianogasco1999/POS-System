@@ -20,14 +20,14 @@ const POLL_MS = 10_000;
 function PremiumLock() {
   return (
     <div className="mx-auto flex max-w-xl flex-col items-center gap-4 p-6 pt-16 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
+      <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
         <Lock className="h-6 w-6" />
       </div>
-      <h2 className="text-xl font-bold tracking-tight">Mesas es una función Premium</h2>
+      <h2 className="text-xl font-semibold">Mesas es una función Premium</h2>
       <p className="text-sm text-muted-foreground">
         Gestioná mesas, cuentas abiertas y comandas por estación pasándote al plan Premium.
       </p>
-      <div className="flex items-center gap-2 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm font-semibold text-primary">
+      <div className="flex items-center gap-2 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm font-medium text-primary-ink">
         <Sparkles className="h-4 w-4" />
         Escribinos para pasar a Premium
       </div>
@@ -132,7 +132,7 @@ function TablesMap() {
 
       {areas.map((area) => (
         <section key={area} className="space-y-3">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">{area}</h2>
+          <h2 className="text-sm font-medium text-muted-foreground">{area}</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {map?.tables
               .filter((t) => (t.area ?? 'Sin zona') === area)
@@ -147,7 +147,7 @@ function TablesMap() {
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+          <h2 className="text-sm font-medium text-muted-foreground">
             Cuentas abiertas ({map?.accounts.length ?? 0})
           </h2>
           {canOpen && (
@@ -166,14 +166,14 @@ function TablesMap() {
               type="button"
               onClick={() => setOrderId(a.id)}
               aria-label={`Cuenta ${a.accountName}, abierta`}
-              className="flex min-h-28 flex-col justify-between gap-2 rounded-2xl border-2 border-solid border-primary bg-primary/10 p-3 text-left hover:bg-primary/15"
+              className="flex min-h-28 w-full flex-col justify-between gap-2 rounded-xl border border-solid border-primary bg-primary/10 p-3 text-left hover:bg-primary/15"
             >
               <div className="flex items-start justify-between gap-2">
-                <p className="text-base font-bold">{a.accountName}</p>
+                <p className="text-base font-semibold">{a.accountName}</p>
                 <UserRound className="h-5 w-5 text-primary" aria-hidden />
               </div>
               <div className="space-y-1">
-                <p className="text-xs font-semibold uppercase tracking-wide text-primary">Cuenta abierta</p>
+                <p className="text-xs font-medium text-primary-ink">Cuenta abierta</p>
                 <OrderFigures order={a} now={now} />
               </div>
             </button>

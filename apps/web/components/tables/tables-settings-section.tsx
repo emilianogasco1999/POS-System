@@ -92,9 +92,9 @@ export function TablesSettingsSection() {
   };
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-card p-5 lg:col-span-2">
+    <section className="space-y-4 rounded-xl border border-border bg-card p-5 lg:col-span-2">
       <div>
-        <h2 className="text-base font-bold">Mesas</h2>
+        <h2 className="text-base font-semibold">Mesas</h2>
         <p className="text-sm text-muted-foreground">Creá, renombrá, ordená y desactivá las mesas del salón.</p>
       </div>
 
@@ -148,9 +148,9 @@ export function TablesSettingsSection() {
                     {t.name}
                   </span>
                   <span className="text-muted-foreground">{t.area ?? 'Sin zona'}</span>
-                  {!t.isActive && <span className="rounded-2xl bg-secondary px-2 py-0.5 text-xs">Inactiva</span>}
+                  {!t.isActive && <span className="rounded-md bg-secondary px-2 py-0.5 text-xs">Inactiva</span>}
                   {t.status === 'occupied' && (
-                    <span className="rounded-2xl bg-primary/10 px-2 py-0.5 text-xs text-primary">Ocupada</span>
+                    <span className="rounded-md bg-accent px-2 py-0.5 text-xs text-primary-ink">Ocupada</span>
                   )}
                   <span className="ml-auto flex items-center gap-1">
                     <Button size="sm" variant="outline" disabled={busy || i === 0} onClick={() => move(i, -1)}>

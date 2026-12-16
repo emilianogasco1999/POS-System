@@ -171,7 +171,7 @@ export function SplitBillDialog({ order, open, canCharge, onClose, onOrderChange
                       <span className="font-medium">Parte {part.partNumber}</span>
                       <span className="font-semibold">{formatARS(amount)}</span>
                       {paid ? (
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary-ink">
                           Cobrada · {part.paymentMethod ? (METHOD_LABEL[part.paymentMethod] ?? part.paymentMethod) : ''}
                         </span>
                       ) : (

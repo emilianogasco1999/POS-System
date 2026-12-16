@@ -123,7 +123,7 @@ El radio interno es el externo menos el relleno que los separa, nunca menos de 4
 | `/pos` y diálogos de cobro | Hecho |
 | `/incoming`, `/cash-shifts`, `/cash-registers` | Hecho |
 | `/products`, `/roles`, `/settings`, `/reports` | Hecho |
-| `/tables`, `/kds/*` | Pendiente |
+| `/tables`, `/kds/*` | Hecho |
 | `/login`, `/platform/*` | Pendiente |
 | Landing y carta pública `/m/[slug]` | Pendiente |
 

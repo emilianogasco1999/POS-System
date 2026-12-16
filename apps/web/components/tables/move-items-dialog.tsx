@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { errorText } from '@/core/api/payments';
 import { formatARS } from '@/core/store/pos.store';
@@ -137,19 +138,14 @@ export function MoveItemsDialog({ order, open, onClose, onMoved }: MoveItemsDial
 
         <div className="space-y-1.5">
           <Label htmlFor="move-target">Mover a</Label>
-          <select
-            id="move-target"
-            value={targetKey}
-            onChange={(e) => setTargetKey(e.target.value)}
-            className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm"
-          >
+          <Select id="move-target" value={targetKey} onChange={(e) => setTargetKey(e.target.value)}>
             <option value="">Elegí una mesa o cuenta</option>
             {targets.map((t) => (
               <option key={t.key} value={t.key}>
                 {t.label}
               </option>
             ))}
-          </select>
+          </Select>
           <p className="text-xs text-muted-foreground">Si la mesa está libre, se abre con los ítems movidos.</p>
         </div>
 

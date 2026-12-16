@@ -256,7 +256,7 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
       >
         <div className="grid gap-4 md:grid-cols-2">
           <section className="space-y-3" aria-label="Consumos">
-            <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Consumos</h3>
+            <h3 className="text-sm font-medium text-muted-foreground">Consumos</h3>
             {order && order.items.length === 0 && (
               <p className="text-sm text-muted-foreground">Todavía no hay consumos.</p>
             )}
@@ -281,7 +281,7 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
             </ul>
             <div className="flex items-center justify-between border-t border-border pt-3">
               <span className="text-sm font-semibold">Total</span>
-              <span className="text-xl font-bold">{formatARS(total)}</span>
+              <span className="text-xl font-semibold">{formatARS(total)}</span>
             </div>
             <div className="flex flex-wrap gap-2">
               {isOpen && canMove && !hasSplit && (order?.items.length ?? 0) > 0 && (
@@ -317,7 +317,7 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
 
           {isOpen && canOpen && !hasSplit && (
             <section className="space-y-3" aria-label="Agregar productos">
-              <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Agregar productos</h3>
+              <h3 className="text-sm font-medium text-muted-foreground">Agregar productos</h3>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -370,7 +370,7 @@ export function TableOrderPanel({ orderId, onClose, onChanged }: TableOrderPanel
                       )}
                     >
                       <span className="font-medium">{p.name}</span>
-                      <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
+                      <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-primary-ink">
                         {formatARS(Number(p.price))} <Plus className="h-3.5 w-3.5" aria-hidden />
                       </span>
                     </button>

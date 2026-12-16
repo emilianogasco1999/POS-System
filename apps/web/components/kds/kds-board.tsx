@@ -26,13 +26,13 @@ function urgencyOf(minutes: number): Urgency {
 const URGENCY_STYLES: Record<Urgency, { card: string; chip: string; text: string }> = {
   normal: { card: 'border-border', chip: 'bg-secondary text-foreground', text: '' },
   late: {
-    card: 'border-amber-500',
-    chip: 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300',
+    card: 'border-warning',
+    chip: 'bg-warning-bg text-warning-ink',
     text: 'Demorada',
   },
   critical: {
-    card: 'border-red-600',
-    chip: 'bg-red-100 text-red-900 dark:bg-red-500/20 dark:text-red-300',
+    card: 'border-destructive',
+    chip: 'bg-destructive-bg text-destructive-ink',
     text: 'Muy demorada',
   },
 };
@@ -63,24 +63,24 @@ function TicketCard({
   return (
     <article
       aria-label={`Comanda ${ticket.label}, ${minutes} minutos de espera`}
-      className={cn('flex flex-col gap-3 rounded-2xl border-2 bg-card p-4 shadow-sm', style.card)}
+      className={cn('flex flex-col gap-3 rounded-xl border bg-card p-4', style.card)}
     >
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="truncate text-xl font-bold">{ticket.label}</h2>
+          <h2 className="truncate text-xl font-semibold">{ticket.label}</h2>
           <p className="text-xs text-muted-foreground">
             Ticket #{ticket.ticketNumber}
             {ticket.channel === 'web' ? ' · Pedido web' : ''}
           </p>
         </div>
-        <div className={cn('flex shrink-0 items-center gap-1 rounded-2xl px-2.5 py-1 text-sm font-semibold', style.chip)}>
+        <div className={cn('flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-sm font-medium tabular-nums', style.chip)}>
           {urgency === 'normal' ? (
             <Clock className="h-4 w-4" aria-hidden />
           ) : (
             <AlertTriangle className="h-4 w-4" aria-hidden />
           )}
           <span>{minutes} min</span>
-          {style.text && <span className="ml-1 text-xs uppercase">{style.text}</span>}
+          {style.text && <span className="ml-1 text-xs">{style.text}</span>}
         </div>
       </header>
 
@@ -89,11 +89,11 @@ function TicketCard({
           <li key={item.id} className="flex items-start justify-between gap-2 rounded-xl bg-secondary/60 p-2.5">
             <div className="min-w-0">
               <p className="text-base font-semibold">
-                <span className="mr-1.5 text-primary">{item.quantity}×</span>
+                <span className="mr-1.5 text-primary-ink">{item.quantity}×</span>
                 {item.productName}
               </p>
               {item.note && (
-                <p className="mt-1 inline-block rounded-lg bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
+                <p className="mt-1 inline-block rounded-md bg-warning-bg px-2 py-0.5 text-sm font-medium text-warning-ink">
                   Nota: {item.note}
                 </p>
               )}
@@ -181,7 +181,7 @@ export function KdsBoard({ station }: { station: ProductStation }) {
   return (
     <div className="space-y-6 p-4 lg:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">
+        <h2 className="text-lg font-semibold">
           Comandas de {STATION_TITLES[station].toLowerCase()}
           {board && <span className="ml-2 text-sm font-medium text-muted-foreground">({board.tickets.length})</span>}
         </h2>
@@ -191,7 +191,7 @@ export function KdsBoard({ station }: { station: ProductStation }) {
       </div>
 
       {board && board.tickets.length === 0 && (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-border p-12 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border p-12 text-center">
           <CheckCheck className="h-8 w-8 text-muted-foreground" aria-hidden />
           <p className="text-base font-semibold">No hay comandas pendientes</p>
           <p className="text-sm text-muted-foreground">Cuando entre un pedido para {STATION_TITLES[station].toLowerCase()} aparece acá.</p>
@@ -214,10 +214,10 @@ export function KdsBoard({ station }: { station: ProductStation }) {
 
       {board && board.recentlyReady.length > 0 && (
         <section className="space-y-2">
-          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Listos recientemente</h3>
+          <h3 className="text-sm font-medium text-muted-foreground">Listos recientemente</h3>
           <ul className="flex flex-wrap gap-2">
             {board.recentlyReady.map((r) => (
-              <li key={r.id} className="rounded-2xl bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-300">
+              <li key={r.id} className="rounded-md bg-success-bg px-3 py-1 text-xs font-medium text-success-ink">
                 {r.quantity}× {r.productName} · {r.label}
               </li>
             ))}

@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { Geist_Mono, Inter_Tight } from 'next/font/google';
-import { Toaster } from 'sonner';
 
 import './globals.css';
+import { AppToaster } from '@/components/app-toaster';
 import { ThemeSync } from '@/components/theme-toggle';
 import { cn } from '@/lib/utils';
 
@@ -28,7 +28,7 @@ export default function RootLayout({
       <body>
         <ThemeSync />
         {children}
-        <Toaster richColors closeButton position="bottom-center" duration={3500} />
+        <AppToaster />
       </body>
     </html>
   );

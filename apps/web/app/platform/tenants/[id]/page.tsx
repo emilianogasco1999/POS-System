@@ -72,12 +72,7 @@ export default function PlatformTenantDetailPage() {
           <ArrowLeft className="size-4" />
           Bares
         </Link>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold">{tenant.businessName}</h1>
-          <PlanBadge plan={tenant.plan} />
-          <StatusBadge status={tenant.subscriptionStatus} />
-          <ExpiredBadge endsAt={tenant.subscriptionEndsAt} />
-        </div>
+        <h1 className="text-xl font-semibold">{tenant.businessName}</h1>
       </div>
 
       <section className="rounded-xl bg-card p-4 border border-border sm:p-6">
@@ -164,7 +159,7 @@ export default function PlatformTenantDetailPage() {
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   <span>{p.role}</span>
                   {p.isActive ? (
-                    <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex h-6 items-center gap-1.5">
                       <span className="size-1.5 rounded-full bg-success" aria-hidden />
                       Activo
                     </span>

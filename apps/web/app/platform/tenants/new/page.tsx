@@ -19,6 +19,7 @@ import {
   slugify,
 } from '@/components/platform/platform-ui';
 import { createPlatformTenant, platformErrorInfo } from '@/core/api/platform';
+import { cn } from '@/lib/utils';
 
 type FieldName =
   | 'businessName'
@@ -239,7 +240,7 @@ export default function NewTenantPage() {
         </section>
 
         <div className="flex justify-end gap-2">
-          <Link href="/platform" className={buttonVariants({ variant: 'outline' })}>
+          <Link href="/platform" className={cn(buttonVariants({ variant: 'outline' }))}>
             Cancelar
           </Link>
           <Button type="submit" disabled={saving}>

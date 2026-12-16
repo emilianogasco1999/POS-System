@@ -12,7 +12,7 @@ export const PIN_HINT = 'De 4 a 6 dígitos';
 
 export function PlanBadge({ plan }: { plan: TenantPlan }) {
   return plan === 'premium' ? (
-    <Badge variant="secondary" className="bg-accent text-primary-ink">
+    <Badge variant="outline" className="border-foreground/40">
       Premium
     </Badge>
   ) : (

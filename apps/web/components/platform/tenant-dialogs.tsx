@@ -80,7 +80,7 @@ export function EditTenantDialog({
       const { code, status } = platformErrorInfo(err);
       setError(
         code === 'CASH_REGISTERS_OVER_LIMIT'
-          ? `El bar ya tiene ${tenant.cashRegistersCount} cajas creadas: el tope no puede ser menor.`
+          ? `El bar ya tiene ${tenant.cashRegistersCount} ${tenant.cashRegistersCount === 1 ? 'caja creada' : 'cajas creadas'}: el tope no puede ser menor.`
           : status === 400
             ? 'Revisá los datos: el WhatsApp va solo con dígitos, con código de país (ej. 5493815551234).'
             : 'No se pudo guardar',
@@ -117,7 +117,7 @@ export function EditTenantDialog({
           max={20}
           value={form.registers}
           onChange={(e) => setForm({ ...form, registers: e.target.value })}
-          hint={`Hoy tiene ${tenant.cashRegistersCount} creadas.`}
+          hint={`Hoy tiene ${tenant.cashRegistersCount} ${tenant.cashRegistersCount === 1 ? 'creada' : 'creadas'}.`}
         />
         <div className="space-y-1.5">
           <Label htmlFor="edit-notes">Notas internas</Label>

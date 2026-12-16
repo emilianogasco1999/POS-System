@@ -10,7 +10,6 @@ import {
   Banknote,
   CheckCircle2,
   CreditCard,
-  CupSoda,
   History,
   Minus,
   Plus,
@@ -28,6 +27,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { Input } from '@/components/ui/input';
+import { Kbd } from '@/components/ui/kbd';
 import { Label } from '@/components/ui/label';
 import { apiClient } from '@/core/api/api.client';
 import {
@@ -52,6 +52,7 @@ interface ProductOption {
   description: string | null;
   price: string | number;
   isAvailable: boolean;
+  imageUrl?: string | null;
 }
 
 const PAYMENT_METHODS: Array<{
@@ -559,40 +560,40 @@ export default function PosPage() {
               setRecentOpen(true);
               void loadRecentOrders();
             }}
-            className="rounded-xl gap-1.5"
+            className="gap-1.5"
           >
             <History className="h-4 w-4" />
             <span className="hidden sm:inline">Ventas</span>
           </Button>
           {!shift ? (
             <Link href="/cash-registers">
-              <Button size="sm" className="rounded-xl">
-                Abrir Turno
+              <Button size="sm">
+                Abrir turno
               </Button>
             </Link>
           ) : (
             <Link href="/cash-registers">
-              <Button variant="outline" size="sm" className="rounded-xl">
-                Cambiar Caja
+              <Button variant="outline" size="sm">
+                Cambiar caja
               </Button>
             </Link>
           )}
         </div>
       }
     >
-      <div className="grid h-full min-h-0 grid-cols-1 grid-rows-1 lg:grid-cols-12">
+      <div className="grid h-full min-h-0 grid-cols-1 grid-rows-1 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
         {/* Left/Center: Menu Grid */}
-        <section className="flex min-h-0 flex-col gap-5 p-4 pb-0 lg:col-span-8 lg:p-6 lg:pb-0">
+        <section className="flex min-h-0 flex-col gap-4 p-4 pb-0 lg:p-6 lg:pb-0">
           {!shift && (
-            <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 sm:flex-row sm:items-center">
+            <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-warning/20 bg-warning-bg p-4 text-warning-ink sm:flex-row sm:items-center">
               <div>
-                <p className="text-sm font-bold">No tenés un turno de caja abierto</p>
-                <p className="text-xs text-amber-800">
+                <p className="text-sm font-medium">No tenés un turno de caja abierto</p>
+                <p className="text-xs">
                   Seleccioná una caja en Cajas para abrir turno y poder emitir tickets.
                 </p>
               </div>
               <Link href="/cash-registers">
-                <Button size="sm" className="rounded-xl">
+                <Button size="sm">
                   Ir a Cajas
                 </Button>
               </Link>
@@ -602,10 +603,10 @@ export default function PosPage() {
           {pendingMp && (
             <div
               role="status"
-              className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sky-900 sm:flex-row sm:items-center"
+              className="flex flex-col items-start justify-between gap-3 rounded-xl border border-info/20 bg-info-bg p-4 text-info-ink sm:flex-row sm:items-center"
             >
               <div>
-                <p className="text-sm font-bold">
+                <p className="text-sm font-medium">
                   Venta pendiente de cobro #{pendingMp.order.ticketNumber}
                 </p>
                 <p className="text-xs">
@@ -615,7 +616,7 @@ export default function PosPage() {
               <div className="flex gap-2">
                 <Button
                   size="sm"
-                  className="rounded-xl"
+                 
                   onClick={() => setMpOpen(true)}
                 >
                   Ver QR
@@ -623,7 +624,7 @@ export default function PosPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="rounded-xl"
+                 
                   onClick={() => void chargePendingWithOtherMethod()}
                 >
                   Cobrar con otro medio
@@ -640,25 +641,28 @@ export default function PosPage() {
                 ref={searchInputRef}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Escribí para buscar bebida..."
-                className="h-10 rounded-xl bg-card pl-9"
+                placeholder="Buscar producto"
+                className="pl-9"
               />
             </div>
 
-            <div className="hidden flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground xl:flex">
-              <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-mono">↑↓←→</kbd>
-              <span>Navegar</span>
-              <kbd className="ml-1 rounded border border-border bg-card px-1.5 py-0.5 font-mono">Espacio</kbd>
-              <span>Agregar</span>
-              <kbd className="ml-1 rounded border border-border bg-card px-1.5 py-0.5 font-mono">Ctrl+Enter</kbd>
-              <span>Cobrar</span>
+            <div className="hidden items-center gap-4 text-xs text-muted-foreground 2xl:flex">
+              <span className="flex items-center gap-1.5">
+                <Kbd>↑↓←→</Kbd> navegar
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Kbd>Espacio</Kbd> agregar
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Kbd>Ctrl+Enter</Kbd> cobrar
+              </span>
             </div>
           </div>
 
           {/* Menu Cards */}
           <div
             ref={gridRef}
-            className="grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-y-auto p-1 pb-24 sm:grid-cols-3 lg:pb-6 xl:grid-cols-4"
+            className="grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-y-auto p-1 pb-24 sm:grid-cols-3 lg:pb-6 2xl:grid-cols-4"
           >
             {filteredProducts.map((product, idx) => {
               const inCart = cart.find((c) => c.productId === product.id);
@@ -679,26 +683,25 @@ export default function PosPage() {
                     });
                   }}
                   className={cn(
-                    'flex flex-col justify-between gap-3 rounded-2xl border bg-card p-3.5 text-left transition-all hover:shadow-md active:scale-[0.98]',
-                    inCart ? 'border-2 border-primary' : 'border-border',
-                    isFocused && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
+                    'flex min-h-24 flex-col justify-between gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/40 active:translate-y-px',
+                    inCart ? 'border-primary bg-accent' : 'border-border bg-card',
+                    isFocused && 'ring-2 ring-ring ring-offset-2 ring-offset-background',
                   )}
                 >
-                  <div className="flex h-24 w-full items-center justify-center rounded-xl bg-secondary">
-                    <CupSoda className="h-9 w-9 text-primary" />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="line-clamp-2 text-sm font-semibold leading-snug">{product.name}</p>
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-sm font-bold text-primary">
-                        {formatARS(Number(product.price))}
+                  {product.imageUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={product.imageUrl} alt="" className="h-20 w-full rounded-lg object-cover" />
+                  )}
+                  <p className="line-clamp-2 text-sm font-medium leading-snug">{product.name}</p>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold tabular-nums">
+                      {formatARS(Number(product.price))}
+                    </span>
+                    {inCart && (
+                      <span className="flex h-6 min-w-6 items-center justify-center rounded-md bg-primary px-1.5 text-xs font-medium tabular-nums text-primary-foreground">
+                        {inCart.quantity}
                       </span>
-                      {inCart && (
-                        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground">
-                          {inCart.quantity}
-                        </span>
-                      )}
-                    </div>
+                    )}
                   </div>
                 </button>
               );
@@ -707,18 +710,18 @@ export default function PosPage() {
         </section>
 
         {/* Right: Desktop Checkout Panel */}
-        <aside className="hidden min-h-0 flex-col border-l border-border bg-card lg:col-span-4 lg:flex">
+        <aside className="hidden min-h-0 flex-col border-l border-border bg-card lg:flex">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
               <div>
-                <h2 className="text-base font-bold">Orden Actual</h2>
+                <h2 className="text-base font-semibold">Orden actual</h2>
                 <p className="text-xs text-muted-foreground">
                   {shift ? `${shift.cashRegisterName} · Turno #${shift.id}` : 'Sin turno abierto'}
                 </p>
               </div>
               {cart.length > 0 && (
                 <Button variant="ghost" size="sm" onClick={clearCart} className="text-destructive">
-                  <Trash2 className="mr-1 h-3.5 w-3.5" />
+                  <Trash2 className="size-3.5" />
                   Vaciar
                 </Button>
               )}
@@ -735,37 +738,37 @@ export default function PosPage() {
                 cart.map((item) => (
                   <div
                     key={item.productId}
-                    className="space-y-2 rounded-xl border border-border p-3"
+                    className="space-y-2.5 rounded-xl border border-border p-3"
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold">{item.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatARS(item.unitPrice)} c/u
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => updateQty(item.productId, -1)}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary hover:bg-border"
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="w-5 text-center text-sm font-bold">{item.quantity}</span>
-                        <button
-                          type="button"
-                          onClick={() => updateQty(item.productId, 1)}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary hover:bg-border"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-
-                      <span className="w-20 text-right text-sm font-bold">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="min-w-0 flex-1 text-sm font-medium leading-snug">{item.name}</p>
+                      <span className="text-sm font-medium tabular-nums">
                         {formatARS(item.unitPrice * item.quantity)}
                       </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {formatARS(item.unitPrice)} c/u
+                      </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => updateQty(item.productId, -1)}
+                            aria-label={`Quitar uno de ${item.name}`}
+                            className="flex size-8 items-center justify-center rounded-lg border border-border bg-card transition-colors hover:bg-muted"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="w-6 text-center text-sm font-medium tabular-nums">{item.quantity}</span>
+                          <button
+                            type="button"
+                            onClick={() => updateQty(item.productId, 1)}
+                            aria-label={`Agregar uno de ${item.name}`}
+                            className="flex size-8 items-center justify-center rounded-lg border border-border bg-card transition-colors hover:bg-muted"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                     </div>
                     <Input
                       value={item.note ?? ''}
@@ -783,15 +786,17 @@ export default function PosPage() {
 
           <div className="shrink-0 space-y-4 border-t border-border p-5">
             <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3">
-              <span className="text-sm font-semibold">Total ({totalQty} ítems)</span>
-              <span className="text-xl font-bold text-primary">{formatARS(total)}</span>
+              <span className="text-sm text-muted-foreground">Total ({totalQty} ítems)</span>
+              <span className="text-xl font-semibold tabular-nums">{formatARS(total)}</span>
             </div>
             <Button
               onClick={openPaymentModal}
               disabled={cart.length === 0 || !shift}
-              className="h-12 w-full rounded-xl text-base font-semibold"
+              size="xl"
+              className="w-full"
             >
-              Cobrar {formatARS(total)} (Ctrl+Enter)
+              Cobrar {formatARS(total)}
+              <Kbd className="border-primary-foreground/30 bg-transparent text-primary-foreground/80">Ctrl+Enter</Kbd>
             </Button>
           </div>
         </aside>
@@ -802,13 +807,13 @@ export default function PosPage() {
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card p-3 lg:hidden print:hidden">
           <Button
             onClick={openPaymentModal}
-            className="flex h-12 w-full items-center justify-between rounded-xl px-4 text-sm font-bold"
+            size="xl" className="w-full justify-between"
           >
             <span className="flex items-center gap-2">
               <ShoppingBag className="h-4 w-4" />
               Cobrar ({totalQty} ítems)
             </span>
-            <span>{formatARS(total)} →</span>
+            <span className="tabular-nums">{formatARS(total)}</span>
           </Button>
         </div>
       )}
@@ -817,24 +822,24 @@ export default function PosPage() {
       <ResponsiveDialog
         open={payOpen}
         onOpenChange={setPayOpen}
-        title="Cobrar Orden"
+        title="Cobrar orden"
         description={`${shift?.cashRegisterName ?? ''} · Turno #${shift?.id ?? ''} · ${totalQty} ítems`}
         className="sm:max-w-lg"
       >
         <div className="space-y-4">
-          <div className="flex items-center justify-between rounded-xl border border-orange-200 bg-accent px-4 py-3">
-            <span className="text-sm font-semibold">Total a cobrar</span>
-            <span className="text-2xl font-bold text-primary">{formatARS(total)}</span>
+          <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3">
+            <span className="text-sm text-muted-foreground">Total a cobrar</span>
+            <span className="text-2xl font-semibold tabular-nums">{formatARS(total)}</span>
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label>Método de Pago</Label>
-              <span className="text-[11px] text-muted-foreground">← → Elegir · ↑ ↓ Bajar</span>
+              <Label>Método de pago</Label>
+              <span className="text-xs text-muted-foreground">← → Elegir · ↑ ↓ Bajar</span>
             </div>
             <div
               className={cn(
-                'grid grid-cols-2 gap-2 rounded-xl p-1 transition-all sm:grid-cols-4',
+                'grid grid-cols-2 gap-2 rounded-xl p-1 transition-shadow sm:grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))]',
                 payZone === 'methods' && 'ring-2 ring-primary/40',
               )}
             >
@@ -850,9 +855,9 @@ export default function PosPage() {
                       setPaymentMethod(pm.id);
                     }}
                     className={cn(
-                      'flex flex-col items-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold transition-colors',
+                      'flex flex-col items-center gap-1.5 rounded-lg border py-3 text-xs font-medium transition-colors',
                       active
-                        ? 'border-primary bg-accent text-primary'
+                        ? 'border-primary bg-accent text-primary-ink'
                         : 'border-border bg-card text-muted-foreground hover:text-foreground',
                     )}
                   >
@@ -877,7 +882,7 @@ export default function PosPage() {
                   onClick={() => setPayZone('cashInput')}
                   onChange={(e) => setCashInput(e.target.value)}
                   className={cn(
-                    'h-11 text-lg font-bold',
+                    'h-11 text-lg font-medium tabular-nums',
                     payZone === 'cashInput' && 'ring-2 ring-primary/40',
                   )}
                 />
@@ -904,10 +909,10 @@ export default function PosPage() {
                       setCashInput(String(val));
                     }}
                     className={cn(
-                      'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
+                      'h-8 rounded-lg border px-3 text-xs font-medium tabular-nums transition-colors',
                       cashReceived === Number(val)
-                        ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
-                        : 'bg-secondary text-foreground hover:bg-border',
+                        ? 'border-primary bg-accent text-primary-ink'
+                        : 'border-border bg-card text-foreground hover:bg-muted',
                     )}
                   >
                     {lbl}
@@ -915,9 +920,9 @@ export default function PosPage() {
                 ))}
               </div>
 
-              <div className="flex items-center justify-between rounded-xl bg-emerald-50 px-4 py-3 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                <span className="text-sm font-semibold">Vuelto a entregar</span>
-                <span className="text-lg font-bold">{formatARS(change)}</span>
+              <div className="flex items-center justify-between rounded-xl bg-success-bg px-4 py-3 text-success-ink">
+                <span className="text-sm font-medium">Vuelto a entregar</span>
+                <span className="text-lg font-semibold tabular-nums">{formatARS(change)}</span>
               </div>
             </div>
           )}
@@ -925,9 +930,17 @@ export default function PosPage() {
           <Button
             onClick={handleConfirmOrder}
             disabled={submitting || insufficientCash}
-            className="h-12 w-full rounded-xl text-base font-semibold"
+            size="xl"
+            className="w-full"
           >
-            {submitting ? 'Registrando...' : 'Confirmar Cobro (Ctrl+Enter)'}
+            {submitting ? (
+              'Registrando…'
+            ) : (
+              <>
+                Confirmar cobro
+                <Kbd className="border-primary-foreground/30 bg-transparent text-primary-foreground/80">Ctrl+Enter</Kbd>
+              </>
+            )}
           </Button>
         </div>
       </ResponsiveDialog>
@@ -953,12 +966,12 @@ export default function PosPage() {
       <ResponsiveDialog
         open={Boolean(completedOrder)}
         onOpenChange={(o) => !o && setCompletedOrder(null)}
-        title="¡Venta Registrada!"
+        title="Venta registrada"
         description={`Ticket #${String(completedOrder?.ticketNumber ?? 0).padStart(6, '0')}`}
         centeredHeader
         headerIcon={
-          <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-            <CheckCircle2 className="h-7 w-7" />
+          <div className="mb-1 flex size-12 items-center justify-center rounded-full bg-success-bg text-success-ink">
+            <CheckCircle2 className="size-6" strokeWidth={1.5} />
           </div>
         }
       >
@@ -972,13 +985,13 @@ export default function PosPage() {
           <Button
             variant="outline"
             onClick={() => window.print()}
-            className="h-11 rounded-xl gap-2"
+            size="lg"
           >
             <Printer className="h-4 w-4" />
-            Imprimir Ticket
+            Imprimir ticket
           </Button>
-          <Button onClick={() => setCompletedOrder(null)} className="h-11 rounded-xl">
-            Nueva Venta
+          <Button onClick={() => setCompletedOrder(null)} size="lg">
+            Nueva venta
           </Button>
         </div>
       </ResponsiveDialog>
@@ -1002,7 +1015,7 @@ export default function PosPage() {
       >
         <div className="max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
           {loadingRecent ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Cargando ventas...</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">Cargando ventas…</p>
           ) : recentOrders.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
               Todavía no hay ventas registradas.
@@ -1017,24 +1030,16 @@ export default function PosPage() {
                 >
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold">
-                        Ticket #{String(o.ticketNumber).padStart(6, '0')}
+                      <span className="text-sm font-medium">
+                        Ticket <span className="font-mono">#{String(o.ticketNumber).padStart(6, '0')}</span>
                       </span>
-                      <Badge
-                        variant="secondary"
-                        className={cn(
-                          'text-[10px]',
-                          isCancelled
-                            ? 'bg-red-50 text-destructive'
-                            : 'bg-emerald-50 text-emerald-700',
-                        )}
-                      >
+                      <Badge variant={isCancelled ? 'destructive' : 'success'}>
                         {isCancelled ? 'Anulada' : 'Pagada'}
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {o.cashRegister?.name ?? 'Caja'} · {o.createdBy?.name ?? 'Cajero'} ·{' '}
-                      <strong className="text-foreground">{formatARS(Number(o.totalAmount))}</strong>
+                      <span className="font-medium tabular-nums text-foreground">{formatARS(Number(o.totalAmount))}</span>
                     </p>
                   </div>
 
@@ -1049,7 +1054,7 @@ export default function PosPage() {
                         setRecentOpen(false);
                       }}
                     >
-                      <Printer className="mr-1 h-3.5 w-3.5" />
+                      <Printer className="size-3.5" />
                       Reimprimir
                     </Button>
                     {!isCancelled && (
@@ -1062,7 +1067,7 @@ export default function PosPage() {
                           setVoidTarget(o);
                         }}
                       >
-                        <Ban className="mr-1 h-3.5 w-3.5" />
+                        <Ban className="size-3.5" />
                         Anular
                       </Button>
                     )}
@@ -1078,7 +1083,7 @@ export default function PosPage() {
       <ResponsiveDialog
         open={Boolean(voidTarget)}
         onOpenChange={(o) => !o && setVoidTarget(null)}
-        title={`Anular Ticket #${voidTarget?.ticketNumber ?? ''}`}
+        title={`Anular ticket #${voidTarget?.ticketNumber ?? ''}`}
         description="Esta acción marca la venta como anulada y la excluye de caja y reportes."
         className="sm:max-w-sm"
       >
@@ -1105,7 +1110,7 @@ export default function PosPage() {
               Cancelar
             </Button>
             <Button type="submit" variant="destructive" disabled={voidSubmitting}>
-              {voidSubmitting ? 'Anulando...' : 'Confirmar Anulación'}
+              {voidSubmitting ? 'Anulando…' : 'Confirmar anulación'}
             </Button>
           </div>
         </form>

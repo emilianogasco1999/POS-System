@@ -301,7 +301,9 @@ export function PosShell({
             {shift && (
               <Badge variant="success" className="hidden sm:inline-flex">
                 <span className="size-1.5 rounded-full bg-success" aria-hidden />
-                {shift.cashRegisterName} · Turno <span className="font-mono">#{shift.id}</span>
+                <span>
+                  {shift.cashRegisterName} · Turno <span className="font-mono">#{shift.id}</span>
+                </span>
               </Badge>
             )}
           </div>

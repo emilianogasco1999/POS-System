@@ -67,4 +67,6 @@ Los primitivos de `components/ui/` ya siguen la v2. Los componentes compartidos 
 | `StatCard` (etiqueta, cifra, variación) | `components/ui/stat-card.tsx` | Pendiente |
 | `ProductCard` y `CartLine` presentacionales, compartidos con la landing | `components/pos/` | Pendiente |
 | `EmptyState` | `components/ui/empty-state.tsx` | Pendiente |
-| `Kbd` (atajo de teclado en monoespaciada) | `components/ui/kbd.tsx` | Pendiente |
+| `Select` (nativo con el estilo de `Input`) | `components/ui/select.tsx` | Hecho |
+| `Dialog` (radio 18, sin desenfoque, título 18/600) | `components/ui/dialog.tsx` | Hecho |
+| `Kbd` (atajo de teclado en monoespaciada) | `components/ui/kbd.tsx` | Hecho |

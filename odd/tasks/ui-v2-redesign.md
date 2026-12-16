@@ -17,7 +17,7 @@ Rama: `feat/ui-v2-redesign` · Entrega: `ask-on-risk` (un commit por vista o gru
 - [x] T1 · S2,S3 · inline · Dirección v2, tokens, primitivos `ui/` (button, badge, input, textarea) y documentación v2 (`design.md`, `.design/`) · tsc y eslint limpios; verificado en navegador (oscuro) · commit: ver git log
 - Decisión del shell tomada: sidebar fija en escritorio (`lg`), drawer en móvil y tablet.
 - [x] T2 · S1,S3 · inline · Shell: sidebar fija 248 px en `lg`, drawer debajo, navegación agrupada, `ShiftEndReminder` y `NewWebOrderAlert` con tokens · tsc limpio; verificado en navegador (1440 y 820 px, claro) · commit: ver git log
-- [ ] T3 · S1,S4 · inline · Cajero: `/pos` y diálogos de cobro (`mp-qr-dialog`, `pin-override-dialog`) · commit: —
+- [x] T3 · S1,S4 · inline · Cajero: `/pos`, diálogos de cobro (`mp-qr-dialog`, `pin-override-dialog`), primitivo de diálogo, `Kbd` y `Select` · tsc limpio, sin errores de lint nuevos; verificado en navegador (1440 px, claro y oscuro, carrito y modal de cobro) · commit: ver git log
 - [ ] T4 · S1,S4 · inline · Cajero: `/incoming`, `/cash-shifts`, `/cash-registers` · commit: —
 - [ ] T5 · S1,S4 · inline · Administrador: `/products`, `/roles`, `/settings`, `/reports` · commit: —
 - [ ] T6 · S1 · inline · Premium: `/tables`, `/kds/bar`, `/kds/kitchen` · commit: —
@@ -34,3 +34,4 @@ Ruta: todas inline. Sin razón de escritor delegado por ahora (las vistas compar
 - **2026-12-16** Usuario: "sidebar fija en escritorio con drawer en movil y tablet". Decidido para T2.
 - **2026-12-16** T1: tokens v2 en `globals.css` (faint, primary-ink, pares `*-bg`/`*-ink`, movimiento), primitivos con alturas `xs/sm/default/lg/xl`, radio de control 10, `Badge` con variantes de estado. Excepción de contraste documentada: blanco sobre `#F94E18` = 3.4:1. Falta un primitivo `Select` (el `<select>` nativo de la landing tiene otro estilo).
 - **2026-12-16** T2: capturas antes/después de `/pos` con la demo local (`demo@tano.local`). Pendiente heredado (no tocado): error de lint `react-hooks/set-state-in-effect` en `pos-shell.tsx`, ya existía en HEAD. Observación para T3: con la sidebar el grid de `/pos` queda más angosto y los atajos de teclado se envuelven; se resuelve en la pasada de `/pos`.
+- **2026-12-16** T3: tarjeta de producto sin recuadro de ícono (foto solo si hay `imageUrl`), precio en foreground y acento solo en selección, panel de orden fijo de 360 px, línea del carrito en dos filas, textos en minúscula normal sin signos de exclamación, atajos como `Kbd`, estados con tokens. No se probó: el cobro real (confirmar venta), la impresión del ticket ni el QR de Mercado Pago, solo se revisó su estilo. Errores de lint heredados en `app/pos/page.tsx` (2) y `pin-override-dialog.tsx` (1), ya existían en HEAD.

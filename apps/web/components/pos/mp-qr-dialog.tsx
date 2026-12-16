@@ -275,10 +275,10 @@ function MpQrDialogBody({
                 <span className="text-sm text-muted-foreground">Dibujando QR…</span>
               )}
             </div>
-            <p className="text-3xl font-bold text-primary">{formatARS(paymentAmount)}</p>
+            <p className="text-3xl font-semibold tabular-nums">{formatARS(paymentAmount)}</p>
             <p className="text-sm text-muted-foreground" aria-hidden="true">
               Esperando el pago… · vence en{' '}
-              <span className="font-mono font-semibold text-foreground">
+              <span className="font-mono font-medium text-foreground">
                 {formatRemaining(remainingMs)}
               </span>
             </p>
@@ -324,7 +324,7 @@ function MpQrDialogBody({
 
         {status === 'approved' && (
           <div className="space-y-2 text-center">
-            <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" />
+            <CheckCircle2 className="mx-auto size-8 text-success" strokeWidth={1.5} />
             <p className="text-sm font-medium">Pago aprobado</p>
           </div>
         )}
@@ -344,9 +344,9 @@ function MpQrDialogBody({
                     onClick={() => setMethod(pm.id)}
                     aria-pressed={method === pm.id}
                     className={cn(
-                      'flex flex-col items-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold transition-colors',
+                      'flex flex-col items-center gap-1.5 rounded-lg border py-3 text-xs font-medium transition-colors',
                       method === pm.id
-                        ? 'border-primary bg-accent text-primary'
+                        ? 'border-primary bg-accent text-primary-ink'
                         : 'border-border bg-card text-muted-foreground hover:text-foreground',
                     )}
                   >

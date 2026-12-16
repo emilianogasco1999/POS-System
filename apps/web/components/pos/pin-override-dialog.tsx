@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
+import { Select } from '@/components/ui/select';
 import { apiClient } from '@/core/api/api.client';
 import { authErrorMessage } from '@/core/api/auth-errors';
 
@@ -80,8 +81,8 @@ export function PinOverrideDialog({
       title={title}
       description={description}
       headerIcon={
-        <div className="mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-amber-50 text-amber-600">
-          <ShieldAlert className="h-5 w-5" />
+        <div className="mb-1 flex size-10 items-center justify-center rounded-full bg-warning-bg text-warning-ink">
+          <ShieldAlert className="size-5" strokeWidth={1.5} />
         </div>
       }
       className="sm:max-w-sm"
@@ -89,19 +90,18 @@ export function PinOverrideDialog({
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="pin-override-profile">Usuario autorizante</Label>
-          <select
+          <Select
             id="pin-override-profile"
             name="profileId"
             value={profileId}
             onChange={(e) => setProfileId(Number(e.target.value))}
-            className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
           >
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} ({p.role})
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="space-y-1.5">

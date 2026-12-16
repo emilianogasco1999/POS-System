@@ -2,12 +2,15 @@
 
 FROM node:22-slim AS base
 ENV PNPM_HOME="/pnpm"
+ENV COREPACK_HOME="/pnpm/corepack"
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 ENV PATH="$PNPM_HOME:$PATH"
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
   && corepack enable \
-  && corepack prepare pnpm@11.1.2 --activate
+  && corepack prepare pnpm@11.1.2 --activate \
+  && chmod -R a+rX /pnpm
 
 FROM base AS deps
 WORKDIR /app

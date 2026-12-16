@@ -49,3 +49,8 @@ Ruta: todas inline. Sin razón de escritor delegado por ahora (las vistas compar
 - Flujos revisados en ambos temas: movimientos, cierre de turno, detalle de turno, nueva caja, pedido web, roles/usuarios, producto/categoría, mesa (dividir cuenta, mover ítems, nueva cuenta), pago, historial.
 - Fixes: errores de login del tenant en español; `shortTitle` en PosShell ("Catálogo", "Reporte") para que el título no se trunque en móvil (verificado a 390 px).
 - No probado: confirmación real de cobro/QR/impresión/cierre de turno, cuenta Standard, `/m/bar-prueba-ui`, cambio de rol de un perfil. El bar "Bar Prueba UI" queda como base de prueba.
+
+### 2026-12-16 — Prueba por rol (db local)
+- Perfiles probados (11 rutas, desktop/móvil, light/dark, sin overflow): Tano Bar Demo (Premium): Lucía/Administrador, Martín/Encargado, Sofi/Cajero, Nico/Mozo, Juli/Barra, Rami/Cocina; La Esquina Cervecería (Standard): Paula/Administrador, Diego/Encargado, Vale/Cajero; Bar Prueba UI (Premium): Admin Prueba y Segundo Admin; superadmin en /platform (lista, alta, detalle 18 y 19; sin sesión redirige a /platform/login).
+- No probado: tenant 18 (Sandwichería Carlitos, Standard): sin credenciales conocidas del bar ni de los PIN.
+- Hallazgos preexistentes (no del rediseño): /products y /settings no tienen gating en la UI (cargan para cualquier rol; la API sí responde 403 en settings y exige catalog.edit para escribir); "Turnos" se oculta del sidebar para Cajero pero la página abre porque acepta cash.close; el límite de /api/tenants (300/15 min) se agota con barridos de muchas cargas.

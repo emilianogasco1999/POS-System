@@ -64,25 +64,25 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 lg:px-6">
           <Link href="/platform" className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-base font-semibold text-primary-foreground">
               T
             </span>
-            <span className="text-base font-semibold">Tano · Plataforma</span>
+            <span className="whitespace-nowrap text-base font-semibold">Tano · Plataforma</span>
           </Link>
           <div className="flex items-center gap-2">
             {admin && <span className="hidden text-sm text-muted-foreground sm:inline">{admin.name}</span>}
             <ThemeToggle />
-            <Button variant="outline" onClick={handleLogout} disabled={loggingOut}>
+            <Button variant="outline" onClick={handleLogout} disabled={loggingOut} aria-label="Cerrar sesión">
               <LogOut />
-              Cerrar sesión
+              <span className="hidden sm:inline">Cerrar sesión</span>
             </Button>
           </div>
         </div>
       </header>
       <PlatformAdminContext.Provider value={admin}>
-        <main className="mx-auto max-w-5xl px-4 py-6">{admin ? children : sessionError ? <SessionError onRetry={() => {
+        <main className="mx-auto max-w-6xl px-4 py-6 lg:px-6">{admin ? children : sessionError ? <SessionError onRetry={() => {
                 setSessionError(false);
                 setAttempt((n) => n + 1);
               }} /> : <SessionLoading />}</main>

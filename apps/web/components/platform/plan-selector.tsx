@@ -93,7 +93,7 @@ export function PlanSelector({ value, onChange }: { value: TenantPlan; onChange:
             <ul className="space-y-1.5">
               {info.features.map((feature) => (
                 <li key={feature} className="flex items-start gap-2 text-sm">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span>{feature}</span>
                 </li>
               ))}

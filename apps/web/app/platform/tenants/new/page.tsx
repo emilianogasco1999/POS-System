@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { createPlatformTenantSchema, type TenantPlan } from '@tano/shared';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { PlanSelector, DEFAULT_REGISTERS } from '@/components/platform/plan-selector';
 import {
   Field,
@@ -150,7 +150,7 @@ export default function NewTenantPage() {
         <h1 className="text-xl font-semibold">Nuevo bar</h1>
       </div>
 
-      <form onSubmit={submit} noValidate className="space-y-6 rounded-xl bg-card p-4 ring-1 ring-border sm:p-6">
+      <form onSubmit={submit} noValidate className="space-y-6 rounded-xl bg-card p-4 border border-border sm:p-6">
         <section className="space-y-4">
           <h2 className="text-sm font-semibold">Datos del bar</h2>
           <Field id="businessName" label="Nombre del bar" value={businessName} onChange={(e) => changeName(e.target.value)} error={errors.businessName} autoComplete="off" />
@@ -239,10 +239,10 @@ export default function NewTenantPage() {
         </section>
 
         <div className="flex justify-end gap-2">
-          <Link href="/platform" className="inline-flex h-9 items-center rounded-lg border border-border px-4 text-sm font-medium hover:bg-muted">
+          <Link href="/platform" className={buttonVariants({ variant: 'outline' })}>
             Cancelar
           </Link>
-          <Button type="submit" size="lg" disabled={saving}>
+          <Button type="submit" disabled={saving}>
             {saving ? 'Creando…' : 'Crear bar'}
           </Button>
         </div>

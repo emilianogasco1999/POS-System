@@ -48,7 +48,7 @@ export default function PlatformLoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="w-full max-w-sm space-y-6 rounded-xl bg-card p-6 ring-1 ring-border sm:p-8">
+      <div className="w-full max-w-sm space-y-6 rounded-xl bg-card p-6 border border-border sm:p-8">
         <div className="flex items-center gap-2.5">
           <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-xl font-semibold text-primary-foreground">
             T

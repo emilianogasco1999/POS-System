@@ -53,7 +53,7 @@ export default function PlatformTenantDetailPage() {
     return (
       <div className="space-y-3 py-10 text-center">
         <p className="text-sm text-muted-foreground">No se encontró el bar.</p>
-        <Link href="/platform" className="text-sm font-medium text-primary hover:underline">
+        <Link href="/platform" className="text-sm font-medium text-primary-ink hover:underline">
           Volver al listado
         </Link>
       </div>
@@ -80,7 +80,7 @@ export default function PlatformTenantDetailPage() {
         </div>
       </div>
 
-      <section className="rounded-xl bg-card p-4 ring-1 ring-border sm:p-6">
+      <section className="rounded-xl bg-card p-4 border border-border sm:p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Suscripción</h2>
           <div className="flex flex-wrap gap-2">
@@ -108,14 +108,14 @@ export default function PlatformTenantDetailPage() {
           />
         </dl>
         {tenant.internalNotes && (
-          <p className="mt-3 whitespace-pre-line rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
-            <span className="font-semibold">Notas internas: </span>
+          <p className="mt-3 whitespace-pre-line rounded-xl bg-secondary px-3 py-2 text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">Notas internas: </span>
             {tenant.internalNotes}
           </p>
         )}
       </section>
 
-      <section className="rounded-xl bg-card p-4 ring-1 ring-border sm:p-6">
+      <section className="rounded-xl bg-card p-4 border border-border sm:p-6">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Datos del bar</h2>
           <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
@@ -129,7 +129,7 @@ export default function PlatformTenantDetailPage() {
           <Item
             label="Carta pública"
             value={
-              <a href={menuPath} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+              <a href={menuPath} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary-ink hover:underline">
                 {menuPath}
                 <ExternalLink className="size-3.5" />
               </a>
@@ -156,14 +156,21 @@ export default function PlatformTenantDetailPage() {
           </Button>
         </div>
 
-        <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-border">
+        <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card border border-border">
           {profiles.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0 space-y-1">
-                <p className="truncate text-sm font-semibold">{p.name}</p>
+                <p className="truncate text-sm font-medium">{p.name}</p>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   <span>{p.role}</span>
-                  <Badge variant={p.isActive ? 'outline' : 'secondary'}>{p.isActive ? 'Activo' : 'Inactivo'}</Badge>
+                  {p.isActive ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="size-1.5 rounded-full bg-success" aria-hidden />
+                      Activo
+                    </span>
+                  ) : (
+                    <Badge variant="secondary">Inactivo</Badge>
+                  )}
                   {p.locked && <Badge variant="destructive">Bloqueado</Badge>}
                   <span>
                     {p.failedPinAttempts} {p.failedPinAttempts === 1 ? 'intento fallido' : 'intentos fallidos'}
@@ -171,11 +178,11 @@ export default function PlatformTenantDetailPage() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => setManageTarget(p)}>
+                <Button variant="outline" size="sm" onClick={() => setManageTarget(p)}>
                   <Settings2 />
                   Administrar
                 </Button>
-                <Button variant="outline" onClick={() => setResetTarget(p)}>
+                <Button variant="outline" size="sm" onClick={() => setResetTarget(p)}>
                   <KeyRound />
                   Blanquear PIN
                 </Button>

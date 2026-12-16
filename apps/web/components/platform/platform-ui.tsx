@@ -11,7 +11,13 @@ import type { SubscriptionStatus, TenantPlan } from '@tano/shared';
 export const PIN_HINT = 'De 4 a 6 dígitos';
 
 export function PlanBadge({ plan }: { plan: TenantPlan }) {
-  return <Badge variant={plan === 'premium' ? 'default' : 'secondary'}>{plan === 'premium' ? 'Premium' : 'Estándar'}</Badge>;
+  return plan === 'premium' ? (
+    <Badge variant="secondary" className="bg-accent text-primary-ink">
+      Premium
+    </Badge>
+  ) : (
+    <Badge variant="secondary">Estándar</Badge>
+  );
 }
 
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
@@ -22,7 +28,11 @@ const STATUS_LABEL: Record<SubscriptionStatus, string> = {
 };
 
 export function StatusBadge({ status }: { status: SubscriptionStatus }) {
-  const variant = status === 'active' ? 'outline' : status === 'trial' ? 'secondary' : 'destructive';
+  const variant = { active: 'success', trial: 'info', past_due: 'warning', cancelled: 'destructive' }[status] as
+    | 'success'
+    | 'info'
+    | 'warning'
+    | 'destructive';
   return <Badge variant={variant}>{STATUS_LABEL[status]}</Badge>;
 }
 
@@ -107,7 +117,7 @@ export function PinGenerator({ generated, onGenerate }: { generated: string | nu
         {generated ? 'Generar otro PIN' : 'Generar PIN'}
       </Button>
       {generated && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/50 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-secondary/50 px-3 py-2">
           <span className="text-xs text-muted-foreground">PIN generado</span>
           <span className="font-mono text-lg font-semibold tracking-widest" aria-label="PIN generado">
             {generated}

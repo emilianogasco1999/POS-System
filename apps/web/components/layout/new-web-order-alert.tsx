@@ -16,15 +16,15 @@ export function NewWebOrderAlert({ count, onDismiss }: { count: number; onDismis
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-auto w-full max-w-sm space-y-4 rounded-2xl border border-border bg-card p-5 shadow-2xl"
+        className="pointer-events-auto w-full max-w-sm space-y-4 rounded-2xl border border-border bg-card p-5 shadow-lg"
       >
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <Inbox className="h-5 w-5" />
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-primary-ink">
+            <Inbox className="size-5" strokeWidth={1.5} />
           </div>
           <div>
-            <p className="text-sm font-bold">
-              {count === 1 ? 'Tenés una solicitud nueva desde la web' : `Tienes ${count} solicitudes nuevas desde la web`}
+            <p className="text-sm font-semibold">
+              {count === 1 ? 'Tenés una solicitud nueva desde la web' : `Tenés ${count} solicitudes nuevas desde la web`}
             </p>
             <p className="text-xs text-muted-foreground">Podés verla ahora o seguir con tu tarea.</p>
           </div>

@@ -33,11 +33,11 @@ export function ShiftEndReminder() {
       role="status"
       className={
         overdue
-          ? 'flex items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-800'
-          : 'flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800'
+          ? 'flex items-center gap-2 border-b border-destructive/20 bg-destructive-bg px-4 py-2 text-sm font-medium text-destructive-ink'
+          : 'flex items-center gap-2 border-b border-warning/20 bg-warning-bg px-4 py-2 text-sm font-medium text-warning-ink'
       }
     >
-      <AlarmClock className="h-4 w-4 shrink-0" />
+      <AlarmClock className="size-4 shrink-0" strokeWidth={1.5} />
       <span className="flex-1">
         {overdue
           ? `Tu jornada terminó a las ${formatClock(plannedEndAt)}. Cerrá la caja cuando puedas.`

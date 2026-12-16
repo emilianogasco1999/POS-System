@@ -119,7 +119,7 @@ El radio interno es el externo menos el relleno que los separa, nunca menos de 4
 | Vista | Estado |
 |---|---|
 | Tokens y primitivos (`button`, `badge`, `input`, `textarea`) | Hecho |
-| Shell | Pendiente |
+| Shell (sidebar fija en `lg`, drawer debajo) | Hecho |
 | `/pos` y diálogos de cobro | Pendiente |
 | `/incoming`, `/cash-shifts`, `/cash-registers` | Pendiente |
 | `/products`, `/roles`, `/settings`, `/reports` | Pendiente |

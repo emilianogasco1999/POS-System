@@ -37,19 +37,128 @@ import { cn } from '@/lib/utils';
  */
 let knownPendingIds: Set<number> | null = null;
 
-const NAV_ITEMS: Array<{ href: string; label: string; icon: typeof Store; premium?: boolean; permission?: Permission }> = [
-  { href: '/pos', label: 'Caja', icon: Store, permission: 'orders.create' },
-  { href: '/incoming', label: 'Pedidos web', icon: Inbox, permission: 'web_orders.view' },
-  { href: '/cash-registers', label: 'Cajas', icon: Armchair },
-  { href: '/cash-shifts', label: 'Turnos', icon: ClipboardList, permission: 'cash.view_expected' },
-  { href: '/products', label: 'Productos', icon: CupSoda, permission: 'catalog.edit' },
-  { href: '/reports', label: 'Reportes', icon: BarChart3, permission: 'reports.daily' },
-  { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck, permission: 'settings.roles' },
-  { href: '/settings', label: 'Configuración', icon: Settings, permission: 'settings.business' },
-  { href: '/tables', label: 'Mesas', icon: LayoutGrid, premium: true, permission: 'tables.open' },
-  { href: '/kds/bar', label: 'Barra', icon: GlassWater, premium: true, permission: 'kds.bar' },
-  { href: '/kds/kitchen', label: 'Cocina', icon: ChefHat, premium: true, permission: 'kds.kitchen' },
+const NAV_GROUPS = ['Operación', 'Catálogo', 'Gestión', 'Salón'] as const;
+type NavGroup = (typeof NAV_GROUPS)[number];
+
+const NAV_ITEMS: Array<{
+  href: string;
+  label: string;
+  icon: typeof Store;
+  group: NavGroup;
+  premium?: boolean;
+  permission?: Permission;
+}> = [
+  { href: '/pos', label: 'Caja', icon: Store, group: 'Operación', permission: 'orders.create' },
+  { href: '/incoming', label: 'Pedidos web', icon: Inbox, group: 'Operación', permission: 'web_orders.view' },
+  { href: '/cash-shifts', label: 'Turnos', icon: ClipboardList, group: 'Operación', permission: 'cash.view_expected' },
+  { href: '/cash-registers', label: 'Cajas', icon: Armchair, group: 'Operación' },
+  { href: '/products', label: 'Productos', icon: CupSoda, group: 'Catálogo', permission: 'catalog.edit' },
+  { href: '/reports', label: 'Reportes', icon: BarChart3, group: 'Gestión', permission: 'reports.daily' },
+  { href: '/roles', label: 'Equipo y Roles', icon: ShieldCheck, group: 'Gestión', permission: 'settings.roles' },
+  { href: '/settings', label: 'Configuración', icon: Settings, group: 'Gestión', permission: 'settings.business' },
+  { href: '/tables', label: 'Mesas', icon: LayoutGrid, group: 'Salón', premium: true, permission: 'tables.open' },
+  { href: '/kds/bar', label: 'Barra', icon: GlassWater, group: 'Salón', premium: true, permission: 'kds.bar' },
+  { href: '/kds/kitchen', label: 'Cocina', icon: ChefHat, group: 'Salón', premium: true, permission: 'kds.kitchen' },
 ];
+
+/** Brand, grouped navigation and the active operator. Rendered in the fixed sidebar and inside the drawer. */
+function ShellNav({
+  profile,
+  pathname,
+  pendingWebOrders,
+  isPremium,
+  onNavigate,
+  onLogout,
+  onClose,
+}: {
+  profile: ActiveProfile | null;
+  pathname: string;
+  pendingWebOrders: number;
+  isPremium: boolean;
+  onNavigate?: () => void;
+  onLogout: () => void;
+  onClose?: () => void;
+}) {
+  const visible = NAV_ITEMS.filter((item) => !item.permission || hasPermission(profile, item.permission));
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-14 shrink-0 items-center justify-between px-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">
+            T
+          </div>
+          <span className="text-base font-semibold tracking-tight">Tano</span>
+        </div>
+        {onClose && (
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Cerrar menú">
+            <X />
+          </Button>
+        )}
+      </div>
+
+      <nav aria-label="Principal" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        {NAV_GROUPS.map((group) => {
+          const items = visible.filter((item) => item.group === group);
+          if (items.length === 0) return null;
+          return (
+            <div key={group} className="mt-6 first:mt-2">
+              <p className="mb-2 px-2.5 text-xs text-faint">{group}</p>
+              <ul className="flex flex-col gap-0.5">
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href;
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={onNavigate}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn(
+                          'flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                          active
+                            ? 'bg-muted font-medium text-foreground'
+                            : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                        )}
+                      >
+                        <Icon className={cn('size-4 shrink-0', active && 'text-primary-ink')} strokeWidth={1.5} />
+                        <span className="truncate">{item.label}</span>
+                        {item.href === '/incoming' && pendingWebOrders > 0 && (
+                          <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-md bg-accent px-1.5 text-xs font-medium tabular-nums text-primary-ink">
+                            {pendingWebOrders}
+                          </span>
+                        )}
+                        {item.premium && !isPremium && (
+                          <span className="ml-auto flex items-center gap-1 text-xs text-faint">
+                            <Lock className="size-3.5" strokeWidth={1.5} />
+                            Premium
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </nav>
+
+      <div className="flex shrink-0 items-center gap-3 border-t border-border p-3">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-foreground">
+          {(profile?.name ?? 'NP').slice(0, 2).toUpperCase()}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{profile?.name ?? 'Sin sesión'}</p>
+          <p className="truncate text-xs capitalize text-muted-foreground">{profile?.role ?? '—'}</p>
+        </div>
+        <Button variant="ghost" size="icon-sm" onClick={onLogout} aria-label="Cerrar sesión" title="Cerrar sesión">
+          <LogOut strokeWidth={1.5} />
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 export function PosShell({
   title,
@@ -157,137 +266,64 @@ export function PosShell({
     router.push('/login');
   };
 
+  const nav = (extra: { onNavigate?: () => void; onClose?: () => void }) => (
+    <ShellNav
+      profile={profile}
+      pathname={pathname}
+      pendingWebOrders={pendingWebOrders}
+      isPremium={isPremium}
+      onLogout={handleLogout}
+      {...extra}
+    />
+  );
+
   return (
-    <div
-      className={cn(
-        'flex flex-col bg-background text-foreground',
-        fixedHeight ? 'h-screen overflow-hidden' : 'min-h-screen',
-      )}
-    >
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-border bg-card px-4 lg:px-6 print:hidden">
-        <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Abrir menú"
-            className="h-10 w-10 rounded-xl"
-          >
-            <PanelLeft className="h-4 w-4" />
-          </Button>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-base font-bold tracking-tight lg:text-lg">{title}</h1>
+    <div className={cn('flex bg-background text-foreground', fixedHeight ? 'h-screen overflow-hidden' : 'min-h-screen')}>
+      {/* Fixed sidebar (desktop) */}
+      <aside className="hidden w-62 shrink-0 border-r border-border bg-card lg:block print:hidden">
+        <div className="sticky top-0 h-screen">{nav({})}</div>
+      </aside>
+
+      <div className={cn('flex min-w-0 flex-1 flex-col', fixedHeight && 'min-h-0')}>
+        {/* Top bar */}
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 lg:px-6 print:hidden">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Abrir menú"
+              className="lg:hidden"
+            >
+              <PanelLeft strokeWidth={1.5} />
+            </Button>
+            <h1 className="truncate text-base font-semibold tracking-tight">{title}</h1>
             {shift && (
-              <Badge
-                variant="secondary"
-                className="hidden border border-emerald-200 bg-emerald-50 text-emerald-700 sm:inline-flex"
-              >
-                ● {shift.cashRegisterName} · Turno #{shift.id}
+              <Badge variant="success" className="hidden sm:inline-flex">
+                <span className="size-1.5 rounded-full bg-success" aria-hidden />
+                {shift.cashRegisterName} · Turno <span className="font-mono">#{shift.id}</span>
               </Badge>
             )}
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <ThemeToggle />
-          {rightSlot}
-        </div>
-      </header>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            {rightSlot}
+          </div>
+        </header>
 
-      <ShiftEndReminder />
+        <ShiftEndReminder />
 
-      <NewWebOrderAlert count={newWebOrders} onDismiss={() => setNewWebOrders(0)} />
+        <NewWebOrderAlert count={newWebOrders} onDismiss={() => setNewWebOrders(0)} />
 
-      {/* Main Content */}
-      <main className={cn('flex-1', fixedHeight && 'min-h-0 overflow-hidden')}>{children}</main>
+        <main className={cn('flex-1', fixedHeight && 'min-h-0 overflow-hidden')}>{children}</main>
+      </div>
 
-      {/* Sidebar Drawer Overlay */}
+      {/* Drawer (mobile and tablet) */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex print:hidden">
-          <div
-            className="fixed inset-0 bg-zinc-950/40 backdrop-blur-[1px]"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col justify-between bg-card p-6 shadow-2xl">
-            <div className="flex flex-col gap-6">
-              {/* Brand */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-lg font-extrabold text-primary-foreground">
-                    T
-                  </div>
-                  <span className="text-xl font-bold tracking-tight">Tano</span>
-                </div>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setDrawerOpen(false)}
-                  className="h-8 w-8 rounded-lg"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-
-              {/* Active Profile */}
-              <div className="rounded-xl border border-border bg-background p-3">
-                <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Cajero activo</p>
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-900 text-xs font-bold text-white">
-                    {(profile?.name ?? 'NP').slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{profile?.name ?? 'Sin sesión'}</p>
-                    <p className="text-xs capitalize text-muted-foreground">
-                      Rol: {profile?.role ?? '—'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Nav Links */}
-              <nav className="flex flex-col gap-1.5">
-                {NAV_ITEMS.filter((item) => !item.permission || hasPermission(profile, item.permission)).map((item) => {
-                  const Icon = item.icon;
-                  const active = pathname === item.href;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setDrawerOpen(false)}
-                      className={cn(
-                        'flex h-12 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors',
-                        active
-                          ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
-                          : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
-                      )}
-                    >
-                      <Icon className="h-4 w-4" />
-                      {item.label}
-                      {item.href === '/incoming' && pendingWebOrders > 0 && (
-                        <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-primary-foreground">
-                          {pendingWebOrders}
-                        </span>
-                      )}
-                      {item.premium && !isPremium && (
-                        <span className="ml-auto flex items-center gap-1 text-[10px] font-semibold uppercase">
-                          <Lock className="h-3 w-3" />
-                          Premium
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </nav>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-red-50 hover:text-destructive"
-            >
-              <LogOut className="h-4 w-4 text-primary" />
-              Cerrar sesión
-            </button>
+        <div className="fixed inset-0 z-50 flex lg:hidden print:hidden">
+          <div className="fixed inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} />
+          <aside className="relative z-10 h-full w-72 max-w-[85vw] border-r border-border bg-card shadow-lg">
+            {nav({ onNavigate: () => setDrawerOpen(false), onClose: () => setDrawerOpen(false) })}
           </aside>
         </div>
       )}

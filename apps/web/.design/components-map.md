@@ -61,7 +61,7 @@ Los primitivos de `components/ui/` ya siguen la v2. Los componentes compartidos 
 | `Button` (`xs` 24 · `sm` 32 · `default` 36 · `lg` 44 · `xl` 48, radio 10) | `components/ui/button.tsx` | Hecho |
 | `Badge` (variantes `success`, `warning`, `info`, `destructive`, radio 6) | `components/ui/badge.tsx` | Hecho |
 | `Input`, `Textarea` (40 de alto, borde visible, radio 10) | `components/ui/input.tsx`, `textarea.tsx` | Hecho |
-| `AppShell` (barra lateral fija en `lg`, drawer debajo) | `components/layout/pos-shell.tsx` | Pendiente |
+| `AppShell` (barra lateral fija en `lg`, drawer debajo) | `components/layout/pos-shell.tsx` | Hecho |
 | `PageHeader` (título, descripción, acciones) | `components/layout/page-header.tsx` | Pendiente |
 | `StatusBadge` (punto + etiqueta con variante de estado) | `components/ui/status-badge.tsx` | Pendiente |
 | `StatCard` (etiqueta, cifra, variación) | `components/ui/stat-card.tsx` | Pendiente |

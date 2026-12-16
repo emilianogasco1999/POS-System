@@ -1,6 +1,7 @@
 'use client';
 
 import { MenuRow } from '@/components/menu/menu-row';
+import { API_BASE_URL } from '@/core/api/base-url';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { createWebOrderSchema } from '@tano/shared';
@@ -40,7 +41,7 @@ interface Confirmation {
   whatsappUrl: string;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+const API_URL = API_BASE_URL;
 
 /** Public menu: no session, no PosShell. Plain fetch so the apiClient 401 redirect never applies. */
 export default function PublicMenuPage() {

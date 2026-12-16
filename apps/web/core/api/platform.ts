@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { API_BASE_URL } from '@/core/api/base-url';
 import type {
   CreatePlatformAdminProfileInput,
   CreatePlatformTenantInput,
@@ -14,7 +15,7 @@ import type {
  * its 401 handling must never touch the POS store nor send the user to the POS /login.
  */
 export const platformClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000',
+  baseURL: API_BASE_URL,
   withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 });

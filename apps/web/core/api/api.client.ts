@@ -1,9 +1,10 @@
 import axios from 'axios';
+import { API_BASE_URL } from '@/core/api/base-url';
 import { usePosStore } from '@/core/store/pos.store';
 
 // The session lives in an httpOnly cookie set by the API; the tenant is never sent from the client.
 export const apiClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000',
+  baseURL: API_BASE_URL,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',

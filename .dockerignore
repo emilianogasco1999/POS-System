@@ -1,0 +1,33 @@
+# Dependencies & package stores
+**/node_modules
+.pnpm-store
+
+# Build outputs & caches
+**/dist
+**/build
+**/.next
+**/out
+**/*.tsbuildinfo
+
+# Local secrets & environment files (never copy into images; dotenv override would shadow container env)
+.env
+.env.*
+!.env.example
+
+# Version control, agent metadata, & non-runtime docs
+.git
+.gitignore
+.gitmodules
+.agents
+.atl
+.codegraph
+.doc
+.docker
+docs
+odd
+/*.md
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db

@@ -15,6 +15,13 @@ const envSchema = z.object({
   MP_API_BASE_URL: z.string().url().default('https://api.mercadopago.com'),
   /** Public base URL of this API, used to show the webhook URL to paste in Mercado Pago. */
   PUBLIC_API_URL: z.string().url().optional(),
+  /** Resend API key. Without it, the landing contact form answers 503. */
+  RESEND_API_KEY: z.string().min(1).optional(),
+  RESEND_API_BASE_URL: z.string().url().default('https://api.resend.com'),
+  /** Sender. The default only works for the Resend account owner; use a verified domain in production. */
+  MAIL_FROM: z.string().min(1).default('Tano <onboarding@resend.dev>'),
+  /** Inbox that receives the landing contact requests. */
+  CONTACT_TO_EMAIL: z.string().email().default('powerlinktechnology.app@gmail.com'),
 });
 
 const parsed = envSchema.safeParse(process.env);

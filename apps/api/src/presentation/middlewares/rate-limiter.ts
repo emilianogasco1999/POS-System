@@ -94,3 +94,16 @@ export function createPublicOrderLimiter(max = 20) {
 }
 
 export const publicOrderLimiter = createPublicOrderLimiter();
+
+/** Landing contact form: each request sends an email, so keep it tight per IP. */
+export function createContactLimiter(max = 10) {
+  return rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests. Please try again later.', code: 'RATE_LIMITED' },
+  });
+}
+
+export const contactLimiter = createContactLimiter();

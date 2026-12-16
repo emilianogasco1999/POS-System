@@ -10,6 +10,7 @@ export * from './schemas/product.schema.js';
 export * from './schemas/profile.schema.js';
 export * from './schemas/role.schema.js';
 export * from './schemas/web-order.schema.js';
+export * from './schemas/contact.schema.js';
 export * from './schemas/incoming-order.schema.js';
 export * from './schemas/payment.schema.js';
 export * from './schemas/table.schema.js';

@@ -1,10 +1,14 @@
 import { Router, type Router as ExpressRouter } from 'express';
-import { createWebOrderSchema, type CreateWebOrderInput } from '@tano/shared';
+import { contactRequestSchema, createWebOrderSchema, type ContactRequestInput, type CreateWebOrderInput } from '@tano/shared';
 import { buildOrderItems, isTicketNumberConflict, nextTicketNumber } from '../../application/order-builder.js';
+import { MailerError } from '../../application/mailer.js';
+import { buildContactBody, buildContactSubject } from '../../domain/contact-email.js';
 import { buildWhatsAppMessage } from '../../domain/whatsapp-message.js';
+import { env } from '../../config/env.js';
+import { getMailer } from '../../infrastructure/mailer-registry.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
-import { publicOrderLimiter } from '../middlewares/rate-limiter.js';
+import { contactLimiter, publicOrderLimiter } from '../middlewares/rate-limiter.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const publicRouter: ExpressRouter = Router();
@@ -187,4 +191,51 @@ publicRouter.post('/menu/:slug/orders', publicOrderLimiter, validateRequest(crea
       whatsappUrl: `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`,
     },
   });
+});
+
+/**
+ * @openapi
+ * /api/public/contact:
+ *   post:
+ *     tags:
+ *       - Public
+ *     summary: Landing page contact request (demo or hiring), sent by email to the Tano team
+ *     responses:
+ *       200:
+ *         description: Request sent
+ *       400:
+ *         description: Validation failed
+ *       429:
+ *         description: Too many requests from this IP
+ *       502:
+ *         description: The email provider failed or refused the message
+ *       503:
+ *         description: Email delivery is not configured
+ */
+publicRouter.post('/contact', contactLimiter, validateRequest(contactRequestSchema), async (req, res) => {
+  const input = req.body as ContactRequestInput;
+
+  // Honeypot: bots fill the hidden field. Answer as if it worked so they learn nothing.
+  if (input.website) {
+    res.json({ data: { sent: true } });
+    return;
+  }
+
+  try {
+    await getMailer().send({
+      to: env.CONTACT_TO_EMAIL,
+      subject: buildContactSubject(input),
+      text: buildContactBody(input),
+      replyTo: input.email,
+    });
+  } catch (err) {
+    if (!(err instanceof MailerError)) throw err;
+    if (err.code === 'NOT_CONFIGURED') {
+      throw new AppError(503, 'Contact requests are not available right now', 'CONTACT_UNAVAILABLE');
+    }
+    console.error('Contact email failed:', err.code, err.message);
+    throw new AppError(502, 'We could not send your request. Please try again.', 'CONTACT_SEND_FAILED');
+  }
+
+  res.json({ data: { sent: true } });
 });

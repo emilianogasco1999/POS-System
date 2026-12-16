@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { Permission } from '@tano/shared';
-import { env } from '../../config/env.js';
+import { env, resolveCookieSecure } from '../../config/env.js';
 import { SESSION_TTL_MS, findSession } from '../../infrastructure/auth/session-store.js';
 import { AppError } from './error-handler.js';
 
@@ -38,11 +38,11 @@ export function readSessionToken(req: Request): string | null {
   return null;
 }
 
-export function setSessionCookie(res: Response, token: string): void {
+export function setSessionCookie(res: Response, token: string, secure = resolveCookieSecure(env)): void {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    secure,
     path: '/',
     maxAge: SESSION_TTL_MS,
   });

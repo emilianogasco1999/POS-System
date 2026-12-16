@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { env } from '../../config/env.js';
+import { env, resolveCookieSecure } from '../../config/env.js';
 import { PLATFORM_SESSION_TTL_MS, findPlatformSession } from '../../infrastructure/auth/platform-session-store.js';
 import { AppError } from './error-handler.js';
 
@@ -29,11 +29,11 @@ export function readPlatformToken(req: Request): string | null {
   return null;
 }
 
-export function setPlatformCookie(res: Response, token: string): void {
+export function setPlatformCookie(res: Response, token: string, secure = resolveCookieSecure(env)): void {
   res.cookie(PLATFORM_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    secure,
     path: '/',
     maxAge: PLATFORM_SESSION_TTL_MS,
   });

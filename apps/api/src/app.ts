@@ -29,12 +29,30 @@ import { platformTenantsRouter } from './presentation/routes/platform-tenants.ro
 import { tenantsRouter } from './presentation/routes/tenants.routes.js';
 import { webOrdersRouter } from './presentation/routes/web-orders.routes.js';
 
-export function createApp(): Express {
+export interface CreateAppOptions {
+  corsOrigin?: string;
+  trustProxy?: number;
+}
+
+function parseCorsOrigins(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
+  const trustProxy = options.trustProxy ?? env.TRUST_PROXY;
+  const corsOrigin = options.corsOrigin ?? env.CORS_ORIGIN;
+
+  if (trustProxy > 0) {
+    app.set('trust proxy', trustProxy);
+  }
 
   app.use(
     cors({
-      origin: env.CORS_ORIGIN,
+      origin: parseCorsOrigins(corsOrigin),
       credentials: true,
     }),
   );

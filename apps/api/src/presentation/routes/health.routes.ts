@@ -13,6 +13,6 @@ export const healthRouter: ExpressRouter = Router();
  *       200:
  *         description: Service is healthy
  */
-healthRouter.get('/healthz', (_req, res) => {
+healthRouter.get(['/healthz', '/api/healthz'], (_req, res) => {
   res.json({ status: 'ok', service: '@tano/api' });
 });

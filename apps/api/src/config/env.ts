@@ -5,11 +5,18 @@ import { z } from 'zod';
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 dotenv.config({ override: true });
 
-const envSchema = z.object({
+export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  /** Number of reverse-proxy hops in front of the API (1 behind Coolify/Traefik, 0 when exposed directly). */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  /** Overrides cookie Secure flag; defaults to true in production and false otherwise. Set false only for HTTP-only sslip.io testing. */
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
   /** Base64 of 32 bytes (AES-256-GCM key for stored Mercado Pago credentials). Without it, linking answers 503. */
   MP_CREDENTIALS_KEY: z.string().min(1).optional(),
   MP_API_BASE_URL: z.string().url().default('https://api.mercadopago.com'),
@@ -23,6 +30,10 @@ const envSchema = z.object({
   /** Inbox that receives the landing contact requests. */
   CONTACT_TO_EMAIL: z.string().email().default('powerlinktechnology.app@gmail.com'),
 });
+
+export function resolveCookieSecure(config: { NODE_ENV: string; COOKIE_SECURE?: boolean }): boolean {
+  return config.COOKIE_SECURE ?? config.NODE_ENV === 'production';
+}
 
 const parsed = envSchema.safeParse(process.env);
 

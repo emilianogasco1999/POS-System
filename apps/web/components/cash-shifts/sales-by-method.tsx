@@ -23,7 +23,7 @@ export function SalesByMethodGrid({
       {PAYMENT_METHOD.filter((method) => !(hideCash && method === 'cash')).map((method) => (
         <div key={method} className="rounded-xl border border-border bg-background p-3">
           <p className="text-xs text-muted-foreground">{METHOD_LABELS[method]}</p>
-          <p className="text-sm font-bold">{formatARS(salesByMethod[method] ?? 0)}</p>
+          <p className="text-sm font-medium tabular-nums">{formatARS(salesByMethod[method] ?? 0)}</p>
         </div>
       ))}
     </div>

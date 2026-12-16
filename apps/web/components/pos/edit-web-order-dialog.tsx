@@ -183,7 +183,7 @@ function EditForm({
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
-                    <span className="w-6 text-center text-sm font-bold">{d.quantity}</span>
+                    <span className="w-6 text-center text-sm font-medium tabular-nums">{d.quantity}</span>
                     <button
                       type="button"
                       aria-label={`Agregar una unidad de ${d.name}`}
@@ -218,8 +218,8 @@ function EditForm({
                     value={null}
                     onChange={(v) => swapWith(d.id, Number(v))}
                     options={productOptions}
-                    placeholder="Cambiar por..."
-                    searchPlaceholder="Buscar producto..."
+                    placeholder="Cambiar por…"
+                    searchPlaceholder="Buscar producto…"
                   />
                 )}
                 {!removed && (
@@ -240,7 +240,7 @@ function EditForm({
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">
-                    {l.name} <span className="text-[10px] font-bold uppercase text-primary">Nuevo</span>
+                    {l.name} <span className="text-xs font-medium text-primary-ink">Nuevo</span>
                   </p>
                   <p className="text-xs text-muted-foreground">{formatARS(l.unitPrice)} c/u · precio actual</p>
                 </div>
@@ -253,7 +253,7 @@ function EditForm({
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
-                  <span className="w-6 text-center text-sm font-bold">{l.quantity}</span>
+                  <span className="w-6 text-center text-sm font-medium tabular-nums">{l.quantity}</span>
                   <button
                     type="button"
                     aria-label={`Agregar una unidad de ${l.name}`}
@@ -289,14 +289,14 @@ function EditForm({
             value={null}
             onChange={(v) => addProduct(Number(v))}
             options={productOptions}
-            placeholder="Agregar producto..."
-            searchPlaceholder="Buscar producto..."
+            placeholder="Agregar producto…"
+            searchPlaceholder="Buscar producto…"
           />
         )}
 
         <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3">
           <span className="text-sm font-semibold">Nuevo total</span>
-          <span className="text-lg font-bold text-primary">{formatARS(total)}</span>
+          <span className="text-lg font-semibold tabular-nums">{formatARS(total)}</span>
         </div>
         {remaining === 0 && (
           <p className="text-xs text-destructive">

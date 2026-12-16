@@ -267,7 +267,7 @@ export default function IncomingOrdersPage() {
 
                 {showPending && (
                   <section className="space-y-3">
-                    <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                    <h2 className="text-sm font-medium text-muted-foreground">
                       Pendientes ({pending.length})
                     </h2>
                     {loaded && pending.length === 0 && (
@@ -314,7 +314,7 @@ export default function IncomingOrdersPage() {
 
                 {showAccepted && (
                   <section className="space-y-3">
-                    <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                    <h2 className="text-sm font-medium text-muted-foreground">
                       Aceptados, listos para cobrar ({accepted.length})
                     </h2>
                     {loaded && accepted.length === 0 && (

@@ -25,7 +25,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   return (
     <div className="flex items-center justify-between gap-3 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className={strong ? 'font-bold' : 'font-medium'}>{value}</span>
+      <span className={strong ? 'font-semibold' : 'font-medium'}>{value}</span>
     </div>
   );
 }
@@ -74,7 +74,7 @@ export function ShiftDetailDialog({
           </p>
 
           <section>
-            <h3 className="mb-1 text-sm font-bold">Arqueo</h3>
+            <h3 className="mb-1 text-sm font-medium">Arqueo</h3>
             <div className="divide-y divide-border rounded-xl border border-border px-3">
               <Row label="Apertura" value={formatARS(detail.openingCash)} />
               <Row label="Ventas en efectivo" value={formatARS(detail.cashSales)} />
@@ -90,14 +90,14 @@ export function ShiftDetailDialog({
           </section>
 
           <section>
-            <h3 className="mb-1 text-sm font-bold">
+            <h3 className="mb-1 text-sm font-medium">
               Ventas por medio de pago ({detail.ordersCount} {detail.ordersCount === 1 ? 'venta' : 'ventas'})
             </h3>
             <SalesByMethodGrid salesByMethod={detail.salesByMethod} />
           </section>
 
           <section>
-            <h3 className="mb-1 text-sm font-bold">Movimientos de caja</h3>
+            <h3 className="mb-1 text-sm font-medium">Movimientos de caja</h3>
             {detail.movements.length === 0 ? (
               <p className="text-sm text-muted-foreground">Este turno no tuvo movimientos.</p>
             ) : (
@@ -110,7 +110,7 @@ export function ShiftDetailDialog({
                         {formatDateTime(m.createdAt)} · {m.createdBy.name}
                       </p>
                     </div>
-                    <span className={m.type === 'out' ? 'font-bold text-destructive' : 'font-bold'}>
+                    <span className={m.type === 'out' ? 'font-medium text-destructive-ink' : 'font-medium'}>
                       {m.type === 'out' ? '−' : '+'}
                       {formatARS(m.amount)}
                     </span>

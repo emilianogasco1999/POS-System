@@ -45,10 +45,10 @@ export const WEB_STATUS_LABEL: Record<WebOrderHistoryStatus, string> = {
 };
 
 const WEB_STATUS_CLASS: Record<WebOrderHistoryStatus, string> = {
-  pending: 'bg-amber-50 text-amber-700',
-  accepted: 'bg-blue-50 text-blue-700',
-  paid: 'bg-emerald-50 text-emerald-700',
-  rejected: 'bg-destructive/10 text-destructive',
+  pending: 'bg-warning-bg text-warning-ink',
+  accepted: 'bg-info-bg text-info-ink',
+  paid: 'bg-success-bg text-success-ink',
+  rejected: 'bg-destructive-bg text-destructive-ink',
   voided: 'bg-secondary text-muted-foreground',
 };
 
@@ -74,7 +74,7 @@ export function WebOrderRow({ order, actions, showDate = false }: WebOrderRowPro
   const TypeIcon = isDelivery ? Bike : ShoppingBag;
 
   return (
-    <li className="rounded-xl border border-border bg-card shadow-xs">
+    <li className="rounded-xl border border-border bg-card">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
         <button
           type="button"
@@ -87,8 +87,8 @@ export function WebOrderRow({ order, actions, showDate = false }: WebOrderRowPro
             className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')}
           />
           <div className={cn('shrink-0', showDate ? 'w-28' : 'w-16')}>
-            <p className="text-sm font-bold">#{order.ticketNumber}</p>
-            <p className="whitespace-nowrap text-[11px] text-muted-foreground">{showDate ? `${date} ${time}` : time}</p>
+            <p className="font-mono text-sm font-medium">#{order.ticketNumber}</p>
+            <p className="whitespace-nowrap text-xs text-muted-foreground">{showDate ? `${date} ${time}` : time}</p>
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{order.customerName ?? 'Sin nombre'}</p>
@@ -106,7 +106,7 @@ export function WebOrderRow({ order, actions, showDate = false }: WebOrderRowPro
               {WEB_STATUS_LABEL[order.webStatus]}
             </Badge>
           )}
-          <span className="min-w-20 text-right text-sm font-bold">{formatARS(Number(order.totalAmount))}</span>
+          <span className="min-w-20 text-right text-sm font-semibold tabular-nums">{formatARS(Number(order.totalAmount))}</span>
           {actions}
         </div>
       </div>
@@ -135,12 +135,12 @@ export function WebOrderRow({ order, actions, showDate = false }: WebOrderRowPro
                   </span>
                   <span className="text-muted-foreground">{formatARS(Number(item.subtotal))}</span>
                 </div>
-                {item.note && <p className="text-xs italic text-muted-foreground">Nota: {item.note}</p>}
+                {item.note && <p className="text-xs text-muted-foreground">Nota: {item.note}</p>}
               </li>
             ))}
           </ul>
           {order.customerNote && (
-            <p className="text-xs italic text-muted-foreground">Nota del pedido: {order.customerNote}</p>
+            <p className="text-xs text-muted-foreground">Nota del pedido: {order.customerNote}</p>
           )}
           {order.cancelReason && (
             <p className="text-xs text-muted-foreground">Motivo: {order.cancelReason}</p>
@@ -161,7 +161,7 @@ export function WhatsAppButton({ order }: { order: WebOrder }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`WhatsApp al cliente del pedido #${order.ticketNumber}`}
-      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-sm font-medium text-success-ink transition-colors hover:bg-success-bg"
     >
       <MessageCircle className="h-4 w-4" />
       <span className="hidden sm:inline">WhatsApp</span>

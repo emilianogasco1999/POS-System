@@ -8,6 +8,7 @@ import { DifferenceBadge } from '@/components/cash-shifts/difference-badge';
 import { ShiftDetailDialog, formatDateTime } from '@/components/cash-shifts/shift-detail-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { apiClient } from '@/core/api/api.client';
 import { fetchClosedShifts, type ClosedShiftRow } from '@/core/api/cash-shifts';
 import { formatARS, hasPermission, usePosStore } from '@/core/store/pos.store';
@@ -67,7 +68,7 @@ export default function CashShiftsPage() {
     <PosShell title="Turnos">
       <div className="mx-auto max-w-6xl space-y-5 p-4 lg:p-6">
         {!canView ? (
-          <div className="rounded-2xl border border-border bg-card p-6 text-center">
+          <div className="rounded-xl border border-border bg-card p-6 text-center">
             <Lock className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
             <p className="text-sm font-semibold">Sin permiso para ver los turnos</p>
             <p className="text-xs text-muted-foreground">
@@ -79,40 +80,37 @@ export default function CashShiftsPage() {
             <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-1">
                 <Label htmlFor="shifts-from" className="text-xs">Desde</Label>
-                <Input id="shifts-from" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="h-9 w-40 rounded-xl text-xs" />
+                <Input id="shifts-from" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="h-9 w-40 text-xs" />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="shifts-to" className="text-xs">Hasta</Label>
-                <Input id="shifts-to" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="h-9 w-40 rounded-xl text-xs" />
+                <Input id="shifts-to" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="h-9 w-40 text-xs" />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="shifts-register" className="text-xs">Caja</Label>
-                <select
-                  id="shifts-register"
-                  value={registerId}
-                  onChange={(e) => setRegisterId(e.target.value)}
-                  className="flex h-9 w-44 rounded-xl border border-input bg-background px-3 text-xs"
-                >
-                  <option value="">Todas</option>
-                  {registers.map((r) => (
-                    <option key={r.id} value={r.id}>{r.name}</option>
-                  ))}
-                </select>
+                <div className="w-44">
+                  <Select id="shifts-register" value={registerId} onChange={(e) => setRegisterId(e.target.value)} className="h-9 text-xs">
+                    <option value="">Todas</option>
+                    {registers.map((r) => (
+                      <option key={r.id} value={r.id}>{r.name}</option>
+                    ))}
+                  </Select>
+                </div>
               </div>
             </div>
 
             {rows === null ? (
               <p className="py-10 text-center text-sm text-muted-foreground">{loading ? 'Cargando…' : ''}</p>
             ) : rows.length === 0 ? (
-              <div className="rounded-2xl border border-border bg-card p-8 text-center">
+              <div className="rounded-xl border border-border bg-card p-8 text-center">
                 <Receipt className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
                 <p className="text-sm font-semibold">No hay turnos cerrados en este período</p>
                 <p className="text-xs text-muted-foreground">Probá ampliando las fechas o cambiando la caja.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-border bg-card" tabIndex={0} role="region" aria-label="Turnos cerrados">
+              <div className="overflow-x-auto rounded-xl border border-border bg-card" tabIndex={0} role="region" aria-label="Turnos cerrados">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border bg-secondary/50 text-xs font-semibold uppercase text-muted-foreground">
+                  <thead className="border-b border-border bg-secondary/50 text-xs font-medium text-muted-foreground">
                     <tr>
                       <th className="px-4 py-2.5">Turno</th>
                       <th className="px-4 py-2.5">Abrió / Cerró</th>

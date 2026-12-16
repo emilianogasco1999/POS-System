@@ -84,7 +84,7 @@ export function WebOrdersHistory() {
             value={from}
             max={to || undefined}
             onChange={(e) => withFirstPage(setFrom)(e.target.value)}
-            className="h-9 w-40 rounded-xl"
+            className="h-9 w-40"
           />
           <label className="text-xs text-muted-foreground" htmlFor="history-to">
             Hasta
@@ -95,7 +95,7 @@ export function WebOrdersHistory() {
             value={to}
             min={from || undefined}
             onChange={(e) => withFirstPage(setTo)(e.target.value)}
-            className="h-9 w-40 rounded-xl"
+            className="h-9 w-40"
           />
         </div>
       </div>

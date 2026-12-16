@@ -364,9 +364,9 @@ export default function CashRegistersPage() {
       title="Cajas"
       rightSlot={
         canManageRegisters && (
-          <Button onClick={openCreate} className="h-9 gap-1.5 rounded-xl">
+          <Button onClick={openCreate} className="h-9 gap-1.5">
             <Plus className="h-4 w-4" />
-            <span className="hidden sm:inline">Nueva Caja</span>
+            <span className="hidden sm:inline">Nueva caja</span>
             <span className="sm:hidden">Nueva</span>
           </Button>
         )
@@ -376,8 +376,8 @@ export default function CashRegistersPage() {
         {/* Header & Filters */}
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h2 className="text-xl font-bold tracking-tight">
-              Seleccioná tu Caja
+            <h2 className="text-xl font-semibold">
+              Seleccioná tu caja
             </h2>
             <p className="text-sm text-muted-foreground">
               Abrí un turno de caja o ingresá a una caja activa para tomar
@@ -386,11 +386,11 @@ export default function CashRegistersPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex rounded-xl bg-secondary p-1">
+            <div className="flex rounded-lg bg-secondary p-1">
               {(
                 [
                   ["all", `Todas (${cashRegisters.length})`],
-                  ["open", "Turno Abierto"],
+                  ["open", "Turno abierto"],
                   ["idle", "Disponibles"],
                 ] as const
               ).map(([key, label]) => (
@@ -399,9 +399,9 @@ export default function CashRegistersPage() {
                   type="button"
                   onClick={() => setFilter(key)}
                   className={cn(
-                    "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                     filter === key
-                      ? "bg-card text-foreground shadow-xs"
+                      ? "bg-card text-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -415,8 +415,8 @@ export default function CashRegistersPage() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar caja..."
-                className="h-9 rounded-xl pl-9"
+                placeholder="Buscar caja…"
+                className="h-9 pl-9"
               />
             </div>
           </div>
@@ -429,27 +429,19 @@ export default function CashRegistersPage() {
             return (
               <div
                 key={cashRegister.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs transition-shadow hover:shadow-md"
+                className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/20"
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <CupSoda className="h-4 w-4 text-primary" />
-                      <h3 className="text-sm font-bold">{cashRegister.name}</h3>
+                      <CupSoda className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
+                      <h3 className="text-sm font-medium">{cashRegister.name}</h3>
                     </div>
                     <div className="flex items-center gap-1">
-                      <Badge
-                        variant="secondary"
-                        className={cn(
-                          "text-[10px]",
-                          isOpen
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-accent text-accent-foreground"
-                        )}
-                      >
+                      <Badge variant={isOpen ? "success" : "secondary"}>
                         {isOpen
                           ? `Turno #${cashRegister.openShift?.id}`
-                          : "Caja"}
+                          : "Disponible"}
                       </Badge>
                       {canManageRegisters && (
                         <Button
@@ -477,7 +469,7 @@ export default function CashRegistersPage() {
                       className={cn(
                         "text-xs",
                         minutesUntil(cashRegister.openShift.plannedEndAt) <= 0
-                          ? "font-semibold text-red-600"
+                          ? "font-medium text-destructive-ink"
                           : "text-muted-foreground"
                       )}
                     >
@@ -499,7 +491,7 @@ export default function CashRegistersPage() {
                         "bg-primary text-primary-foreground hover:bg-primary/90"
                     )}
                   >
-                    {isOpen ? "Entrar a Caja" : "Abrir Turno"}
+                    {isOpen ? "Entrar a la caja" : "Abrir turno"}
                   </Button>
                   {isOpen && (
                     <div className="grid grid-cols-2 gap-2">
@@ -537,11 +529,11 @@ export default function CashRegistersPage() {
         </div>
       </div>
 
-      {/* Modal/Drawer: Nueva / Editar Caja */}
+      {/* Modal/Drawer: Nueva / Editar caja */}
       <ResponsiveDialog
         open={formOpen}
         onOpenChange={setFormOpen}
-        title={editing ? "Editar Caja" : "Nueva Caja"}
+        title={editing ? "Editar caja" : "Nueva caja"}
         description={
           editing
             ? "Cambiá el nombre o desactivá la caja. El historial de turnos se conserva."
@@ -554,7 +546,7 @@ export default function CashRegistersPage() {
           className="space-y-4"
         >
           {!editing && (
-            <div className="flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs font-medium text-blue-700">
+            <div className="flex items-center gap-2.5 rounded-xl bg-info-bg px-3 py-2.5 text-xs font-medium text-info-ink">
               <Info className="h-4 w-4 shrink-0" />
               <span>
                 Límite de tu plan: {cashRegisters.length} de {maxCashRegisters}{" "}
@@ -566,7 +558,7 @@ export default function CashRegistersPage() {
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <Label htmlFor="cash-register-name">Nombre *</Label>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {nameValue.length} / 80
               </span>
             </div>
@@ -612,7 +604,7 @@ export default function CashRegistersPage() {
       <ResponsiveDialog
         open={Boolean(shiftRegister)}
         onOpenChange={(o) => !o && setShiftRegister(null)}
-        title={`Abrir Turno — ${shiftRegister?.name ?? ""}`}
+        title={`Abrir turno — ${shiftRegister?.name ?? ""}`}
         description="Ingresá el efectivo inicial en caja para comenzar a vender."
         className="sm:max-w-sm"
       >
@@ -648,7 +640,7 @@ export default function CashRegistersPage() {
               Cancelar
             </Button>
             <Button onClick={handleOpenShift} disabled={openingLoading}>
-              {openingLoading ? "Abriendo..." : "Abrir Caja e Ingresar"}
+              {openingLoading ? "Abriendo…" : "Abrir caja e ingresar"}
             </Button>
           </div>
         </div>
@@ -683,9 +675,9 @@ export default function CashRegistersPage() {
                   type="button"
                   onClick={() => setMovementType(t)}
                   className={cn(
-                    "h-10 rounded-xl border text-xs font-semibold transition-colors",
+                    "h-10 rounded-lg border text-xs font-medium transition-colors",
                     movementType === t
-                      ? "border-primary bg-accent text-primary"
+                      ? "border-primary bg-accent text-primary-ink"
                       : "border-border bg-background text-muted-foreground"
                   )}
                 >
@@ -729,7 +721,7 @@ export default function CashRegistersPage() {
               Cancelar
             </Button>
             <Button type="submit" disabled={movementLoading}>
-              {movementLoading ? "Guardando..." : "Registrar"}
+              {movementLoading ? "Guardando…" : "Registrar"}
             </Button>
           </div>
         </form>
@@ -769,12 +761,12 @@ export default function CashRegistersPage() {
                   {formatARS(Number(closedResult.declaredCash))}
                 </span>
               </div>
-              <div className="flex justify-between border-t border-border pt-2 font-bold">
+              <div className="flex justify-between border-t border-border pt-2 font-semibold">
                 <span>Diferencia:</span>
                 <span
                   className={cn(
                     Number(closedResult.cashDifference) === 0
-                      ? "text-emerald-600"
+                      ? "text-success-ink"
                       : "text-destructive"
                   )}
                 >
@@ -821,7 +813,7 @@ export default function CashRegistersPage() {
                     {formatARS(closeSummary.movementsOut ?? 0)}
                   </span>
                 </div>
-                <div className="flex justify-between border-t border-border pt-1.5 text-sm font-bold">
+                <div className="flex justify-between border-t border-border pt-1.5 text-sm font-semibold">
                   <span>Efectivo esperado</span>
                   <span>{formatARS(closeSummary.expectedCash ?? 0)}</span>
                 </div>
@@ -841,7 +833,7 @@ export default function CashRegistersPage() {
                   salesByMethod={closeSummary.salesByMethod}
                   hideCash={closeSummary.blindCount}
                 />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {closeSummary.blindCount
                     ? "El efectivo se cuenta a ciegas: ingresá lo que hay en la caja."
                     : "Solo el efectivo entra en el efectivo esperado; el resto es informativo."}
@@ -885,7 +877,7 @@ export default function CashRegistersPage() {
                 Cancelar
               </Button>
               <Button type="submit" disabled={closeLoading || !closeSummary}>
-                {closeLoading ? "Cerrando..." : "Confirmar Cierre"}
+                {closeLoading ? "Cerrando…" : "Confirmar cierre"}
               </Button>
             </div>
           </form>

@@ -93,7 +93,11 @@ export async function openTableOrder(params: {
         if (taken) throw tableOccupiedError();
       }
 
-      const built = items.length > 0 ? await buildOrderItems(tx, tenantId, items) : { data: [], totalAmount: 0 };
+      // Table and account items wait as drafts until the waiter confirms the order.
+      const built =
+        items.length > 0
+          ? await buildOrderItems(tx, tenantId, items, { prepStatus: 'draft', addedById: profileId })
+          : { data: [], totalAmount: 0 };
       const ticketNumber = await nextTicketNumber(tx, tenantId);
       return tx.order.create({
         data: {
@@ -126,6 +130,15 @@ export async function openTableOrder(params: {
   }
 }
 
+export function unsentItemsError(): AppError {
+  return new AppError(409, 'Hay ítems sin confirmar: confirmá el pedido antes de cobrar', 'UNSENT_ITEMS');
+}
+
+/** Throws 409 UNSENT_ITEMS while the order still has draft items: they would be paid without ever being prepared. */
+export async function ensureNoDrafts(tx: Tx, tenantId: number, orderId: number): Promise<void> {
+  if ((await tx.orderItem.count({ where: { tenantId, orderId, prepStatus: 'draft' } })) > 0) throw unsentItemsError();
+}
+
 export function noOpenShiftError(): AppError {
   return new AppError(409, 'Esta caja no tiene un turno abierto', 'NO_OPEN_SHIFT');
 }
@@ -151,6 +164,7 @@ export async function assignRegisterToTableOrder(tenantId: number, orderId: numb
     });
     if (!order) throw new AppError(404, 'Order not found');
     if (order.status !== 'open') throw new AppError(409, `Order is ${order.status} and cannot be charged`);
+    await ensureNoDrafts(tx, tenantId, orderId);
     if (order.cashRegisterId !== cashRegisterId && (await hasPendingAttempt(tx, tenantId, orderId))) {
       throw paymentInProgressError();
     }
@@ -176,6 +190,7 @@ export async function chargeTableOrder(params: {
   if (!order) throw new AppError(404, 'Order not found');
   if (order.status !== 'open') throw new AppError(409, `Order is ${order.status} and cannot be charged`);
   if ((await prisma.orderSplit.count({ where: { tenantId, orderId } })) > 0) throw splitInProgressError();
+  if ((await prisma.orderItem.count({ where: { tenantId, orderId, prepStatus: 'draft' } })) > 0) throw unsentItemsError();
   if (paymentMethod === 'cash' && cashReceived !== undefined && cashReceived < Number(order.totalAmount)) {
     throw new AppError(400, 'Cash received is lower than the order total');
   }
@@ -302,6 +317,7 @@ export async function moveTableItems(params: MoveItemsParams) {
             note: line.note,
             station: line.station,
             prepStatus: line.prepStatus,
+            addedById: line.addedById,
             sentAt: line.sentAt,
             readyAt: line.readyAt,
             deliveredAt: line.deliveredAt,
@@ -333,4 +349,74 @@ export async function moveTableItems(params: MoveItemsParams) {
       await new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 80));
     }
   }
+}
+
+
+/** Deletes an open table/account order that has no items left, which frees its table. Returns true when deleted. */
+export async function deleteOrderIfEmpty(tx: Tx, tenantId: number, orderId: number): Promise<boolean> {
+  if ((await tx.orderItem.count({ where: { tenantId, orderId } })) > 0) return false;
+  await tx.order.deleteMany({ where: { id: orderId, tenantId, status: 'open', ...tableOrderScope } });
+  return true;
+}
+
+async function recomputeTotal(tx: Tx, orderId: number): Promise<void> {
+  const sum = await tx.orderItem.aggregate({ where: { orderId }, _sum: { subtotal: true } });
+  await tx.order.update({ where: { id: orderId }, data: { totalAmount: sum._sum.subtotal ?? 0 } });
+}
+
+/** Locks an open table/account order that can still be edited (no split, no QR on screen). */
+async function lockEditableOrder(tx: Tx, tenantId: number, orderId: number): Promise<void> {
+  await lockOrder(tx, tenantId, orderId);
+  const order = await tx.order.findFirst({ where: { id: orderId, tenantId, ...tableOrderScope }, select: { status: true } });
+  if (!order) throw new AppError(404, 'Order not found');
+  if (order.status !== 'open') throw new AppError(409, `Order is ${order.status} and cannot be modified`);
+  if (await hasPendingAttempt(tx, tenantId, orderId)) throw paymentInProgressError();
+  await ensureNoSplits(tx, tenantId, orderId);
+}
+
+/** The waiter confirms the order: every draft becomes pending and reaches the kitchen/bar. */
+export async function sendTableOrder(tenantId: number, orderId: number) {
+  return prisma.$transaction(async (tx) => {
+    await lockEditableOrder(tx, tenantId, orderId);
+    const { count } = await tx.orderItem.updateMany({
+      where: { tenantId, orderId, prepStatus: 'draft' },
+      data: { prepStatus: 'pending', sentAt: new Date() },
+    });
+    if (count === 0) throw new AppError(409, 'No hay ítems sin enviar', 'NOTHING_TO_SEND');
+    return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: tableOrderInclude });
+  });
+}
+
+function itemNotDraftError(): AppError {
+  return new AppError(409, 'El ítem ya fue enviado y no se puede modificar', 'ITEM_NOT_DRAFT');
+}
+
+async function findDraftItem(tx: Tx, tenantId: number, orderId: number, itemId: number) {
+  const item = await tx.orderItem.findFirst({ where: { id: itemId, orderId, tenantId } });
+  if (!item) throw new AppError(404, 'Item not found');
+  if (item.prepStatus !== 'draft') throw itemNotDraftError();
+  return item;
+}
+
+/** Changes the quantity of an unsent item and recomputes the order total. */
+export async function updateDraftItemQuantity(tenantId: number, orderId: number, itemId: number, quantity: number) {
+  return prisma.$transaction(async (tx) => {
+    await lockEditableOrder(tx, tenantId, orderId);
+    const item = await findDraftItem(tx, tenantId, orderId, itemId);
+    await tx.orderItem.update({ where: { id: item.id }, data: { quantity, subtotal: item.unitPrice.mul(quantity) } });
+    await recomputeTotal(tx, orderId);
+    return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: tableOrderInclude });
+  });
+}
+
+/** Removes an unsent item. When it was the last one the empty order is deleted too and null is returned. */
+export async function removeDraftItem(tenantId: number, orderId: number, itemId: number) {
+  return prisma.$transaction(async (tx) => {
+    await lockEditableOrder(tx, tenantId, orderId);
+    const item = await findDraftItem(tx, tenantId, orderId, itemId);
+    await tx.orderItem.delete({ where: { id: item.id } });
+    if (await deleteOrderIfEmpty(tx, tenantId, orderId)) return null;
+    await recomputeTotal(tx, orderId);
+    return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: tableOrderInclude });
+  });
 }

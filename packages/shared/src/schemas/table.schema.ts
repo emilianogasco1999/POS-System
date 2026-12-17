@@ -72,6 +72,12 @@ export const splitOrderSchema = z.object({
 /** Charge one part of a split bill with a manual method (Mercado Pago QR is not available per part). */
 export const chargeSplitPartSchema = chargeTableOrderSchema;
 
+/** Change the quantity of an item that was not sent to the kitchen/bar yet. */
+export const updateDraftItemSchema = z.object({
+  quantity: z.number().int().min(1).max(999),
+});
+
+export type UpdateDraftItemInput = z.infer<typeof updateDraftItemSchema>;
 export type MoveItemsInput = z.infer<typeof moveItemsSchema>;
 export type SplitOrderInput = z.infer<typeof splitOrderSchema>;
 export type ChargeSplitPartInput = z.infer<typeof chargeSplitPartSchema>;

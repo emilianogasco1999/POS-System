@@ -72,8 +72,10 @@ enum FulfillmentType {
   delivery
 }
 
-/// Preparation state of an order item: pending (in the kitchen/bar) -> ready (to carry) -> delivered.
+/// Preparation state of an order item: draft (taken by the waiter, not confirmed yet, invisible to the
+/// kitchen/bar) -> pending (in the kitchen/bar) -> ready (to carry) -> delivered.
 enum PrepStatus {
+  draft
   pending
   ready
   delivered
@@ -186,6 +188,7 @@ model Profile {
   createdMovements    CashMovement[] @relation("CreatedMovements")
   authorizedMovements CashMovement[] @relation("AuthorizedMovements")
   orders              Order[]        @relation("CreatedOrders")
+  addedItems          OrderItem[]    @relation("AddedItems")
   cancelledOrders     Order[]        @relation("CancelledOrders")
   authorizedOrders    Order[]        @relation("AuthorizedOrders")
   paidSplits          OrderSplit[]
@@ -404,11 +407,15 @@ model OrderItem {
   sentAt              DateTime       @default(now()) @map("sent_at")
   readyAt             DateTime?      @map("ready_at")
   deliveredAt         DateTime?      @map("delivered_at")
+  /// The profile that loaded the item (null for web orders and rows from before it was recorded).
+  addedById           Int?           @map("added_by")
 
-  tenant  Tenant  @relation(fields: [tenantId], references: [id])
-  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product Product @relation(fields: [productId], references: [id])
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product  @relation(fields: [productId], references: [id])
+  addedBy Profile? @relation("AddedItems", fields: [addedById], references: [id], onDelete: SetNull)
 
+  @@index([tenantId, addedById, prepStatus])
   @@index([tenantId, orderId])
   @@index([tenantId, station, prepStatus])
   @@map("order_items")

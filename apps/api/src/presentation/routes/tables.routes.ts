@@ -8,6 +8,7 @@ import {
   openAccountSchema,
   openTableSchema,
   splitOrderSchema,
+  updateDraftItemSchema,
   updateTableSchema,
   type TableConfigEntry,
   type TableMap,
@@ -17,9 +18,12 @@ import {
   chargeTableOrder,
   moveTableItems,
   openTableOrder,
+  removeDraftItem,
+  sendTableOrder,
   summarizeOrder,
   tableOrderInclude,
   tableOrderScope,
+  updateDraftItemQuantity,
 } from '../../application/table-orders.js';
 import { chargeSplitPart, splitTableOrder, undoTableSplit } from '../../application/table-splits.js';
 import { PaymentAlreadyApprovedError, toPaymentView } from '../../application/qr-payments.js';
@@ -325,6 +329,62 @@ tablesRouter.post(
     }
   },
 );
+
+/**
+ * @openapi
+ * /api/tables/orders/{orderId}/send:
+ *   post:
+ *     tags: [Tables]
+ *     summary: The waiter confirms the order - every unsent (draft) item reaches the kitchen/bar (orders.create)
+ *     responses:
+ *       200: { description: Order with its items now pending }
+ *       409: { description: Nothing to send (NOTHING_TO_SEND) or the order is split/being paid }
+ */
+tablesRouter.post('/orders/:orderId/send', requirePermission('orders.create'), async (req, res) => {
+  const order = await sendTableOrder(req.tenantId, parseId(req.params.orderId, 'order ID'));
+  res.json({ data: order });
+});
+
+/**
+ * @openapi
+ * /api/tables/orders/{orderId}/items/{itemId}:
+ *   patch:
+ *     tags: [Tables]
+ *     summary: Changes the quantity of an unsent (draft) item (orders.create)
+ *     responses:
+ *       200: { description: Updated order }
+ *       409: { description: The item was already sent (ITEM_NOT_DRAFT) }
+ *   delete:
+ *     tags: [Tables]
+ *     summary: Removes an unsent (draft) item; removing the last one deletes the empty order and frees the table (orders.create)
+ *     responses:
+ *       200: { description: "Updated order, or { data: null } when the order was deleted" }
+ *       409: { description: The item was already sent (ITEM_NOT_DRAFT) }
+ */
+tablesRouter.patch(
+  '/orders/:orderId/items/:itemId',
+  requirePermission('orders.create'),
+  validateRequest(updateDraftItemSchema),
+  async (req, res) => {
+    const { quantity } = req.body as { quantity: number };
+    const order = await updateDraftItemQuantity(
+      req.tenantId,
+      parseId(req.params.orderId, 'order ID'),
+      parseId(req.params.itemId, 'item ID'),
+      quantity,
+    );
+    res.json({ data: order });
+  },
+);
+
+tablesRouter.delete('/orders/:orderId/items/:itemId', requirePermission('orders.create'), async (req, res) => {
+  const order = await removeDraftItem(
+    req.tenantId,
+    parseId(req.params.orderId, 'order ID'),
+    parseId(req.params.itemId, 'item ID'),
+  );
+  res.json({ data: order });
+});
 
 /**
  * @openapi

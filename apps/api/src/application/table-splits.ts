@@ -7,7 +7,7 @@ import {
   lockOrder,
   paymentInProgressError,
 } from './qr-payments.js';
-import { noOpenShiftError, tableOrderInclude, tableOrderScope } from './table-orders.js';
+import { ensureNoDrafts, noOpenShiftError, tableOrderInclude, tableOrderScope } from './table-orders.js';
 
 /** Re-exported so routes that change an order's items (POST /api/orders/:id/items) can refuse while split. */
 export { ensureNoSplits, splitInProgressError } from './table-orders.js';
@@ -104,6 +104,7 @@ export async function chargeSplitPart(params: {
     if (!order) throw new AppError(404, 'Order not found');
     if (order.status !== 'open') throw new AppError(409, `Order is ${order.status} and cannot be charged`);
     if (await hasPendingAttempt(tx, tenantId, orderId)) throw paymentInProgressError();
+    await ensureNoDrafts(tx, tenantId, orderId);
 
     const part = await tx.orderSplit.findUnique({ where: { orderId_partNumber: { orderId, partNumber } } });
     if (!part || part.tenantId !== tenantId) throw new AppError(404, 'Part not found');

@@ -111,7 +111,9 @@ ordersRouter.post(
       throw new AppError(400, 'An open cash shift is required for this cash register');
     }
 
-    const { data: orderItemsData, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
+    const { data: orderItemsData, totalAmount } = await buildOrderItems(tx, req.tenantId, items, {
+      addedById: req.profileId ?? null,
+    });
 
     const ticketNumber = await nextTicketNumber(tx, req.tenantId);
 
@@ -187,7 +189,11 @@ ordersRouter.post(
     // Split parts were priced on the current total; new items would leave them short.
     await ensureNoSplits(tx, req.tenantId, id);
 
-    const { data, totalAmount } = await buildOrderItems(tx, req.tenantId, items);
+    // Table and account items wait as drafts until the waiter confirms the order.
+    const { data, totalAmount } = await buildOrderItems(tx, req.tenantId, items, {
+      prepStatus: isTableOrder ? 'draft' : 'pending',
+      addedById: req.profileId ?? null,
+    });
 
     // Conditional update: the status and shift checks and the total change happen in one statement,
     // so an order paid, cancelled or whose shift is closed by a concurrent request cannot receive items.

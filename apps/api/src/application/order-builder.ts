@@ -28,6 +28,12 @@ export async function buildOrderItems(
   tx: Prisma.TransactionClient,
   tenantId: number,
   items: Array<{ productId: number; quantity: number; note?: string | null }>,
+  opts: {
+    /** 'draft' holds the item back from the kitchen/bar until the waiter confirms the order. Default 'pending'. */
+    prepStatus?: 'draft' | 'pending';
+    /** The profile that loads the items; null for items nobody at the POS loaded (web orders). */
+    addedById?: number | null;
+  } = {},
 ) {
   const productIds = [...new Set(items.map((i) => i.productId))];
   const products = await tx.product.findMany({
@@ -56,8 +62,9 @@ export async function buildOrderItems(
       note: normalizeItemNote(item.note),
       // Snapshot of where the item is prepared, and its start in the kitchen/bar queue.
       station: product.station,
-      prepStatus: 'pending' as const,
+      prepStatus: opts.prepStatus ?? ('pending' as const),
       sentAt: now,
+      addedById: opts.addedById ?? null,
     };
   });
 

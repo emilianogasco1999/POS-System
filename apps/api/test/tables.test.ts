@@ -112,7 +112,7 @@ describe('S1.1 open a table', () => {
       createdById: a.profileId,
     });
     expect(Number(opened.body.data.totalAmount)).toBe(2000);
-    expect(opened.body.data.items[0]).toMatchObject({ note: 'sin hielo', station: 'bar', prepStatus: 'pending' });
+    expect(opened.body.data.items[0]).toMatchObject({ note: 'sin hielo', station: 'bar', prepStatus: 'draft' });
 
     const map = await agent.get('/api/tables');
     const entry = map.body.data.tables[0];
@@ -179,6 +179,7 @@ describe('items on table orders', () => {
     const agent = await loginOperator(app, a);
     const table = await createTable(a.tenantId, 'Mesa 1');
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const added = await agent.post(`/api/orders/${opened.body.data.id}/items`).send({ items: [item(a, 2)] });
     expect(added.status).toBe(201);
     expect(Number(added.body.data.totalAmount)).toBe(3000);
@@ -198,6 +199,7 @@ describe('items on table orders', () => {
     const agent = await loginOperator(app, a);
     const table = await createTable(a.tenantId, 'Mesa 1');
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const shiftId = await openShiftFor(a);
     await prisma.order.update({
       where: { id: opened.body.data.id },
@@ -215,6 +217,7 @@ describe('S1.2 charge a table', () => {
     const table = await createTable(a.tenantId, 'Mesa 1');
     const shiftId = await openShiftFor(a);
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a, 2)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const orderId = opened.body.data.id as number;
 
     const res = await agent
@@ -238,6 +241,7 @@ describe('S1.2 charge a table', () => {
     const agent = await loginOperator(app, a);
     const table = await createTable(a.tenantId, 'Mesa 1');
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const res = await agent
       .post(`/api/tables/orders/${opened.body.data.id}/charge`)
       .send({ cashRegisterId: a.cashRegisterId, paymentMethod: 'cash' });
@@ -251,6 +255,7 @@ describe('S1.2 charge a table', () => {
     const table = await createTable(a.tenantId, 'Mesa 1');
     await openShiftFor(a);
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const res = await agent
       .post(`/api/tables/orders/${opened.body.data.id}/charge`)
       .send({ cashRegisterId: a.cashRegisterId, paymentMethod: 'cash', cashReceived: 10 });
@@ -262,6 +267,7 @@ describe('S1.2 charge a table', () => {
     const table = await createTable(a.tenantId, 'Mesa 1');
     const shiftId = await openShiftFor(a);
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const res = await agent
       .post(`/api/tables/orders/${opened.body.data.id}/assign-register`)
       .send({ cashRegisterId: a.cashRegisterId });
@@ -310,6 +316,7 @@ describe('S1 named accounts', () => {
 
     const added = await agent.post(`/api/orders/${created.body.data.id}/items`).send({ items: [item(a)] });
     expect(added.status).toBe(201);
+    await agent.post(`/api/tables/orders/${created.body.data.id}/send`);
 
     const paid = await agent
       .post(`/api/tables/orders/${created.body.data.id}/charge`)
@@ -336,6 +343,7 @@ describe('order detail', () => {
     const agent = await loginOperator(app, a);
     const table = await createTable(a.tenantId, 'Mesa 1');
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const res = await agent.get(`/api/tables/orders/${opened.body.data.id}`);
     expect(res.status).toBe(200);
     expect(res.body.data.table).toMatchObject({ id: table.id, name: 'Mesa 1' });
@@ -376,6 +384,7 @@ describe('cash received is validated under the order lock', () => {
     const table = await createTable(a.tenantId, 'Mesa 1');
     await openShiftFor(a);
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a, 2)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const orderId = opened.body.data.id as number;
     await assignRegisterToTableOrder(a.tenantId, orderId, a.cashRegisterId);
 

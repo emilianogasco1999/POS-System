@@ -23,6 +23,12 @@ export function errorHandler(
     return;
   }
 
+  // body-parser rejects malformed or non-object JSON bodies with a 400 of its own.
+  if (typeof err === 'object' && err !== null && (err as { type?: string }).type === 'entity.parse.failed') {
+    res.status(400).json({ error: 'Invalid JSON body' });
+    return;
+  }
+
   if (typeof err === 'object' && err !== null && 'code' in err) {
     const code = (err as { code?: string }).code;
     if (code === 'P2002') {

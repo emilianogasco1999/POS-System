@@ -222,6 +222,22 @@ describe('S3.2 ready and delivered', () => {
     expect((await agent.post(`/api/kds/orders/${orderId}/ready?station=bar`)).status).toBe(409);
   });
 
+  it('a non-object JSON body is a 400, not a 500, and an empty object body still works', async () => {
+    const agent = await loginOperator(app, a);
+    const table = await createTable(a.tenantId, 'Mesa 1');
+    const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [{ productId: a.productId, quantity: 1 }] });
+    const orderId = opened.body.data.id;
+    const bad = await agent
+      .post(`/api/kds/orders/${orderId}/ready?station=bar`)
+      .set('Content-Type', 'application/json')
+      .send('null');
+    expect(bad.status).toBe(400);
+    expect(bad.body).toEqual({ error: 'Invalid JSON body' });
+    const ok = await agent.post(`/api/kds/orders/${orderId}/ready?station=bar`).send({});
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.updated).toBe(1);
+  });
+
   it('the waiter marks a ready item delivered; pending or delivered items are 409', async () => {
     const agent = await loginOperator(app, a);
     const order = await openMesaWithBeerAndBurger(agent);

@@ -1,9 +1,10 @@
 import type { PrepStatus } from '@tano/shared';
-import { CheckCheck, ChefHat, HandPlatter } from 'lucide-react';
+import { CheckCheck, ChefHat, HandPlatter, PencilLine } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PREP_LABELS } from './tables-api';
 
 const STYLES: Record<PrepStatus, { icon: typeof ChefHat; className: string }> = {
+  draft: { icon: PencilLine, className: 'bg-secondary text-foreground' },
   pending: { icon: ChefHat, className: 'bg-warning-bg text-warning-ink' },
   ready: { icon: HandPlatter, className: 'bg-success-bg text-success-ink' },
   delivered: { icon: CheckCheck, className: 'bg-secondary text-muted-foreground' },

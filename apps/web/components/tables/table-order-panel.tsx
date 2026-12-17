@@ -6,10 +6,12 @@ import {
   Banknote,
   ArrowLeftRight,
   CreditCard,
+  Minus,
   MoveRight,
   Plus,
   QrCode,
   Search,
+  Send,
   Split,
   Trash2,
   Wallet,
@@ -40,8 +42,12 @@ import {
   fetchTableOrder,
   minutesSince,
   openTable,
+  removeDraftItem,
+  sendOrder,
+  updateDraftQuantity,
   voidTableOrder,
   type TableOrder,
+  type TableOrderItem,
 } from "./tables-api"
 
 interface ProductOption {
@@ -115,6 +121,7 @@ export function TableOrderPanel({
   const [voidOpen, setVoidOpen] = useState(false)
   const [voidReason, setVoidReason] = useState("")
   const [pinOverrideOpen, setPinOverrideOpen] = useState(false)
+  const [leaveOpen, setLeaveOpen] = useState(false)
 
   const load = useCallback(async () => {
     if (activeId === null) return
@@ -168,6 +175,10 @@ export function TableOrderPanel({
   )
 
   const isOpen = order?.status === "open"
+  // Items the waiter took but did not confirm yet: they do not reach the kitchen/bar until then.
+  const drafts = order?.items.filter((i) => i.prepStatus === "draft") ?? []
+  const draftUnits = drafts.reduce((sum, i) => sum + i.quantity, 0)
+  const hasDrafts = drafts.length > 0
   const isNew = order === null && activeId === null && newTable !== null
   const hasSplit = (order?.splits.length ?? 0) > 0
   const hasPaidParts = order?.splits.some((p) => p.status === "paid") ?? false
@@ -208,6 +219,68 @@ export function TableOrderPanel({
         return
       }
       toast.error(errorText(err, "No se pudo agregar el producto"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Closing with unsent items asks first: they stay saved on the table but nobody is preparing them. */
+  const requestClose = () => {
+    if (hasDrafts && !busy) setLeaveOpen(true)
+    else onClose()
+  }
+
+  const handleSend = async (thenClose = false) => {
+    if (!order || busy) return
+    setBusy(true)
+    try {
+      setOrder(await sendOrder(order.id))
+      toast.success("Pedido enviado a cocina y barra")
+      onChanged()
+      if (thenClose) {
+        setLeaveOpen(false)
+        onClose()
+      }
+    } catch (err) {
+      toast.error(errorText(err, "No se pudo enviar el pedido"))
+      await load()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRemoveDraft = async (item: TableOrderItem) => {
+    if (!order || busy) return
+    setBusy(true)
+    try {
+      const updated = await removeDraftItem(order.id, item.id)
+      onChanged()
+      if (updated === null) {
+        // The last item left: the empty order is gone and the table is free again.
+        toast.success(`${title} liberada`)
+        onClose()
+        return
+      }
+      setOrder(updated)
+    } catch (err) {
+      toast.error(errorText(err, "No se pudo quitar el ítem"))
+      await load()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDraftQuantity = async (item: TableOrderItem, delta: number) => {
+    if (!order || busy) return
+    const quantity = item.quantity + delta
+    if (quantity < 1) return void handleRemoveDraft(item)
+    setBusy(true)
+    try {
+      setOrder(await updateDraftQuantity(order.id, item.id, quantity))
+      onChanged()
+    } catch (err) {
+      toast.error(errorText(err, "No se pudo cambiar la cantidad"))
+      await load()
     } finally {
       setBusy(false)
     }
@@ -315,7 +388,7 @@ export function TableOrderPanel({
     <>
       <ResponsiveDialog
         open={(orderId !== null || newTable !== null) && !mpOpen}
-        onOpenChange={(o) => !o && onClose()}
+        onOpenChange={(o) => !o && requestClose()}
         title={title}
         description={
           order
@@ -359,6 +432,41 @@ export function TableOrderPanel({
                   )}
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <PrepBadge status={item.prepStatus} />
+                    {item.prepStatus === "draft" && canAdd && (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => void handleDraftQuantity(item, -1)}
+                          aria-label={`Quitar una unidad de ${item.productNameSnapshot}`}
+                        >
+                          <Minus className="h-3.5 w-3.5" aria-hidden />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => void handleDraftQuantity(item, 1)}
+                          aria-label={`Agregar una unidad de ${item.productNameSnapshot}`}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => void handleRemoveDraft(item)}
+                          aria-label={`Quitar ${item.productNameSnapshot}`}
+                          className="text-destructive"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                        </Button>
+                      </div>
+                    )}
                     {item.prepStatus === "ready" && (
                       <DeliverItemButton
                         itemId={item.id}
@@ -373,6 +481,22 @@ export function TableOrderPanel({
               <span className="text-sm font-semibold">Total</span>
               <span className="text-xl font-semibold">{formatARS(total)}</span>
             </div>
+            {hasDrafts && canAdd && (
+              <Button
+                onClick={() => void handleSend()}
+                disabled={busy}
+                className="w-full gap-1.5"
+              >
+                <Send className="h-4 w-4" aria-hidden /> Confirmar pedido (
+                {draftUnits} {draftUnits === 1 ? "ítem" : "ítems"})
+              </Button>
+            )}
+            {hasDrafts && (
+              <p className="text-xs text-muted-foreground">
+                Los ítems sin enviar no llegan a la cocina ni a la barra hasta que
+                confirmes el pedido. No se puede cobrar con ítems sin enviar.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {isOpen &&
                 canMove &&
@@ -401,7 +525,7 @@ export function TableOrderPanel({
               {isOpen && canCharge && !hasSplit && (
                 <Button
                   onClick={startCharge}
-                  disabled={busy || total <= 0}
+                  disabled={busy || total <= 0 || hasDrafts}
                   className="flex-1"
                 >
                   Cobrar {formatARS(total)}
@@ -499,6 +623,34 @@ export function TableOrderPanel({
                 )}
               </ul>
             </section>
+          )}
+        </div>
+      </ResponsiveDialog>
+
+      <ResponsiveDialog
+        open={leaveOpen}
+        onOpenChange={(o) => !o && setLeaveOpen(false)}
+        title="Hay ítems sin enviar"
+        description={`${draftUnits} ${draftUnits === 1 ? "ítem todavía no llegó" : "ítems todavía no llegaron"} a la cocina ni a la barra. Quedan guardados en la mesa.`}
+        className="sm:max-w-sm"
+      >
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={() => setLeaveOpen(false)}>
+            Seguir editando
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setLeaveOpen(false)
+              onClose()
+            }}
+          >
+            Salir sin enviar
+          </Button>
+          {canAdd && (
+            <Button onClick={() => void handleSend(true)} disabled={busy}>
+              Confirmar y salir
+            </Button>
           )}
         </div>
       </ResponsiveDialog>

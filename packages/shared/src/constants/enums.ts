@@ -33,7 +33,8 @@ export type OrderChannel = (typeof ORDER_CHANNEL)[number];
 export const FULFILLMENT_TYPE = ['pickup', 'delivery'] as const;
 export type FulfillmentType = (typeof FULFILLMENT_TYPE)[number];
 
-export const PREP_STATUS = ['pending', 'ready', 'delivered'] as const;
+/** draft = taken by the waiter but not confirmed yet (invisible to the kitchen/bar). */
+export const PREP_STATUS = ['draft', 'pending', 'ready', 'delivered'] as const;
 export type PrepStatus = (typeof PREP_STATUS)[number];
 
 export const SPLIT_STATUS = ['pending', 'paid'] as const;

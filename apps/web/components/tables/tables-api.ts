@@ -65,6 +65,24 @@ export async function addItems(orderId: number, items: OrderItemInput[]): Promis
   await apiClient.post(`/api/orders/${orderId}/items`, { items });
 }
 
+/** The waiter confirms the order: every unsent item reaches the kitchen/bar. */
+export async function sendOrder(orderId: number): Promise<TableOrder> {
+  const res = await apiClient.post<{ data: TableOrder }>(`/api/tables/orders/${orderId}/send`);
+  return res.data.data;
+}
+
+/** Changes the quantity of an unsent item. */
+export async function updateDraftQuantity(orderId: number, itemId: number, quantity: number): Promise<TableOrder> {
+  const res = await apiClient.patch<{ data: TableOrder }>(`/api/tables/orders/${orderId}/items/${itemId}`, { quantity });
+  return res.data.data;
+}
+
+/** Removes an unsent item; null when it was the last one and the empty order (and its table) was released. */
+export async function removeDraftItem(orderId: number, itemId: number): Promise<TableOrder | null> {
+  const res = await apiClient.delete<{ data: TableOrder | null }>(`/api/tables/orders/${orderId}/items/${itemId}`);
+  return res.data.data;
+}
+
 export async function assignRegister(orderId: number, cashRegisterId: number): Promise<void> {
   await apiClient.post(`/api/tables/orders/${orderId}/assign-register`, { cashRegisterId });
 }
@@ -130,6 +148,7 @@ export function minutesSince(iso: string, now = Date.now()): number {
 }
 
 export const PREP_LABELS: Record<PrepStatus, string> = {
+  draft: 'Sin enviar',
   pending: 'Pendiente',
   ready: 'Listo para llevar',
   delivered: 'Entregado',

@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import type { KdsBoard, KdsTicket, ProductStation } from '@tano/shared';
 import { prisma } from '../infrastructure/database/prisma.client.js';
 import { AppError } from '../presentation/middlewares/error-handler.js';
+import { notifyItemsReady } from './item-events.js';
 
 const RECENTLY_READY_LIMIT = 10;
 
@@ -120,6 +121,7 @@ export async function markItemReady(tenantId: number, itemId: number): Promise<v
     data: { prepStatus: 'ready', readyAt: new Date() },
   });
   if (count === 0) throw new AppError(409, 'El ítem ya no está pendiente', 'ITEM_NOT_PENDING');
+  notifyItemsReady({ tenantId, itemIds: [itemId] });
 }
 
 /** Conditional ready -> delivered. */
@@ -135,10 +137,12 @@ export async function markItemDelivered(tenantId: number, itemId: number): Promi
 export async function markOrderStationReady(tenantId: number, orderId: number, station: ProductStation): Promise<number> {
   const order = await prisma.order.findFirst({ where: { id: orderId, tenantId }, select: { id: true } });
   if (!order) throw new AppError(404, 'Order not found');
-  const { count } = await prisma.orderItem.updateMany({
+  const updated = await prisma.orderItem.updateManyAndReturn({
     where: { tenantId, orderId, station, prepStatus: 'pending' },
     data: { prepStatus: 'ready', readyAt: new Date() },
+    select: { id: true },
   });
-  if (count === 0) throw new AppError(409, 'No hay ítems pendientes en esa comanda', 'ITEM_NOT_PENDING');
-  return count;
+  if (updated.length === 0) throw new AppError(409, 'No hay ítems pendientes en esa comanda', 'ITEM_NOT_PENDING');
+  notifyItemsReady({ tenantId, itemIds: updated.map((i) => i.id) });
+  return updated.length;
 }

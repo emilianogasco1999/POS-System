@@ -12,6 +12,7 @@ import {
   updateTableSchema,
   type TableConfigEntry,
   type TableMap,
+  type WaiterAlert,
 } from '@tano/shared';
 import {
   assignRegisterToTableOrder,
@@ -110,6 +111,53 @@ tablesRouter.get('/', canSeeTables, async (req, res) => {
     accounts: openOrders.filter((o) => o.tableId === null && o.accountName !== null).map(summarizeOrder),
   };
   res.json({ data: map });
+});
+
+/**
+ * @openapi
+ * /api/tables/alerts:
+ *   get:
+ *     tags: [Tables]
+ *     summary: Ready-to-carry items that the active operator loaded and has not delivered yet
+ *     description: Polled by the web (ETag/304 when nothing changed). A push channel can later publish the same payload.
+ *     responses:
+ *       200:
+ *         description: "{ data: { alerts: WaiterAlert[] } } oldest ready first"
+ *       304: { description: Nothing changed since the ETag sent in If-None-Match }
+ */
+tablesRouter.get('/alerts', canSeeTables, async (req, res) => {
+  if (req.profileId == null) {
+    res.json({ data: { alerts: [] } });
+    return;
+  }
+  const items = await prisma.orderItem.findMany({
+    where: {
+      tenantId: req.tenantId,
+      addedById: req.profileId,
+      prepStatus: 'ready',
+      order: { status: 'open', ...tableOrderScope },
+    },
+    select: {
+      id: true,
+      quantity: true,
+      productNameSnapshot: true,
+      readyAt: true,
+      order: { select: { id: true, accountName: true, table: { select: { id: true, name: true, area: true } } } },
+    },
+    orderBy: [{ readyAt: 'asc' }, { id: 'asc' }],
+  });
+  const alerts: WaiterAlert[] = items.map((item) => ({
+    itemId: item.id,
+    orderId: item.order.id,
+    tableId: item.order.table?.id ?? null,
+    tableName: item.order.table?.name ?? null,
+    area: item.order.table?.area ?? null,
+    accountName: item.order.accountName,
+    productName: item.productNameSnapshot,
+    quantity: item.quantity,
+    readyAt: (item.readyAt ?? new Date()).toISOString(),
+  }));
+  res.json({ data: { alerts } });
 });
 
 /**

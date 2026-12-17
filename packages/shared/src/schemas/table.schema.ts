@@ -115,6 +115,20 @@ export interface TableMap {
   accounts: OpenOrderSummary[];
 }
 
+/** An item ready to carry that the waiter who loaded it has not delivered yet. */
+export interface WaiterAlert {
+  itemId: number;
+  orderId: number;
+  tableId: number | null;
+  tableName: string | null;
+  area: string | null;
+  /** Set for a named account (no table). */
+  accountName: string | null;
+  productName: string;
+  quantity: number;
+  readyAt: string;
+}
+
 export interface TableConfigEntry {
   id: number;
   name: string;

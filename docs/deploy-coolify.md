@@ -140,19 +140,19 @@ Inside the same environment:
 
 ## 8. Step D — Bootstrap Initial Users & Demo Data
 
-Open the **`tano-api`** resource in Coolify -> **Terminal** tab (opens in `/app/apps/api`):
+Run these commands inside the running `tano-api` container (via `docker exec` over SSH on the VPS, or in Coolify's container **Terminal** tab, which opens in `/app/apps/api`). Invoke `./node_modules/.bin/tsx` directly so `pnpm@11` does not attempt a workspace dependency check against `/app`:
 
 ### Both `qa` and `production`: create your SuperAdmin (`/platform/login`)
 
 ```sh
 PLATFORM_ADMIN_PASSWORD='choose-a-strong-10+-char-password' \
-  pnpm platform:create-admin -- --email admin@yourdomain.com --name "Admin"
+  ./node_modules/.bin/tsx prisma/create-platform-admin.ts --email admin@yourdomain.com --name "Admin"
 ```
 
 ### `qa` ONLY (never run in `production`): load demo businesses
 
 ```sh
-pnpm db:seed:demo
+./node_modules/.bin/tsx prisma/seed-demo.ts
 ```
 
 ---

@@ -39,13 +39,13 @@ Branch: `feat/waiter-order-flow` (from `develop`) · Delivery: `ask-on-risk` · 
 | ID | Specs | Description | Route | Status | Commit / Evidence |
 |---|---|---|---|---|---|
 | T1 | S1 | Send `{}`; error handler 400 for `entity.parse.failed`; regression test | inline | done (RED 500 -> GREEN; api 370/370, typecheck green; Risk: none) | `fd161de` |
-| T2 | S2, S5 | Lazy table open in web + `orders.create` guard on open with items + Mozo base role | inline | pending | — |
+| T2 | S2, S5 | Lazy table open in web + `orders.create` guard on open with items + Mozo base role | inline (high risk: item 2 permissions guard, item 3 open-with-items now needs `orders.create`) | done (RED 201 vs 403 -> GREEN api 373/373, typecheck, eslint on touched files; browser check NOT done: demo PIN rejected) | `75e9737` |
 | T3 | S3, S6 | Migration (`draft`, `addedById`), builder sets `draft`/`addedById`, send/edit/remove draft endpoints + tests | inline (high risk: schema migration, KDS contract) | pending | — |
 | T4 | S3 | Panel UI: confirm button, "Sin enviar" badge, edit/remove draft, close warning, charge block | inline | pending | — |
 | T5 | S4 | Delete empty source order after moving all items + tests | inline (high risk: deletes data) | pending | — |
 | T6 | S6, S7 | `notifyItemsReady` seam, `GET /api/tables/alerts` with ETag + tests | inline | pending | — |
 | T7 | S6, S7 | `useWaiterAlerts` + polling transport, area/nav badges, popup | inline | pending | — |
-| T8 | S1–S7 | Independent verification of high-risk units (T3, T5) over the whole document | delegated read-only verifier | pending | — |
+| T8 | S1–S7 | Independent verification of high-risk units (T2, T3, T5) over the whole document | delegated read-only verifier | pending | — |
 
 ## Log
 
@@ -56,3 +56,4 @@ Branch: `feat/waiter-order-flow` (from `develop`) · Delivery: `ask-on-risk` · 
 - **L5 (2026-12-17):** Evidence: tables are occupied iff an `open` order exists (`tables.routes.ts:95`); `OrderItem` has no author; KDS filters `prepStatus: 'pending'` (`kds.ts:38`); `moveTableItems` leaves the source `open` with total 0 (`table-orders.ts:337`); KDS 500 reproduced from the pasted log (`entity.parse.failed`, body `'null'`). Existing alert pattern: `pos-shell.tsx` polling + `new-web-order-alert.tsx`.
 - **L6 (2026-12-17, user):** "Aprobado, arrancá con el fix del KDS. Dejamos SSE para otro momento" (SSE implementation out of scope; only the seams of S7 stay).
 - **L7 (2026-12-17):** T1 done on `feat/waiter-order-flow`. Next: T2.
+- **L8 (2026-12-17):** T2 done. UI check in the browser was attempted with the demo profile and the seeded PIN was rejected (1 attempt, no retries to avoid lockout), so the lazy-open flow is verified by typecheck/lint only, not end to end. Existing tenants keep their Mozo role without `orders.create` until edited in Roles.

@@ -38,7 +38,7 @@ Branch: `feat/waiter-order-flow` (from `develop`) · Delivery: `ask-on-risk` · 
 
 | ID | Specs | Description | Route | Status | Commit / Evidence |
 |---|---|---|---|---|---|
-| T1 | S1 | Send `{}`; error handler 400 for `entity.parse.failed`; regression test | inline | pending | — |
+| T1 | S1 | Send `{}`; error handler 400 for `entity.parse.failed`; regression test | inline | done (RED 500 -> GREEN; api 370/370, typecheck green; Risk: none) | `fd161de` |
 | T2 | S2, S5 | Lazy table open in web + `orders.create` guard on open with items + Mozo base role | inline | pending | — |
 | T3 | S3, S6 | Migration (`draft`, `addedById`), builder sets `draft`/`addedById`, send/edit/remove draft endpoints + tests | inline (high risk: schema migration, KDS contract) | pending | — |
 | T4 | S3 | Panel UI: confirm button, "Sin enviar" badge, edit/remove draft, close warning, charge block | inline | pending | — |
@@ -54,4 +54,5 @@ Branch: `feat/waiter-order-flow` (from `develop`) · Delivery: `ask-on-risk` · 
 - **L3 (2026-12-17, user):** "Si, aplicamos tu recomendacion." (drafts freely editable by the waiter) and KDS 500 report (S1).
 - **L4 (2026-12-17, user):** ready alerts: "Solo al mozo que cargó cada ítem, armemos el plan." plus the SSE-later requirement (S6, S7).
 - **L5 (2026-12-17):** Evidence: tables are occupied iff an `open` order exists (`tables.routes.ts:95`); `OrderItem` has no author; KDS filters `prepStatus: 'pending'` (`kds.ts:38`); `moveTableItems` leaves the source `open` with total 0 (`table-orders.ts:337`); KDS 500 reproduced from the pasted log (`entity.parse.failed`, body `'null'`). Existing alert pattern: `pos-shell.tsx` polling + `new-web-order-alert.tsx`.
-- **L6 (2026-12-17):** Next step: user approval of this plan, then branch `feat/waiter-order-flow` and T1.
+- **L6 (2026-12-17, user):** "Aprobado, arrancá con el fix del KDS. Dejamos SSE para otro momento" (SSE implementation out of scope; only the seams of S7 stay).
+- **L7 (2026-12-17):** T1 done on `feat/waiter-order-flow`. Next: T2.

@@ -39,7 +39,7 @@ Branch: `feat/waiter-order-flow` (from `develop`) · Delivery: `ask-on-risk` · 
 | ID | Specs | Description | Route | Status | Commit / Evidence |
 |---|---|---|---|---|---|
 | T1 | S1 | Send `{}`; error handler 400 for `entity.parse.failed`; regression test | inline | done (RED 500 -> GREEN; api 370/370, typecheck green; Risk: none) | `fd161de` |
-| T2 | S2, S5 | Lazy table open in web + `orders.create` guard on open with items + Mozo base role | inline (high risk: item 2 permissions guard, item 3 open-with-items now needs `orders.create`) | done (RED 201 vs 403 -> GREEN api 373/373, typecheck, eslint on touched files; browser check NOT done: demo PIN rejected) | `75e9737` |
+| T2 | S2, S5 | Lazy table open in web + `orders.create` guard on open with items + Mozo base role | inline (high risk: item 2 permissions guard, item 3 open-with-items now needs `orders.create`) | done (RED 201 vs 403 -> GREEN api 373/373, typecheck, eslint on touched files; browser check done as Lucía: Mesa 4 free -> occupied only after the first product; Mesa 6 stays free after closing the panel empty) | `75e9737` |
 | T3 | S3, S6 | Migration (`draft`, `addedById`), builder sets `draft`/`addedById`, send/edit/remove draft endpoints + tests | inline (high risk: schema migration, KDS contract) | pending | — |
 | T4 | S3 | Panel UI: confirm button, "Sin enviar" badge, edit/remove draft, close warning, charge block | inline | pending | — |
 | T5 | S4 | Delete empty source order after moving all items + tests | inline (high risk: deletes data) | pending | — |
@@ -57,3 +57,4 @@ Branch: `feat/waiter-order-flow` (from `develop`) · Delivery: `ask-on-risk` · 
 - **L6 (2026-12-17, user):** "Aprobado, arrancá con el fix del KDS. Dejamos SSE para otro momento" (SSE implementation out of scope; only the seams of S7 stay).
 - **L7 (2026-12-17):** T1 done on `feat/waiter-order-flow`. Next: T2.
 - **L8 (2026-12-17):** T2 done. UI check in the browser was attempted with the demo profile and the seeded PIN was rejected (1 attempt, no retries to avoid lockout), so the lazy-open flow is verified by typecheck/lint only, not end to end. Existing tenants keep their Mozo role without `orders.create` until edited in Roles.
+- **L9 (2026-12-17, user):** "el pin para cualquier tipo de rol es 111111". Browser verification of T2 completed with it (Lucía/Administrador); the test order on Mesa 4 was voided afterwards. The Mozo role was not exercised in the UI.

@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { PosShell } from '@/components/layout/pos-shell';
 import { OrderFigures, TableTile } from '@/components/tables/table-tile';
 import { TableOrderPanel } from '@/components/tables/table-order-panel';
-import { fetchTableMap, openAccount, openTable } from '@/components/tables/tables-api';
+import { fetchTableMap, openAccount } from '@/components/tables/tables-api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -47,6 +47,8 @@ function TablesMap() {
   const [map, setMap] = useState<TableMap | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [orderId, setOrderId] = useState<number | null>(null);
+  // A free table selected but not yet occupied: it only opens its order with the first product.
+  const [newTable, setNewTable] = useState<{ id: number; name: string } | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountName, setAccountName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -80,17 +82,17 @@ function TablesMap() {
       toast.error('No tenés permiso para abrir mesas');
       return;
     }
-    setBusy(true);
-    try {
-      const order = await openTable(table.id);
-      setOrderId(order.id);
-      await load();
-    } catch (err) {
-      toast.error(errorText(err, 'No se pudo abrir la mesa'));
-      await load();
-    } finally {
-      setBusy(false);
-    }
+    setNewTable({ id: table.id, name: table.name });
+  };
+
+  /** Another waiter occupied the free table first: show their order instead. */
+  const showTakenTable = async (tableId: number) => {
+    const fresh = await fetchTableMap();
+    setMap(fresh);
+    setNow(Date.now());
+    const taken = fresh.tables.find((t) => t.id === tableId)?.order;
+    setNewTable(null);
+    if (taken) setOrderId(taken.id);
   };
 
   const createAccount = async (e: React.FormEvent) => {
@@ -181,7 +183,17 @@ function TablesMap() {
         </div>
       </section>
 
-      <TableOrderPanel key={orderId ?? 'none'} orderId={orderId} onClose={() => setOrderId(null)} onChanged={() => void load()} />
+      <TableOrderPanel
+        key={orderId ?? (newTable ? `new-${newTable.id}` : 'none')}
+        orderId={orderId}
+        newTable={newTable}
+        onTableTaken={(tableId) => void showTakenTable(tableId)}
+        onClose={() => {
+          setOrderId(null);
+          setNewTable(null);
+        }}
+        onChanged={() => void load()}
+      />
 
       <ResponsiveDialog
         open={accountOpen}

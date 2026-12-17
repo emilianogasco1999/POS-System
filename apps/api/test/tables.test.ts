@@ -5,6 +5,7 @@ import { chargeOpenOrder, lockOrder } from '../src/application/qr-payments.js';
 import { assignRegisterToTableOrder } from '../src/application/table-orders.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
 import {
+  createOperatorProfile,
   createTable,
   createTenant,
   loginOperator,
@@ -404,5 +405,44 @@ describe('cash received is validated under the order lock', () => {
     const err = await charging;
     expect(err?.statusCode).toBe(400);
     expect((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe('open');
+  });
+});
+
+describe('S2 opening with items needs orders.create', () => {
+  async function loginWithPermissions(permissions: string[]) {
+    const role = await prisma.role.create({
+      data: { tenantId: a.tenantId, name: `Solo ${permissions.join('+') || 'nada'}`, permissions: { create: permissions.map((permission) => ({ permission })) } },
+    });
+    const profile = await createOperatorProfile(a.tenantId, role.id, 'Operador');
+    return loginOperator(app, { ...a, profileId: profile.id });
+  }
+
+  it('a role with tables.open but without orders.create can open empty but not with items', async () => {
+    const agent = await loginWithPermissions(['tables.open']);
+    const t1 = await createTable(a.tenantId, 'Mesa 1');
+    const t2 = await createTable(a.tenantId, 'Mesa 2');
+
+    const denied = await agent.post(`/api/tables/${t1.id}/open`).send({ items: [item(a)] });
+    expect(denied.status).toBe(403);
+    expect(denied.body.code).toBe('PERMISSION_REQUIRED');
+    expect(await prisma.order.count({ where: { tenantId: a.tenantId, tableId: t1.id } })).toBe(0);
+
+    const deniedAccount = await agent.post('/api/tables/accounts').send({ accountName: 'Barra', items: [item(a)] });
+    expect(deniedAccount.status).toBe(403);
+
+    expect((await agent.post(`/api/tables/${t2.id}/open`).send({ items: [] })).status).toBe(201);
+  });
+
+  it('tables.open plus orders.create opens a table with items', async () => {
+    const agent = await loginWithPermissions(['tables.open', 'orders.create']);
+    const table = await createTable(a.tenantId, 'Mesa 1');
+    expect((await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] })).status).toBe(201);
+  });
+
+  it('the base Mozo role can load products into a table', async () => {
+    const profile = await createOperatorProfile(a.tenantId, a.roles['Mozo']!.id, 'Mozo Base');
+    const agent = await loginOperator(app, { ...a, profileId: profile.id });
+    const table = await createTable(a.tenantId, 'Mesa 1');
+    expect((await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] })).status).toBe(201);
   });
 });

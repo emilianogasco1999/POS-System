@@ -1,4 +1,4 @@
-import { Router, type Response, type Router as ExpressRouter } from 'express';
+import { Router, type Request, type Response, type Router as ExpressRouter } from 'express';
 import {
   assignRegisterSchema,
   chargeSplitPartSchema,
@@ -25,10 +25,17 @@ import { chargeSplitPart, splitTableOrder, undoTableSplit } from '../../applicat
 import { PaymentAlreadyApprovedError, toPaymentView } from '../../application/qr-payments.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
-import { requirePermission } from '../middlewares/permissions.js';
+import { hasOperatorPermission, requirePermission } from '../middlewares/permissions.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 /** Mounted behind requireOperator + requirePlan('premium'). */
+/** Loading products into an order is selling: opening with items needs orders.create like adding them later. */
+function requireOrdersCreateForItems(req: Request, items: unknown[]): void {
+  if (items.length > 0 && !hasOperatorPermission(req, 'orders.create')) {
+    throw new AppError(403, 'Insufficient permissions', 'PERMISSION_REQUIRED');
+  }
+}
+
 export const tablesRouter: ExpressRouter = Router();
 
 function parseId(raw: unknown, label = 'ID'): number {
@@ -229,6 +236,7 @@ tablesRouter.post(
       accountName: string;
       items: Array<{ productId: number; quantity: number; note?: string | null }>;
     };
+    requireOrdersCreateForItems(req, items);
     const order = await openTableOrder({ tenantId: req.tenantId, profileId: req.profileId!, accountName, items });
     res.status(201).json({ data: order });
   },
@@ -436,6 +444,7 @@ tablesRouter.post(
   async (req, res) => {
     const tableId = parseId(req.params.id, 'table ID');
     const { items } = req.body as { items: Array<{ productId: number; quantity: number; note?: string | null }> };
+    requireOrdersCreateForItems(req, items);
     const order = await openTableOrder({ tenantId: req.tenantId, profileId: req.profileId!, tableId, items });
     res.status(201).json({ data: order });
   },

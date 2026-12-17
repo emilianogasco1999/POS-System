@@ -39,6 +39,7 @@ import {
   chargeTable,
   fetchTableOrder,
   minutesSince,
+  openTable,
   voidTableOrder,
   type TableOrder,
 } from "./tables-api"
@@ -69,6 +70,10 @@ const METHODS: Array<{
 
 interface TableOrderPanelProps {
   orderId: number | null
+  /** A free table: no order exists until the first product is added. */
+  newTable?: { id: number; name: string } | null
+  /** Someone else occupied the free table first: the parent should show its order. */
+  onTableTaken?: (tableId: number) => void
   onClose: () => void
   /** The order changed (items added or charged): the map should refresh. */
   onChanged: () => void
@@ -77,6 +82,8 @@ interface TableOrderPanelProps {
 /** Detail of a table or named account: items with prep status, add products, charge. */
 export function TableOrderPanel({
   orderId,
+  newTable = null,
+  onTableTaken,
   onClose,
   onChanged,
 }: TableOrderPanelProps) {
@@ -85,8 +92,11 @@ export function TableOrderPanel({
   const canCharge = hasPermission(profile, "tables.charge")
   const canMove = hasPermission(profile, "tables.move")
   const canSplit = hasPermission(profile, "tables.split")
+  const canAdd = hasPermission(profile, "orders.create")
 
   const [order, setOrder] = useState<TableOrder | null>(null)
+  // Starts as the selected order; becomes the new order's id once a free table gets its first product.
+  const [activeId, setActiveId] = useState<number | null>(orderId)
   const [products, setProducts] = useState<ProductOption[]>([])
   const [search, setSearch] = useState("")
   const [categoryId, setCategoryId] = useState<number | null>(null)
@@ -107,13 +117,13 @@ export function TableOrderPanel({
   const [pinOverrideOpen, setPinOverrideOpen] = useState(false)
 
   const load = useCallback(async () => {
-    if (orderId === null) return
+    if (activeId === null) return
     try {
-      setOrder(await fetchTableOrder(orderId))
+      setOrder(await fetchTableOrder(activeId))
     } catch (err) {
       toast.error(errorText(err, "No se pudo cargar la cuenta"))
     }
-  }, [orderId])
+  }, [activeId])
 
   const loadRef = useRef(load)
   useEffect(() => {
@@ -122,21 +132,23 @@ export function TableOrderPanel({
 
   // The parent remounts the panel per order (key), so state starts fresh for each one.
   useEffect(() => {
-    if (orderId === null) return
+    if (activeId === null) return
     void loadRef.current()
     // Prep status changes in the kitchen: keep the detail fresh while it is open.
     const timer = setInterval(() => void loadRef.current(), 10_000)
     return () => clearInterval(timer)
-  }, [orderId])
+  }, [activeId])
 
   useEffect(() => {
-    if (orderId === null) return
+    if (activeId === null && newTable === null) return
     apiClient
       .get<{ data: ProductOption[] }>("/api/products?available=true")
       .then((res) => setProducts(res.data.data))
       .catch(() => toast.error("No se pudo cargar el menú"))
     void fetchMpEnabled().then(setMpEnabled)
-  }, [orderId])
+    // Loads once per panel: the parent remounts it per selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const categories = useMemo(() => {
     const map = new Map<number, string>()
@@ -156,6 +168,7 @@ export function TableOrderPanel({
   )
 
   const isOpen = order?.status === "open"
+  const isNew = order === null && activeId === null && newTable !== null
   const hasSplit = (order?.splits.length ?? 0) > 0
   const hasPaidParts = order?.splits.some((p) => p.status === "paid") ?? false
   const total = order ? Number(order.totalAmount) : 0
@@ -163,23 +176,37 @@ export function TableOrderPanel({
     ? (order.table?.name ??
       order.accountName ??
       `Cuenta #${order.ticketNumber}`)
-    : "Cuenta"
+    : (newTable?.name ?? "Cuenta")
 
   const handleAdd = async (product: ProductOption) => {
-    if (!order || busy) return
+    if ((!order && !isNew) || busy) return
     setBusy(true)
+    const line = {
+      productId: product.id,
+      quantity: 1,
+      ...(note.trim() ? { note: note.trim() } : {}),
+    }
     try {
-      await addItems(order.id, [
-        {
-          productId: product.id,
-          quantity: 1,
-          ...(note.trim() ? { note: note.trim() } : {}),
-        },
-      ])
-      setNote("")
-      await load()
+      if (order) {
+        await addItems(order.id, [line])
+        setNote("")
+        await load()
+      } else if (newTable) {
+        // The table only becomes occupied now, with its first product.
+        const opened = await openTable(newTable.id, [line])
+        setNote("")
+        setOrder(opened)
+        setActiveId(opened.id)
+      }
       onChanged()
     } catch (err) {
+      const code = (err as { response?: { data?: { code?: string } } })
+        ?.response?.data?.code
+      if (isNew && code === "TABLE_OCCUPIED" && newTable) {
+        toast.error("Otro mozo ocupó la mesa. Se muestra su cuenta.")
+        onTableTaken?.(newTable.id)
+        return
+      }
       toast.error(errorText(err, "No se pudo agregar el producto"))
     } finally {
       setBusy(false)
@@ -287,7 +314,7 @@ export function TableOrderPanel({
   return (
     <>
       <ResponsiveDialog
-        open={orderId !== null && !mpOpen}
+        open={(orderId !== null || newTable !== null) && !mpOpen}
         onOpenChange={(o) => !o && onClose()}
         title={title}
         description={
@@ -295,7 +322,9 @@ export function TableOrderPanel({
             ? `Ticket #${order.ticketNumber} · abierta hace ${minutesSince(order.createdAt)} min${
                 order.table?.area ? ` · ${order.table.area}` : ""
               }`
-            : undefined
+            : isNew
+              ? "Mesa libre: se ocupa al agregar el primer producto"
+              : undefined
         }
         className="sm:max-w-5xl"
       >
@@ -304,7 +333,7 @@ export function TableOrderPanel({
             <h3 className="text-sm font-medium text-muted-foreground">
               Consumos
             </h3>
-            {order && order.items.length === 0 && (
+            {(isNew || (order && order.items.length === 0)) && (
               <p className="text-sm text-muted-foreground">
                 Todavía no hay consumos.
               </p>
@@ -394,7 +423,12 @@ export function TableOrderPanel({
             </div>
           </section>
 
-          {isOpen && canOpen && !hasSplit && (
+          {(isOpen || isNew) && canOpen && !canAdd && (
+            <p className="text-sm text-muted-foreground">
+              No tenés permiso para cargar productos.
+            </p>
+          )}
+          {(isOpen || isNew) && canOpen && canAdd && !hasSplit && (
             <section className="space-y-3" aria-label="Agregar productos">
               <h3 className="text-sm font-medium text-muted-foreground">
                 Agregar productos

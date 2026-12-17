@@ -107,8 +107,10 @@ export interface MoveItemsBody {
   items: Array<{ itemId: number; quantity: number }>;
 }
 
-export async function moveItems(orderId: number, body: MoveItemsBody): Promise<void> {
-  await apiClient.post(`/api/tables/orders/${orderId}/move`, body);
+/** Resolves to true when every item left the source, which deleted the empty order and freed its table. */
+export async function moveItems(orderId: number, body: MoveItemsBody): Promise<boolean> {
+  const res = await apiClient.post<{ data: { source: TableOrder | null } }>(`/api/tables/orders/${orderId}/move`, body);
+  return res.data.data.source === null;
 }
 
 export async function splitOrder(orderId: number, parts: number): Promise<TableOrder> {

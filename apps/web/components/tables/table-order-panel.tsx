@@ -768,9 +768,11 @@ export function TableOrderPanel({
           order={order}
           open={moveOpen}
           onClose={() => setMoveOpen(false)}
-          onMoved={() => {
-            void load()
+          onMoved={({ sourceGone }) => {
             onChanged()
+            // Everything moved out: this order no longer exists and its table is free.
+            if (sourceGone) onClose()
+            else void load()
           }}
         />
       )}

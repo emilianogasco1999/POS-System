@@ -393,7 +393,7 @@ tablesRouter.delete('/orders/:orderId/items/:itemId', requirePermission('orders.
  *     tags: [Tables]
  *     summary: Moves items (whole lines or part of a quantity) to another open table/account or a free table (tables.move)
  *     responses:
- *       200: { description: "{ data: { source, target } } with both orders recalculated" }
+ *       200: { description: "{ data: { source, target } } with both orders recalculated; source is null when it was left empty and deleted (its table is free)" }
  *       409: { description: PAYMENT_IN_PROGRESS (pending QR), SPLIT_IN_PROGRESS, or an order that is not open }
  */
 tablesRouter.post(

@@ -330,8 +330,12 @@ export async function moveTableItems(params: MoveItemsParams) {
         await tx.order.update({ where: { id }, data: { totalAmount: sum._sum.subtotal ?? 0 } });
       }
 
+      // A source left with no items would keep its table occupied for nothing: release it.
+      const sourceEmptied = await deleteOrderIfEmpty(tx, tenantId, sourceOrderId);
       return {
-        source: await tx.order.findUniqueOrThrow({ where: { id: sourceOrderId }, include: tableOrderInclude }),
+        source: sourceEmptied
+          ? null
+          : await tx.order.findUniqueOrThrow({ where: { id: sourceOrderId }, include: tableOrderInclude }),
         target: await tx.order.findUniqueOrThrow({ where: { id: destinationId }, include: tableOrderInclude }),
       };
     });
@@ -352,10 +356,22 @@ export async function moveTableItems(params: MoveItemsParams) {
 }
 
 
-/** Deletes an open table/account order that has no items left, which frees its table. Returns true when deleted. */
+/**
+ * Releases an open table/account order that has no items left, which frees its table. The empty order is
+ * deleted; when it has payment attempt rows (even cancelled ones) it cannot be deleted, so it is cancelled
+ * instead. Returns true when the order was released.
+ */
 export async function deleteOrderIfEmpty(tx: Tx, tenantId: number, orderId: number): Promise<boolean> {
   if ((await tx.orderItem.count({ where: { tenantId, orderId } })) > 0) return false;
-  await tx.order.deleteMany({ where: { id: orderId, tenantId, status: 'open', ...tableOrderScope } });
+  const where = { id: orderId, tenantId, status: 'open' as const, ...tableOrderScope };
+  if ((await tx.payment.count({ where: { tenantId, orderId } })) > 0) {
+    await tx.order.updateMany({
+      where,
+      data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: 'Ítems movidos a otra cuenta' },
+    });
+  } else {
+    await tx.order.deleteMany({ where });
+  }
   return true;
 }
 

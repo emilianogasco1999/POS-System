@@ -108,7 +108,7 @@ export function WebOrdersHistory() {
       )}
       <ul className="space-y-2">
         {orders.map((order) => (
-          <WebOrderRow key={order.id} order={order} showDate />
+          <WebOrderRow key={order.id} order={order} showDate showPaymentMethod />
         ))}
       </ul>
 

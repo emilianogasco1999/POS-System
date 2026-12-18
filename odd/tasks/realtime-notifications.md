@@ -11,9 +11,9 @@ Objective: push new web orders to Caja in real time (SSE, polling kept as backst
 
 ## Tasks
 - T1 S1: API event emitter + `GET /api/events` stream + emit on public order creation (tests first) — inline — done (API 425/425)
-- T2 S2,S3,S4,S6: web notifications store, SSE hook, richer persistent alert, shell integration — inline — pending
-- T3 S5: bell + popover in the top bar — inline — pending
-- T4 browser verification, PR — inline — pending
+- T2 S2,S3,S4,S6: web notifications store, SSE hook, richer persistent alert, shell integration — inline — done (browser: alert in 66 ms, stays after 12 s, offline/online reconnect = no duplicates)
+- T3 S5: bell + popover in the top bar — inline — done (unread badge, list, mark read, clear)
+- T4 browser verification, PR — inline — verification done; PR pending user go
 
 ## Log
 - L1 (2026-12-18) user: "Avanzá con SSE más campanita" after the ticket: "Cuando ingresa un nuevo pedido web, el usuario que está operando en Caja debe recibir una notificación en tiempo real mediante WebSocket ... La idea es realizar una investigacion, ver si es necesario instalar websocket o mantener el sistema de pulling actual. Si necesito que se reciban notificaciones, inclusive, agregar una campanita donde agreguemos las alertas"

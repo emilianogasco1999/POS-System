@@ -3,14 +3,18 @@
 import Link from 'next/link';
 import { Inbox } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { describeWebOrder, type WebOrderSummary } from '@/core/realtime/web-order-summary';
 
 /**
  * Centered notice for new web orders. Deliberately non-modal: no overlay, no focus change and no key
  * handling, so a cashier in the middle of a sale keeps typing where they were. Only the card itself
- * receives pointer events; everything around it stays clickable.
+ * receives pointer events; everything around it stays clickable. It never closes by itself: it stays until
+ * the cashier dismisses it or goes to the order.
  */
-export function NewWebOrderAlert({ count, onDismiss }: { count: number; onDismiss: () => void }) {
-  if (count === 0) return null;
+export function NewWebOrderAlert({ orders, onDismiss }: { orders: WebOrderSummary[]; onDismiss: () => void }) {
+  if (orders.length === 0) return null;
+  const shown = orders.slice(-3).reverse();
+  const hidden = orders.length - shown.length;
   return (
     <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center p-4 print:hidden">
       <div
@@ -24,9 +28,16 @@ export function NewWebOrderAlert({ count, onDismiss }: { count: number; onDismis
           </div>
           <div>
             <p className="text-sm font-semibold">
-              {count === 1 ? 'Tenés una solicitud nueva desde la web' : `Tenés ${count} solicitudes nuevas desde la web`}
+              {orders.length === 1 ? 'Tenés una solicitud nueva desde la web' : `Tenés ${orders.length} solicitudes nuevas desde la web`}
             </p>
-            <p className="text-xs text-muted-foreground">Podés verla ahora o seguir con tu tarea.</p>
+            <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+              {shown.map((o) => (
+                <li key={o.id}>
+                  <span className="font-mono">#{o.ticketNumber}</span> · {describeWebOrder(o)}
+                </li>
+              ))}
+              {hidden > 0 && <li>y {hidden} más</li>}
+            </ul>
           </div>
         </div>
         <div className="flex justify-end gap-2">

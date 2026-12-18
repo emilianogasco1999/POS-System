@@ -24,22 +24,33 @@ import type { Permission } from '@tano/shared';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { NewWebOrderAlert } from '@/components/layout/new-web-order-alert';
+import { NotificationBell } from '@/components/layout/notification-bell';
 import { WaiterReadyAlert } from '@/components/layout/waiter-ready-alert';
 import { useWaiterAlertsPolling } from '@/components/tables/use-waiter-alerts';
 import { useWaiterAlertsStore } from '@/core/store/waiter-alerts.store';
 import { ShiftEndReminder } from '@/components/layout/shift-end-reminder';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
+import { useRealtimeEvents } from '@/core/realtime/use-realtime-events';
+import { describeWebOrder, toWebOrderSummary, type WebOrderSummary } from '@/core/realtime/web-order-summary';
+import { useNotificationsStore } from '@/core/store/notifications.store';
 import { canAccessCaja, homeRouteFor } from '@/core/access/caja';
 import { hasPermission, usePosStore, type ActiveProfile, type ActiveTenant } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
 
 /**
- * Pending web order ids already seen in this browser session. Module-level on purpose: every page
- * mounts its own PosShell, and navigating must not re-announce orders or lose ones that arrived meanwhile.
- * null until the first poll, which only sets the baseline (orders already waiting do not alert).
+ * Web order ids already seen in this browser session, from the stream or from polling. Module-level on purpose:
+ * every page mounts its own PosShell, and navigating must not re-announce orders. Ids are never pruned, so an
+ * order announced by the stream is not announced again by a poll that started before it existed.
  */
-let knownPendingIds: Set<number> | null = null;
+const knownWebOrderIds = new Set<number>();
+/** False until the first poll, which only sets the baseline (orders already waiting do not alert). */
+let webOrdersBaselined = false;
+
+function resetWebOrderTracking(): void {
+  knownWebOrderIds.clear();
+  webOrdersBaselined = false;
+}
 
 const NAV_GROUPS = ['Operación', 'Catálogo', 'Gestión', 'Salón'] as const;
 type NavGroup = (typeof NAV_GROUPS)[number];
@@ -215,42 +226,73 @@ export function PosShell({
   const isPremium = tenant?.plan === 'premium';
   const canViewWebOrders = hasPermission(profile, 'web_orders.view');
   const [pendingWebOrders, setPendingWebOrders] = useState(0);
-  const [newWebOrders, setNewWebOrders] = useState(0);
+  const [newWebOrders, setNewWebOrders] = useState<WebOrderSummary[]>([]);
+  const [streamConnected, setStreamConnected] = useState(false);
   const readyItems = useWaiterAlertsStore((s) => s.alerts.length);
   useWaiterAlertsPolling(isPremium && hasPermission(profile, 'tables.open'));
 
+  /** Shows the persistent alert and adds a bell entry, once per order however it arrived (stream or poll). */
+  const announceWebOrder = useCallback((order: WebOrderSummary) => {
+    if (knownWebOrderIds.has(order.id)) return;
+    knownWebOrderIds.add(order.id);
+    setNewWebOrders((list) => [...list, order]);
+    useNotificationsStore.getState().add({
+      key: `web-order:${order.id}`,
+      kind: 'web_order',
+      title: `Pedido web #${order.ticketNumber}`,
+      body: describeWebOrder(order),
+      href: '/incoming',
+      createdAt: new Date().toISOString(),
+    });
+  }, []);
+
   const refreshPendingCount = useCallback(async () => {
     try {
-      const res = await apiClient.get<{ data: Array<{ id: number }> }>('/api/web-orders', {
+      const res = await apiClient.get<{ data: Parameters<typeof toWebOrderSummary>[0][] }>('/api/web-orders', {
         params: { status: 'pending' },
       });
-      const ids = new Set(res.data.data.map((o) => o.id));
-      setPendingWebOrders(ids.size);
-      if (knownPendingIds !== null) {
-        const fresh = [...ids].filter((id) => !knownPendingIds!.has(id)).length;
-        if (fresh > 0) setNewWebOrders((n) => n + fresh);
+      setPendingWebOrders(res.data.data.length);
+      const wasBaselined = webOrdersBaselined;
+      webOrdersBaselined = true;
+      for (const raw of res.data.data) {
+        const order = toWebOrderSummary(raw);
+        if (wasBaselined) announceWebOrder(order);
+        else knownWebOrderIds.add(order.id);
       }
-      knownPendingIds = ids;
     } catch {
       // Ignore (e.g. 403 or transient failures): the badge keeps its last value.
     }
-  }, []);
+  }, [announceWebOrder]);
 
-  // Same 10 s cadence as the incoming-orders page; only for operators who can see them.
+  // Real time through the event stream; reconnecting refetches whatever was missed while offline.
+  useRealtimeEvents(canViewWebOrders, {
+    onWebOrder: (order) => {
+      announceWebOrder(order);
+      void refreshPendingCount();
+    },
+    onOpen: () => void refreshPendingCount(),
+    onConnectionChange: setStreamConnected,
+  });
+
+  // Polling is the backstop: every 10 s while the stream is down (as before), once a minute while it is up.
   useEffect(() => {
     if (!canViewWebOrders) {
       setPendingWebOrders(0);
-      setNewWebOrders(0);
-      knownPendingIds = null;
+      setNewWebOrders([]);
+      resetWebOrderTracking();
+      useNotificationsStore.getState().clear();
       return;
     }
     void refreshPendingCount();
     // A background tab does not need fresh numbers; skipping it keeps idle tabs off the API.
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void refreshPendingCount();
-    }, 10_000);
+    const timer = setInterval(
+      () => {
+        if (document.visibilityState === 'visible') void refreshPendingCount();
+      },
+      streamConnected ? 60_000 : 10_000,
+    );
     return () => clearInterval(timer);
-  }, [canViewWebOrders, refreshPendingCount]);
+  }, [canViewWebOrders, refreshPendingCount, streamConnected]);
 
   // The plan and operator permissions can change at any time: read fresh on every page load.
   useEffect(() => {
@@ -299,7 +341,8 @@ export function PosShell({
 
   const handleLogout = async () => {
     await apiClient.post('/api/profiles/logout').catch(() => undefined);
-    knownPendingIds = null;
+    resetWebOrderTracking();
+    useNotificationsStore.getState().clear();
     useWaiterAlertsStore.getState().reset();
     logout();
     router.push('/login');
@@ -361,6 +404,7 @@ export function PosShell({
             )}
           </div>
           <div className="flex items-center gap-2">
+            {canViewWebOrders && <NotificationBell />}
             <ThemeToggle />
             {rightSlot}
           </div>
@@ -368,7 +412,7 @@ export function PosShell({
 
         <ShiftEndReminder />
 
-        <NewWebOrderAlert count={newWebOrders} onDismiss={() => setNewWebOrders(0)} />
+        <NewWebOrderAlert orders={newWebOrders} onDismiss={() => setNewWebOrders([])} />
         <WaiterReadyAlert />
 
         <main className={cn('flex-1', fixedHeight && 'min-h-0 overflow-hidden')}>

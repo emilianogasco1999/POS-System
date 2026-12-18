@@ -40,4 +40,21 @@ describe('buildWhatsAppMessage', () => {
     expect(msg).toContain('Tocar timbre');
     expect(msg).not.toContain('Retiro');
   });
+
+  it('includes payment method and cash change when provided', () => {
+    const cashMsg = buildWhatsAppMessage({
+      ...base,
+      paymentMethod: 'cash',
+      cashPaidWith: 20000,
+    });
+    expect(cashMsg).toContain('Efectivo');
+    expect(cashMsg).toMatch(/20\.000,00/);
+    expect(cashMsg).toMatch(/4\.500,00/);
+
+    const transferMsg = buildWhatsAppMessage({
+      ...base,
+      paymentMethod: 'transfer',
+    });
+    expect(transferMsg).toContain('Transferencia');
+  });
 });

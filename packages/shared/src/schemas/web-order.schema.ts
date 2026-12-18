@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MANUAL_PAYMENT_METHOD } from './payment.schema.js';
 
 export const WEB_ORDER_FULFILLMENT = ['pickup', 'delivery'] as const;
 
@@ -20,6 +21,8 @@ export const createWebOrderSchema = z
     fulfillment: z.enum(WEB_ORDER_FULFILLMENT),
     deliveryAddress: z.string().trim().max(255).optional().nullable(),
     customerNote: z.string().trim().max(255).optional().nullable(),
+    paymentMethod: z.enum(MANUAL_PAYMENT_METHOD).optional().default('cash'),
+    cashPaidWith: z.number().positive().max(10_000_000).optional().nullable(),
     items: z.array(createWebOrderItemSchema).min(1, 'At least one item is required').max(50),
   })
   .superRefine((value, ctx) => {

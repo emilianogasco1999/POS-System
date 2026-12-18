@@ -278,6 +278,7 @@ export default function IncomingOrdersPage() {
                         <WebOrderRow
                           key={order.id}
                           order={order}
+                          showPaymentMethod
                           actions={
                             <div className="flex flex-wrap gap-2">
                               <WhatsAppButton order={order} />
@@ -325,6 +326,7 @@ export default function IncomingOrdersPage() {
                         <WebOrderRow
                           key={order.id}
                           order={order}
+                          showPaymentMethod
                           actions={
                             <div className="flex flex-wrap gap-2">
                               <WhatsAppButton order={order} />
@@ -337,8 +339,12 @@ export default function IncomingOrdersPage() {
                                 size="sm"
                                 disabled={busyId === order.id || !canCharge}
                                 onClick={() => {
-                                  setMethod('cash');
-                                  setCashReceived('');
+                                  setMethod(order.paymentMethod ?? 'cash');
+                                  setCashReceived(
+                                    order.paymentMethod === 'cash' && order.cashPaidWith != null
+                                      ? String(order.cashPaidWith)
+                                      : '',
+                                  );
                                   setChargeTarget(order);
                                 }}
                               >

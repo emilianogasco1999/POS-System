@@ -136,4 +136,35 @@ describe('HU-2.2 public web order', () => {
     expect(blocked.body).toEqual({ error: 'Too many orders. Please try again later.', code: 'RATE_LIMITED' });
     expect((await request(limited).post('/other')).status).toBe(201);
   });
+
+  it('persists chosen payment method and cashPaidWith, and rejects cashPaidWith below total', async () => {
+    const bad = await request(app).post('/api/public/menu/bar-a/orders').send({
+      ...customer,
+      paymentMethod: 'cash',
+      cashPaidWith: 500,
+      items: [{ productId: a.productId, quantity: 2 }],
+    });
+    expect(bad.status).toBe(400);
+
+    const ok = await request(app).post('/api/public/menu/bar-a/orders').send({
+      ...customer,
+      paymentMethod: 'cash',
+      cashPaidWith: 5000,
+      items: [{ productId: a.productId, quantity: 2 }],
+    });
+    expect(ok.status).toBe(201);
+    const saved = await prisma.order.findUniqueOrThrow({ where: { id: ok.body.data.id } });
+    expect(saved.paymentMethod).toBe('cash');
+    expect(Number(saved.cashPaidWith)).toBe(5000);
+
+    const transfer = await request(app).post('/api/public/menu/bar-a/orders').send({
+      ...customer,
+      paymentMethod: 'transfer',
+      items: [{ productId: a.productId, quantity: 1 }],
+    });
+    expect(transfer.status).toBe(201);
+    const savedTransfer = await prisma.order.findUniqueOrThrow({ where: { id: transfer.body.data.id } });
+    expect(savedTransfer.paymentMethod).toBe('transfer');
+    expect(savedTransfer.cashPaidWith).toBeNull();
+  });
 });

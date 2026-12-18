@@ -354,6 +354,8 @@ model Order {
   createdById     Int?             @map("created_by")
   ticketNumber    Int              @map("ticket_number")
   paymentMethod   PaymentMethod    @default(cash) @map("payment_method")
+  /// For web orders paid in cash: how much the customer will hand over so the cashier can prepare change.
+  cashPaidWith    Decimal?         @map("cash_paid_with") @db.Decimal(12, 2)
   totalAmount     Decimal          @map("total_amount") @db.Decimal(12, 2)
   status          OrderStatus      @default(paid)
   cancelledAt     DateTime?        @map("cancelled_at")

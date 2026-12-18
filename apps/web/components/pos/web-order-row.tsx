@@ -1,8 +1,20 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import type { WebOrderHistoryStatus } from '@tano/shared';
-import { Bike, ChevronRight, MapPin, MessageCircle, Pencil, Phone, ShoppingBag } from 'lucide-react';
+import type { PaymentMethod, WebOrderHistoryStatus } from '@tano/shared';
+import {
+  ArrowLeftRight,
+  Banknote,
+  Bike,
+  ChevronRight,
+  CreditCard,
+  MapPin,
+  MessageCircle,
+  Pencil,
+  Phone,
+  QrCode,
+  ShoppingBag,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatARS } from '@/core/store/pos.store';
@@ -22,6 +34,8 @@ export interface WebOrder {
   deliveryAddress: string | null;
   customerNote: string | null;
   cancelReason?: string | null;
+  paymentMethod?: PaymentMethod;
+  cashPaidWith?: string | number | null;
   createdAt: string;
   cashRegister: { id: number; name: string } | null;
   items: Array<{
@@ -52,12 +66,36 @@ const WEB_STATUS_CLASS: Record<WebOrderHistoryStatus, string> = {
   voided: 'bg-secondary text-muted-foreground',
 };
 
+const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  cash: 'Efectivo',
+  transfer: 'Transferencia',
+  card: 'Tarjeta',
+  qr: 'QR',
+  mp_qr: 'QR Mercado Pago',
+};
+
+function PaymentIcon({ method }: { method: PaymentMethod }) {
+  switch (method) {
+    case 'cash':
+      return <Banknote className="h-3 w-3" aria-hidden />;
+    case 'transfer':
+      return <ArrowLeftRight className="h-3 w-3" aria-hidden />;
+    case 'card':
+      return <CreditCard className="h-3 w-3" aria-hidden />;
+    case 'qr':
+    case 'mp_qr':
+      return <QrCode className="h-3 w-3" aria-hidden />;
+  }
+}
+
 interface WebOrderRowProps {
   order: WebOrder;
   /** Buttons on the right (Aceptar, Rechazar, Cobrar). */
   actions?: ReactNode;
   /** Show the date next to the time (history spans several days). */
   showDate?: boolean;
+  /** Show the chosen payment method (and change for cash) on the row. */
+  showPaymentMethod?: boolean;
 }
 
 function summarize(order: WebOrder): string {
@@ -65,13 +103,19 @@ function summarize(order: WebOrder): string {
 }
 
 /** One order per line; the detail (contact, address, notes, items) opens on click. */
-export function WebOrderRow({ order, actions, showDate = false }: WebOrderRowProps) {
+export function WebOrderRow({ order, actions, showDate = false, showPaymentMethod = false }: WebOrderRowProps) {
   const [expanded, setExpanded] = useState(false);
   const created = new Date(order.createdAt);
   const time = created.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
   const date = created.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
   const isDelivery = order.fulfillment === 'delivery';
   const TypeIcon = isDelivery ? Bike : ShoppingBag;
+  const totalAmount = Number(order.totalAmount);
+  const cashPaidWith = order.cashPaidWith != null ? Number(order.cashPaidWith) : null;
+  const cashChange =
+    order.paymentMethod === 'cash' && cashPaidWith !== null && cashPaidWith >= totalAmount
+      ? cashPaidWith - totalAmount
+      : null;
 
   return (
     <li className="rounded-xl border border-border bg-card">
@@ -106,6 +150,15 @@ export function WebOrderRow({ order, actions, showDate = false }: WebOrderRowPro
               {WEB_STATUS_LABEL[order.webStatus]}
             </Badge>
           )}
+          {showPaymentMethod && order.paymentMethod && (
+            <Badge variant="outline" className="gap-1">
+              <PaymentIcon method={order.paymentMethod} />
+              <span>{PAYMENT_METHOD_LABEL[order.paymentMethod]}</span>
+              {cashChange !== null && cashChange > 0 && (
+                <span className="text-muted-foreground">· vuelto {formatARS(cashChange)}</span>
+              )}
+            </Badge>
+          )}
           <span className="min-w-20 text-right text-sm font-semibold tabular-nums">{formatARS(Number(order.totalAmount))}</span>
           {actions}
         </div>
@@ -125,6 +178,18 @@ export function WebOrderRow({ order, actions, showDate = false }: WebOrderRowPro
               </span>
             )}
             {order.cashRegister && <span>Caja: {order.cashRegister.name}</span>}
+            {order.paymentMethod && (
+              <span>
+                Pago: {PAYMENT_METHOD_LABEL[order.paymentMethod]}
+                {cashPaidWith !== null && order.paymentMethod === 'cash' && (
+                  <>
+                    {' '}
+                    (abona con {formatARS(cashPaidWith)}
+                    {cashChange !== null && cashChange > 0 ? ` · vuelto ${formatARS(cashChange)}` : ''})
+                  </>
+                )}
+              </span>
+            )}
           </div>
           <ul className="space-y-1">
             {order.items.map((item) => (

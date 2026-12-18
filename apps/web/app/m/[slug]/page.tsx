@@ -4,8 +4,9 @@ import { MenuRow } from '@/components/menu/menu-row';
 import { API_BASE_URL } from '@/core/api/base-url';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { createWebOrderSchema } from '@tano/shared';
+import { createWebOrderSchema, type ManualPaymentMethod } from '@tano/shared';
 import { formatARS } from '@/core/store/pos.store';
+import { cn } from '@/lib/utils';
 
 interface PublicProduct {
   id: number;
@@ -35,6 +36,13 @@ interface CartLine {
 }
 
 type Fulfillment = 'pickup' | 'delivery';
+
+const CHECKOUT_PAYMENT_METHODS: ReadonlyArray<{ id: ManualPaymentMethod; label: string }> = [
+  { id: 'cash', label: 'Efectivo' },
+  { id: 'transfer', label: 'Transferencia' },
+  { id: 'qr', label: 'QR' },
+  { id: 'card', label: 'Tarjeta' },
+];
 
 interface Confirmation {
   ticketNumber: number;
@@ -233,20 +241,35 @@ function CheckoutSheet({ slug, cart, total, onQuantity, onNote, onClose, onPlace
   const [customerPhone, setCustomerPhone] = useState('');
   const [fulfillment, setFulfillment] = useState<Fulfillment>('pickup');
   const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<ManualPaymentMethod>('cash');
+  const [cashPaidWith, setCashPaidWith] = useState('');
   const [customerNote, setCustomerNote] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const parsedCashPaidWith = cashPaidWith.trim() !== '' ? Number.parseFloat(cashPaidWith) : null;
+  const validCashPaidWith =
+    paymentMethod === 'cash' && parsedCashPaidWith !== null && Number.isFinite(parsedCashPaidWith) && parsedCashPaidWith >= total;
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (submitting) return;
     setSubmitError(null);
 
+    if (paymentMethod === 'cash' && parsedCashPaidWith !== null) {
+      if (!Number.isFinite(parsedCashPaidWith) || parsedCashPaidWith < total) {
+        setErrors({ cashPaidWith: `Ingresá un monto igual o mayor a ${formatARS(total)}` });
+        return;
+      }
+    }
+
     const payload = {
       customerName,
       customerPhone,
       fulfillment,
+      paymentMethod,
+      ...(paymentMethod === 'cash' && parsedCashPaidWith !== null ? { cashPaidWith: parsedCashPaidWith } : {}),
       ...(fulfillment === 'delivery' && { deliveryAddress }),
       ...(customerNote.trim() && { customerNote }),
       items: cart.map((l) => ({
@@ -406,6 +429,55 @@ function CheckoutSheet({ slug, cart, total, onQuantity, onNote, onClose, onPlace
                 autoComplete="street-address"
                 className={inputClass}
               />
+            </Field>
+          )}
+          <fieldset className="space-y-1.5">
+            <legend className="text-xs font-medium text-muted-foreground">¿Cómo vas a pagar?</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {CHECKOUT_PAYMENT_METHODS.map((option) => (
+                <label
+                  key={option.id}
+                  className={cn(
+                    'cursor-pointer rounded-lg border px-3 py-2 text-center text-sm font-medium transition-colors',
+                    paymentMethod === option.id
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border hover:bg-secondary/60',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value={option.id}
+                    checked={paymentMethod === option.id}
+                    onChange={() => {
+                      setPaymentMethod(option.id);
+                      if (option.id !== 'cash') setCashPaidWith('');
+                    }}
+                    className="sr-only"
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {paymentMethod === 'cash' && (
+            <Field label="¿Con cuánto abonás? (opcional, para calcular el vuelto)" error={errors.cashPaidWith}>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                value={cashPaidWith}
+                onChange={(e) => setCashPaidWith(e.target.value)}
+                placeholder={`Ej: ${Math.ceil(total / 1000) * 1000 || 1000}`}
+                className={inputClass}
+              />
+              {validCashPaidWith && parsedCashPaidWith !== null && (
+                <span className="block text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                  {parsedCashPaidWith === total
+                    ? 'Abonás el importe justo'
+                    : `Vuelto a preparar: ${formatARS(parsedCashPaidWith - total)}`}
+                </span>
+              )}
             </Field>
           )}
           <Field label="Nota del pedido (opcional)" error={errors.customerNote}>

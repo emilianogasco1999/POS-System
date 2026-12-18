@@ -138,6 +138,11 @@ publicRouter.post('/menu/:slug/orders', publicOrderLimiter, validateRequest(crea
   const createOrder = () =>
     prisma.$transaction(async (tx) => {
       const { data: itemsData, totalAmount } = await buildOrderItems(tx, tenant.id, input.items);
+      const cashPaidWith =
+        input.paymentMethod === 'cash' && input.cashPaidWith != null ? input.cashPaidWith : null;
+      if (cashPaidWith !== null && cashPaidWith < Number(totalAmount)) {
+        throw new AppError(400, 'El monto en efectivo debe cubrir el total del pedido');
+      }
       const ticketNumber = await nextTicketNumber(tx, tenant.id);
       return tx.order.create({
         data: {
@@ -145,6 +150,8 @@ publicRouter.post('/menu/:slug/orders', publicOrderLimiter, validateRequest(crea
           ticketNumber,
           channel: 'web',
           status: 'pending',
+          paymentMethod: input.paymentMethod,
+          cashPaidWith,
           totalAmount,
           fulfillment: input.fulfillment,
           customerName: input.customerName,
@@ -181,6 +188,8 @@ publicRouter.post('/menu/:slug/orders', publicOrderLimiter, validateRequest(crea
     customerName: input.customerName,
     customerPhone: input.customerPhone,
     customerNote: order.customerNote,
+    paymentMethod: input.paymentMethod,
+    cashPaidWith: order.cashPaidWith != null ? Number(order.cashPaidWith) : null,
   });
 
   res.status(201).json({

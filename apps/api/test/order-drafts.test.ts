@@ -180,4 +180,24 @@ describe('S3 charging waits for the confirmation', () => {
     const rows = await prisma.orderItem.findMany({ where: { tenantId: a.tenantId } });
     expect(rows.every((r) => r.prepStatus === 'draft' && r.addedById === a.profileId)).toBe(true);
   });
+
+  it('the generic charge endpoint refuses drafts added after the register was assigned', async () => {
+    const { agent, order } = await openWithDraft();
+    await agent.post(`/api/tables/orders/${order.id}/send`);
+    await openShiftFor(a);
+    const assigned = await agent
+      .post(`/api/tables/orders/${order.id}/assign-register`)
+      .send({ cashRegisterId: a.cashRegisterId });
+    expect(assigned.status).toBe(200);
+    const added = await agent.post(`/api/orders/${order.id}/items`).send({ items: [line()] });
+    expect(added.status).toBe(201);
+
+    const blocked = await agent.post(`/api/orders/${order.id}/charge`).send({ paymentMethod: 'cash' });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.code).toBe('UNSENT_ITEMS');
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe('open');
+
+    await agent.post(`/api/tables/orders/${order.id}/send`);
+    expect((await agent.post(`/api/orders/${order.id}/charge`).send({ paymentMethod: 'cash' })).status).toBe(200);
+  });
 });

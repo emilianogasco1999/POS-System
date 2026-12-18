@@ -7,7 +7,7 @@ import { prisma } from '../src/infrastructure/database/prisma.client.js';
 import { setPaymentGatewayForTests } from '../src/infrastructure/payment-gateway-registry.js';
 import { FakePaymentGateway } from './fakes/fake-payment-gateway.js';
 import { businessDayOf } from '../src/domain/business-day.js';
-import { createTenant, loginOperator, resetDatabase, type TenantFixture } from './helpers.js';
+import { createTable, createTenant, loginOperator, makePremium, resetDatabase, type TenantFixture } from './helpers.js';
 
 const app = createApp();
 const TOKEN = 'APP_USR-valid-token-0001-1234';
@@ -478,5 +478,25 @@ describe('review corrections: money safety', () => {
     gateway.setOrderStatus(mpOrderId, 'processed', 'PAY-1');
     const res = await agent.get(`/api/payments/${paymentId}`);
     expect(res.body.data).toMatchObject({ status: 'approved', needsReview: false });
+  });
+});
+
+describe('drafts block the Mercado Pago QR', () => {
+  it('refuses to create a QR while the table order has unsent items, and no gateway order is made', async () => {
+    await makePremium(a.tenantId);
+    const agent = await loginOperator(app, a);
+    const table = await createTable(a.tenantId, 'Mesa 1');
+    const opened = await agent
+      .post(`/api/tables/${table.id}/open`)
+      .send({ items: [{ productId: a.productId, quantity: 1 }] });
+    const orderId = opened.body.data.id as number;
+    await agent.post(`/api/tables/orders/${orderId}/send`);
+    await agent.post(`/api/tables/orders/${orderId}/assign-register`).send({ cashRegisterId: a.cashRegisterId });
+    await agent.post(`/api/orders/${orderId}/items`).send({ items: [{ productId: a.productId, quantity: 1 }] });
+
+    const res = await agent.post(`/api/orders/${orderId}/mp-qr`).send();
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('UNSENT_ITEMS');
+    expect(await prisma.payment.count({ where: { orderId } })).toBe(0);
   });
 });

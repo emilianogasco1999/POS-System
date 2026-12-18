@@ -30,6 +30,7 @@ import { useWaiterAlertsStore } from '@/core/store/waiter-alerts.store';
 import { ShiftEndReminder } from '@/components/layout/shift-end-reminder';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
+import { canAccessCaja, homeRouteFor } from '@/core/access/caja';
 import { hasPermission, usePosStore, type ActiveProfile, type ActiveTenant } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
 
@@ -50,11 +51,13 @@ const NAV_ITEMS: Array<{
   group: NavGroup;
   premium?: boolean;
   permission?: Permission;
+  /** Custom rule instead of a single permission. A page behind it is also blocked when opened by URL. */
+  access?: (profile: ActiveProfile | null) => boolean;
 }> = [
-  { href: '/pos', label: 'Caja', icon: Store, group: 'Operación', permission: 'orders.create' },
+  { href: '/pos', label: 'Caja', icon: Store, group: 'Operación', access: canAccessCaja },
   { href: '/incoming', label: 'Pedidos web', icon: Inbox, group: 'Operación', permission: 'web_orders.view' },
   { href: '/cash-shifts', label: 'Turnos', icon: ClipboardList, group: 'Operación', permission: 'cash.view_expected' },
-  { href: '/cash-registers', label: 'Cajas', icon: Armchair, group: 'Operación' },
+  { href: '/cash-registers', label: 'Cajas', icon: Armchair, group: 'Operación', access: canAccessCaja },
   { href: '/products', label: 'Productos', icon: CupSoda, group: 'Catálogo', permission: 'catalog.edit' },
   { href: '/reports', label: 'Reportes', icon: BarChart3, group: 'Gestión', permission: 'reports.daily' },
   { href: '/roles', label: 'Equipo y roles', icon: ShieldCheck, group: 'Gestión', permission: 'settings.roles' },
@@ -84,7 +87,9 @@ function ShellNav({
   onLogout: () => void;
   onClose?: () => void;
 }) {
-  const visible = NAV_ITEMS.filter((item) => !item.permission || hasPermission(profile, item.permission));
+  const visible = NAV_ITEMS.filter((item) =>
+    item.access ? item.access(profile) : !item.permission || hasPermission(profile, item.permission),
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -169,6 +174,21 @@ function ShellNav({
           <LogOut strokeWidth={1.5} />
         </Button>
       </div>
+    </div>
+  );
+}
+
+function AccessDenied({ label, homeHref }: { label: string; homeHref: string }) {
+  return (
+    <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-4 p-6 pt-16 text-center">
+      <div className="flex size-14 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
+        <Lock className="size-6" strokeWidth={1.5} />
+      </div>
+      <h2 className="text-xl font-semibold">No tenés acceso a {label}</h2>
+      <p className="text-sm text-muted-foreground">Tu rol no incluye este permiso. Pedile acceso a un administrador.</p>
+      <Link href={homeHref}>
+        <Button type="button">Ir a mi pantalla</Button>
+      </Link>
     </div>
   );
 }
@@ -285,6 +305,10 @@ export function PosShell({
     router.push('/login');
   };
 
+  // Pages behind a custom access rule (Caja) are blocked here too, not only hidden from the menu.
+  const guarded = NAV_ITEMS.find((item) => item.access && item.href === pathname);
+  const blocked = guarded?.access && profile !== null && !guarded.access(profile);
+
   const nav = (extra: { onNavigate?: () => void; onClose?: () => void }) => (
     <ShellNav
       profile={profile}
@@ -347,7 +371,9 @@ export function PosShell({
         <NewWebOrderAlert count={newWebOrders} onDismiss={() => setNewWebOrders(0)} />
         <WaiterReadyAlert />
 
-        <main className={cn('flex-1', fixedHeight && 'min-h-0 overflow-hidden')}>{children}</main>
+        <main className={cn('flex-1', fixedHeight && 'min-h-0 overflow-hidden')}>
+          {blocked ? <AccessDenied label={guarded.label} homeHref={homeRouteFor(profile)} /> : children}
+        </main>
       </div>
 
       {/* Drawer (mobile and tablet) */}

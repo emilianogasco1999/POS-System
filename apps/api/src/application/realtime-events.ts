@@ -5,22 +5,16 @@ import type { Permission } from '@tano/shared';
  * browser reacts by refetching through the regular endpoints, so what each operator may see stays decided
  * there. A hint is delivered only to operators holding at least one permission of its audience.
  */
-export type HintType =
-  | 'items-ready'
-  | 'kds-changed'
-  | 'tables-changed'
-  | 'payment-confirmed'
-  | 'order-voided'
-  | 'shift-closed';
-
-export const HINT_TYPES: readonly HintType[] = [
+export const HINT_TYPES = [
   'items-ready',
   'kds-changed',
   'tables-changed',
   'payment-confirmed',
   'order-voided',
   'shift-closed',
-];
+] as const;
+
+export type HintType = (typeof HINT_TYPES)[number];
 
 export const KDS_AUDIENCE: readonly Permission[] = ['kds.bar', 'kds.kitchen'];
 export const TABLES_AUDIENCE: readonly Permission[] = ['tables.open', 'tables.move', 'tables.split', 'tables.charge'];

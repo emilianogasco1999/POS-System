@@ -15,6 +15,8 @@ export function closeEventStreams(sessionId: number): void {
 
 /** Keeps proxies (Traefik, load balancers) from closing an idle stream. */
 const HEARTBEAT_MS = 25_000;
+/** Streams one session may keep open (a few tabs); beyond that the oldest ends, so a runaway client cannot pile them up. */
+const MAX_STREAMS_PER_SESSION = 5;
 /** How long the browser waits before reconnecting after the stream drops. */
 const RETRY_MS = 5_000;
 
@@ -59,6 +61,10 @@ eventsRouter.get('/', (req, res) => {
   const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
 
   const sessionStreams = streamsBySession.get(req.sessionId) ?? new Set<Response>();
+  // Sets iterate in insertion order: the first ones are the oldest.
+  for (const oldest of [...sessionStreams].slice(0, Math.max(0, sessionStreams.size + 1 - MAX_STREAMS_PER_SESSION))) {
+    oldest.end();
+  }
   sessionStreams.add(res);
   streamsBySession.set(req.sessionId, sessionStreams);
 

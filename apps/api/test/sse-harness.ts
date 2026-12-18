@@ -50,12 +50,18 @@ export async function openStream(base: string, cookie: string | null, aborts: Ab
   let buffer = '';
   const reader = res.body?.getReader();
   const decoder = new TextDecoder();
+  // One read stays pending across calls: a timed-out call must not leave an orphan read that swallows the next chunk.
+  let pending: Promise<ReadableStreamReadResult<Uint8Array>> | null = null;
   const read = async (until: (text: string) => boolean, ms = 3000) => {
     const deadline = Date.now() + ms;
     while (!until(buffer)) {
       if (!reader || Date.now() > deadline) throw new Error(`timeout; got: ${JSON.stringify(buffer)}`);
-      const chunk = await Promise.race([reader.read(), new Promise<null>((r) => setTimeout(() => r(null), 200))]);
-      if (chunk && !chunk.done) buffer += decoder.decode(chunk.value);
+      pending ??= reader.read();
+      const chunk = await Promise.race([pending, new Promise<null>((r) => setTimeout(() => r(null), 200))]);
+      if (chunk) {
+        pending = null;
+        if (!chunk.done) buffer += decoder.decode(chunk.value);
+      }
     }
     return buffer;
   };
@@ -64,7 +70,9 @@ export async function openStream(base: string, cookie: string | null, aborts: Ab
     Promise.race([
       (async () => {
         for (;;) {
-          const chunk = await reader!.read();
+          pending ??= reader!.read();
+          const chunk = await pending;
+          pending = null;
           if (chunk.done) return 'closed';
         }
       })(),

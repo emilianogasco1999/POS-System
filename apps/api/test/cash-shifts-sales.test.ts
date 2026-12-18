@@ -175,3 +175,50 @@ describe('S2 the sales of one shift', () => {
     expect((await agent.get(`/api/cash-shifts/${shiftB}/orders`)).status).toBe(403);
   });
 });
+
+describe('S3 each sale of a shift says where it was made', () => {
+  it('returns the origin per order and the totals per origin of the paid ones', async () => {
+    const agent = await loginOperator(app, a);
+    const shift = await openShift(agent);
+    const table = await prisma.table.create({ data: { tenantId: a.tenantId, name: 'Mesa 4', area: 'Salón' } });
+    const make = (data: Record<string, unknown>) => ({
+      tenantId: a.tenantId,
+      cashRegisterId: a.cashRegisterId,
+      cashShiftId: shift,
+      createdById: a.profileId,
+      paymentMethod: 'card' as const,
+      status: 'paid' as const,
+      ...data,
+    });
+    await prisma.order.createMany({
+      data: [
+        make({ ticketNumber: 7001, totalAmount: 1000, tableId: table.id }),
+        make({ ticketNumber: 7002, totalAmount: 500, tableId: table.id }),
+        make({ ticketNumber: 7003, totalAmount: 300, accountName: 'Barra - Juan' }),
+        make({ ticketNumber: 7004, totalAmount: 200 }),
+        make({ ticketNumber: 7005, totalAmount: 700, channel: 'web', fulfillment: 'delivery' }),
+        make({ ticketNumber: 7006, totalAmount: 400, channel: 'web', fulfillment: 'pickup' }),
+        make({ ticketNumber: 7007, totalAmount: 900, tableId: table.id, status: 'cancelled' }),
+      ],
+    });
+
+    const res = await agent.get(`/api/cash-shifts/${shift}/orders`);
+    expect(res.status).toBe(200);
+    const byTicket = Object.fromEntries(res.body.data.orders.map((o: any) => [o.ticketNumber, o]));
+    expect(byTicket[7001]).toMatchObject({ origin: 'table', tableName: 'Mesa 4', tableArea: 'Salón' });
+    expect(byTicket[7003]).toMatchObject({ origin: 'account', accountName: 'Barra - Juan' });
+    expect(byTicket[7004].origin).toBe('counter');
+    expect(byTicket[7005].origin).toBe('delivery');
+    expect(byTicket[7006].origin).toBe('pickup');
+    expect(byTicket[7007].origin).toBe('table');
+
+    // Totals count paid sales only (the cancelled one is excluded) and cover the whole shift.
+    expect(res.body.data.byOrigin).toEqual([
+      { origin: 'table', ordersCount: 2, total: 1500 },
+      { origin: 'account', ordersCount: 1, total: 300 },
+      { origin: 'counter', ordersCount: 1, total: 200 },
+      { origin: 'pickup', ordersCount: 1, total: 400 },
+      { origin: 'delivery', ordersCount: 1, total: 700 },
+    ]);
+  });
+});

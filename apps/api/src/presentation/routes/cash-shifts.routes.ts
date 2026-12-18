@@ -1,6 +1,8 @@
 import { Router, type Router as ExpressRouter } from 'express';
 import type { Prisma } from '@prisma/client';
 import {
+  ORDER_ORIGINS,
+  orderOrigin,
   closeCashShiftSchema,
   createCashMovementSchema,
   listCashShiftsQuerySchema,
@@ -244,7 +246,7 @@ cashShiftsRouter.get(
       where: { tenantId: req.tenantId, cashShiftId: id, ...(cashHidden ? { NOT: cashMoney } : {}) },
       include: {
         createdBy: { select: { id: true, name: true } },
-        table: { select: { name: true } },
+        table: { select: { name: true, area: true } },
         items: { orderBy: { id: 'asc' } },
         splits: { orderBy: { partNumber: 'asc' } },
       },
@@ -255,10 +257,28 @@ cashShiftsRouter.get(
     const truncated = orders.length > ORDERS_LIMIT;
     if (truncated) orders.length = ORDERS_LIMIT;
 
+    // Totals per origin cover the whole shift (not just the listed page), paid sales only.
+    const paid = await prisma.order.findMany({
+      where: { tenantId: req.tenantId, cashShiftId: id, status: 'paid', ...(cashHidden ? { NOT: cashMoney } : {}) },
+      select: { channel: true, fulfillment: true, tableId: true, accountName: true, totalAmount: true },
+    });
+    const totals = new Map<string, { ordersCount: number; total: number }>();
+    for (const order of paid) {
+      const entry = totals.get(orderOrigin(order)) ?? { ordersCount: 0, total: 0 };
+      entry.ordersCount += 1;
+      entry.total += Number(order.totalAmount);
+      totals.set(orderOrigin(order), entry);
+    }
+    const byOrigin = ORDER_ORIGINS.filter((origin) => totals.has(origin)).map((origin) => ({
+      origin,
+      ...totals.get(origin)!,
+    }));
+
     res.json({
       data: {
         cashHidden,
         truncated,
+        byOrigin,
         orders: orders.map((order) => ({
           id: order.id,
           ticketNumber: order.ticketNumber,
@@ -268,7 +288,9 @@ cashShiftsRouter.get(
           totalAmount: Number(order.totalAmount),
           createdAt: order.createdAt,
           createdBy: order.createdBy,
+          origin: orderOrigin(order),
           tableName: order.table?.name ?? null,
+          tableArea: order.table?.area ?? null,
           accountName: order.accountName,
           items: order.items.map((item) => ({
             id: item.id,

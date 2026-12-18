@@ -1,4 +1,4 @@
-import type { PaymentMethod } from '@tano/shared';
+import { ORDER_ORIGINS, type OrderOrigin, type PaymentMethod } from '@tano/shared';
 
 export interface ReportOrderItemInput {
   productId: number;
@@ -27,6 +27,8 @@ export interface ReportOrderInput {
    * only add money to the totals.
    */
   completed?: boolean;
+  /** Where it was sold; an order without one counts as a counter sale. */
+  origin?: OrderOrigin;
   items: readonly ReportOrderItemInput[];
 }
 
@@ -42,6 +44,8 @@ export interface DailyReportSummary {
   ordersCount: number;
   averageTicket: number;
   byPaymentMethod: Record<PaymentMethod, number>;
+  /** Money and completed orders per sale origin (every origin is present, zero when unused). */
+  byOrigin: Record<OrderOrigin, { ordersCount: number; total: number }>;
   topProducts: TopProductEntry[];
 }
 
@@ -54,24 +58,31 @@ export function buildDailyReport(orders: readonly ReportOrderInput[]): DailyRepo
     qr: 0,
     mp_qr: 0,
   };
+  const byOrigin = Object.fromEntries(
+    ORDER_ORIGINS.map((origin) => [origin, { ordersCount: 0, total: 0 }]),
+  ) as DailyReportSummary['byOrigin'];
   const productMap = new Map<number, TopProductEntry>();
 
   let totalSales = 0;
   let ordersCount = 0;
   for (const order of orders) {
+    const origin = byOrigin[order.origin ?? 'counter'];
     if (order.splits && order.splits.length > 0) {
       for (const part of order.splits) {
         totalSales += Number(part.amount);
+        origin.total += Number(part.amount);
         if (part.paymentMethod) byPaymentMethod[part.paymentMethod] += Number(part.amount);
       }
     } else {
       const amount = Number(order.totalAmount);
       totalSales += amount;
+      origin.total += amount;
       byPaymentMethod[order.paymentMethod] += amount;
     }
 
     if (order.completed === false) continue;
     ordersCount += 1;
+    origin.ordersCount += 1;
     for (const item of order.items) {
       const existing = productMap.get(item.productId);
       const revenue = Number(item.subtotal);
@@ -99,6 +110,7 @@ export function buildDailyReport(orders: readonly ReportOrderInput[]): DailyRepo
     ordersCount,
     averageTicket,
     byPaymentMethod,
+    byOrigin,
     topProducts,
   };
 }

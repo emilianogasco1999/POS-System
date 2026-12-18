@@ -1,4 +1,4 @@
-import type { PaymentMethod } from '@tano/shared';
+import type { OrderOrigin, PaymentMethod } from '@tano/shared';
 import { apiClient } from '@/core/api/api.client';
 
 export interface ShiftRow {
@@ -29,7 +29,9 @@ export interface ShiftOrder {
   totalAmount: number;
   createdAt: string;
   createdBy: { id: number; name: string } | null;
+  origin: OrderOrigin;
   tableName: string | null;
+  tableArea: string | null;
   accountName: string | null;
   items: Array<{ id: number; productName: string; quantity: number; subtotal: number; note: string | null }>;
   splits: Array<{ partNumber: number; amount: number; status: 'pending' | 'paid'; paymentMethod: PaymentMethod | null }>;
@@ -82,6 +84,8 @@ export interface ShiftOrders {
   cashHidden: boolean;
   /** true when the shift has more orders than the list returns (the oldest are cut). */
   truncated: boolean;
+  /** Paid sales per origin over the whole shift, in display order (only origins that sold). */
+  byOrigin: Array<{ origin: OrderOrigin; ordersCount: number; total: number }>;
   orders: ShiftOrder[];
 }
 

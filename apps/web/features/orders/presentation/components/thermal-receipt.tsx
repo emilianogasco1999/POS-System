@@ -13,6 +13,12 @@ export interface PrintableOrder {
   createdAt: string;
   cashRegister?: { name: string };
   createdBy?: { name: string };
+  /** Where it was sold (present on orders loaded from the API). */
+  channel?: 'pos' | 'web';
+  fulfillment?: 'pickup' | 'delivery' | null;
+  tableId?: number | null;
+  accountName?: string | null;
+  table?: { name: string } | null;
   items: Array<{
     id: number;
     productNameSnapshot: string;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { PAYMENT_METHOD, type PaymentMethod } from '@tano/shared';
+import { ORDER_ORIGINS, ORDER_ORIGIN_LABELS, PAYMENT_METHOD, type OrderOrigin, type PaymentMethod } from '@tano/shared';
 import { BarChart3, Lock, Receipt, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { PosShell } from '@/components/layout/pos-shell';
@@ -16,6 +16,7 @@ interface DailyReportData {
   ordersCount: number;
   averageTicket: number;
   byPaymentMethod: Record<PaymentMethod, number>;
+  byOrigin: Record<OrderOrigin, { ordersCount: number; total: number }>;
   topProducts: Array<{
     productId: number;
     productName: string;
@@ -166,6 +167,27 @@ export default function ReportsPage() {
                     <p className="text-xs text-muted-foreground">{METHOD_LABELS[method]}</p>
                     <p className="mt-1 text-base font-semibold tabular-nums">
                       {formatARS(report?.byPaymentMethod[method] ?? 0)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="rounded-xl border border-border bg-card p-5">
+              <h2 className="mb-3 text-base font-semibold">Ventas por origen</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {ORDER_ORIGINS.filter(
+                  // Web without pickup/delivery only exists for old orders: show it just when it sold.
+                  (origin) => origin !== 'web' || (report?.byOrigin.web.total ?? 0) > 0,
+                ).map((origin) => (
+                  <div key={origin} className="rounded-xl border border-border bg-background p-3.5">
+                    <p className="text-xs text-muted-foreground">{ORDER_ORIGIN_LABELS[origin]}</p>
+                    <p className="mt-1 text-base font-semibold tabular-nums">
+                      {formatARS(report?.byOrigin[origin].total ?? 0)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {report?.byOrigin[origin].ordersCount ?? 0}{' '}
+                      {(report?.byOrigin[origin].ordersCount ?? 0) === 1 ? 'venta' : 'ventas'}
                     </p>
                   </div>
                 ))}

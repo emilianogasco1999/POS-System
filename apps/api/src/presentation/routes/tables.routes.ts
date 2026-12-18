@@ -10,6 +10,7 @@ import {
   splitOrderSchema,
   updateDraftItemSchema,
   updateTableSchema,
+  type SplitOrderInput,
   type TableConfigEntry,
   type TableMap,
   type WaiterAlert,
@@ -26,7 +27,12 @@ import {
   tableOrderScope,
   updateDraftItemQuantity,
 } from '../../application/table-orders.js';
-import { chargeSplitPart, splitTableOrder, undoTableSplit } from '../../application/table-splits.js';
+import {
+  chargeSplitPart,
+  splitTableOrder,
+  splitTableOrderByPerson,
+  undoTableSplit,
+} from '../../application/table-splits.js';
 import { PaymentAlreadyApprovedError, toPaymentView } from '../../application/qr-payments.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
@@ -488,8 +494,12 @@ tablesRouter.post(
   validateRequest(splitOrderSchema),
   async (req, res) => {
     const orderId = parseId(req.params.orderId, 'order ID');
-    const { parts } = req.body as { parts: number };
-    res.json({ data: await splitTableOrder({ tenantId: req.tenantId, orderId, parts }) });
+    const body = req.body as SplitOrderInput;
+    const data =
+      body.mode === 'by_person'
+        ? await splitTableOrderByPerson({ tenantId: req.tenantId, orderId, people: body.people })
+        : await splitTableOrder({ tenantId: req.tenantId, orderId, parts: body.parts });
+    res.json({ data });
   },
 );
 

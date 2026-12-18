@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { splitAmounts } from '../src/application/table-splits.js';
+import { computePersonSplits, splitAmounts } from '../src/application/table-splits.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
 import {
   createTable,
@@ -345,5 +345,167 @@ describe('S2 partially paid bills do not block the shift and are reported by par
     expect(report.averageTicket).toBe(3000);
     expect(report.byPaymentMethod).toMatchObject({ cash: 2000, card: 1000 });
     expect(report.topProducts[0]).toMatchObject({ quantity: 3, revenue: 3000 });
+  });
+});
+
+describe('computePersonSplits', () => {
+  it('calculates exact amounts including partial quantities and preserves total cents', () => {
+    const splits = computePersonSplits(
+      [
+        { id: 1, quantity: 3, subtotal: 100 },
+        { id: 2, quantity: 1, subtotal: 500 },
+      ],
+      [
+        { label: 'Persona 1', items: [{ itemId: 1, quantity: 1 }, { itemId: 2, quantity: 1 }] },
+        { label: 'Persona 2', items: [{ itemId: 1, quantity: 2 }] },
+      ],
+    );
+    expect(splits).toEqual([
+      {
+        label: 'Persona 1',
+        amount: 533.33,
+        items: [{ orderItemId: 1, quantity: 1, shareDen: 1 }, { orderItemId: 2, quantity: 1, shareDen: 1 }],
+      },
+      {
+        label: 'Persona 2',
+        amount: 66.67,
+        items: [{ orderItemId: 1, quantity: 2, shareDen: 1 }],
+      },
+    ]);
+    expect(Math.round((splits[0]!.amount + splits[1]!.amount) * 100)).toBe(60000);
+  });
+
+  it('supports shared items (e.g. pizza / 2, coca / 2, beer for one) and thirds without cent drift', () => {
+    // 1 pizza ($10000) shared in 2, 1 coca ($4000) shared in 2, 1 beer ($3000) for Persona 1
+    const splits = computePersonSplits(
+      [
+        { id: 1, quantity: 1, subtotal: 10000 },
+        { id: 2, quantity: 1, subtotal: 4000 },
+        { id: 3, quantity: 1, subtotal: 3000 },
+      ],
+      [
+        {
+          label: 'Persona 1',
+          items: [
+            { itemId: 1, quantity: 1, shareDen: 2 },
+            { itemId: 2, quantity: 1, shareDen: 2 },
+            { itemId: 3, quantity: 1, shareDen: 1 },
+          ],
+        },
+        {
+          label: 'Persona 2',
+          items: [
+            { itemId: 1, quantity: 1, shareDen: 2 },
+            { itemId: 2, quantity: 1, shareDen: 2 },
+          ],
+        },
+      ],
+    );
+    expect(splits[0]!.amount).toBe(10000);
+    expect(splits[1]!.amount).toBe(7000);
+
+    // 1 item ($100) shared in 3 -> 33.33 + 33.33 + 33.34 = 100.00
+    const thirds = computePersonSplits(
+      [{ id: 1, quantity: 1, subtotal: 100 }],
+      [
+        { items: [{ itemId: 1, quantity: 1, shareDen: 3 }] },
+        { items: [{ itemId: 1, quantity: 1, shareDen: 3 }] },
+        { items: [{ itemId: 1, quantity: 1, shareDen: 3 }] },
+      ],
+    );
+    expect(thirds.map((s) => s.amount)).toEqual([33.33, 33.33, 33.34]);
+  });
+
+  it('rejects unassigned or over-assigned items', () => {
+    expect(() =>
+      computePersonSplits(
+        [{ id: 1, quantity: 3, subtotal: 3000 }],
+        [
+          { items: [{ itemId: 1, quantity: 1 }] },
+          { items: [{ itemId: 1, quantity: 1 }] },
+        ],
+      ),
+    ).toThrow(/sin asignar/i);
+
+    expect(() =>
+      computePersonSplits(
+        [{ id: 1, quantity: 2, subtotal: 2000 }],
+        [
+          { items: [{ itemId: 1, quantity: 2 }] },
+          { items: [{ itemId: 1, quantity: 1 }] },
+        ],
+      ),
+    ).toThrow(/supera/i);
+  });
+});
+
+describe('T-10 split the bill by person (by item)', () => {
+  it('splits by person with partial quantities, charges each independently, and frees the table only when all are paid', async () => {
+    const agent = await loginOperator(app, a);
+    await openShiftFor(a);
+    const { table, order } = await openTable(agent, 'Mesa 10', 3);
+    const fullOrder = (await agent.get(`/api/tables/orders/${order.id}`)).body.data as {
+      items: Array<{ id: number; quantity: number }>;
+    };
+    const itemId = fullOrder.items[0]!.id;
+
+    const splitRes = await agent.post(`/api/tables/orders/${order.id}/split`).send({
+      mode: 'by_person',
+      people: [
+        { label: 'Persona 1', items: [{ itemId, quantity: 1 }] },
+        { label: 'Persona 2', items: [{ itemId, quantity: 2 }] },
+      ],
+    });
+    expect(splitRes.status).toBe(200);
+    expect(splitRes.body.data.splits).toHaveLength(2);
+    expect(splitRes.body.data.splits[0]).toMatchObject({
+      partNumber: 1,
+      label: 'Persona 1',
+      status: 'pending',
+      items: [{ orderItemId: itemId, quantity: 1 }],
+    });
+    expect(Number(splitRes.body.data.splits[0].amount)).toBe(1000);
+    expect(Number(splitRes.body.data.splits[1].amount)).toBe(2000);
+
+    // Charge Persona 1 with cash -> table stays occupied
+    const first = await charge(agent, order.id, 1, { paymentMethod: 'cash', cashReceived: 1000 });
+    expect(first.status).toBe(200);
+    expect(first.body.data.status).toBe('open');
+
+    const mapAfterFirst = (await agent.get('/api/tables')).body.data as {
+      tables: Array<{ id: number; status: string }>;
+    };
+    expect(mapAfterFirst.tables.find((t) => t.id === table.id)?.status).toBe('occupied');
+
+    // Cannot undo or re-split once Persona 1 is paid
+    expect((await agent.delete(`/api/tables/orders/${order.id}/split`)).status).toBe(409);
+
+    // Charge Persona 2 with card -> order becomes paid and table becomes free
+    const second = await charge(agent, order.id, 2, { paymentMethod: 'card' });
+    expect(second.status).toBe(200);
+    expect(second.body.data.status).toBe('paid');
+
+    const mapAfterSecond = (await agent.get('/api/tables')).body.data as {
+      tables: Array<{ id: number; status: string }>;
+    };
+    expect(mapAfterSecond.tables.find((t) => t.id === table.id)?.status).toBe('free');
+  });
+
+  it('rejects by-person split when items remain unassigned', async () => {
+    const agent = await loginOperator(app, a);
+    const { order } = await openTable(agent, 'Mesa 11', 3);
+    const fullOrder = (await agent.get(`/api/tables/orders/${order.id}`)).body.data as {
+      items: Array<{ id: number }>;
+    };
+    const itemId = fullOrder.items[0]!.id;
+
+    const res = await agent.post(`/api/tables/orders/${order.id}/split`).send({
+      mode: 'by_person',
+      people: [
+        { items: [{ itemId, quantity: 1 }] },
+        { items: [{ itemId, quantity: 1 }] },
+      ],
+    });
+    expect(res.status).toBe(400);
   });
 });

@@ -27,7 +27,15 @@ export const tableOrderInclude = {
   cashRegister: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
   items: { orderBy: { id: 'asc' } },
-  splits: { orderBy: { partNumber: 'asc' } },
+  splits: {
+    orderBy: { partNumber: 'asc' },
+    include: {
+      items: {
+        orderBy: { id: 'asc' },
+        select: { orderItemId: true, quantity: true, shareDen: true },
+      },
+    },
+  },
 } satisfies Prisma.OrderInclude;
 
 export type OrderItemInput = { productId: number; quantity: number; note?: string | null };

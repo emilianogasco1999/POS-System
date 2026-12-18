@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import type { ManualPaymentMethod } from '@tano/shared';
+import type { ManualPaymentMethod, SplitPersonInput } from '@tano/shared';
 import { prisma } from '../infrastructure/database/prisma.client.js';
 import { AppError } from '../presentation/middlewares/error-handler.js';
 import {
@@ -27,7 +27,7 @@ export function splitAmounts(total: number, parts: number): number[] {
 async function loadOpenTableOrder(tx: Prisma.TransactionClient, tenantId: number, orderId: number) {
   const order = await tx.order.findFirst({
     where: { id: orderId, tenantId, ...tableOrderScope },
-    include: { splits: true },
+    include: { splits: true, items: true },
   });
   if (!order) throw new AppError(404, 'Order not found');
   if (order.status !== 'open') throw new AppError(409, `Order is ${order.status} and cannot be split`);
@@ -38,14 +38,132 @@ function partsPaidError(): AppError {
   return new AppError(409, 'Ya hay partes cobradas: no se puede cambiar la división', 'SPLIT_PARTS_PAID');
 }
 
+async function prepareResplit(tx: Prisma.TransactionClient, tenantId: number, orderId: number) {
+  await lockOrder(tx, tenantId, orderId);
+  const order = await loadOpenTableOrder(tx, tenantId, orderId);
+  if (await hasPendingAttempt(tx, tenantId, orderId)) throw paymentInProgressError();
+  if (order.splits.some((s) => s.status === 'paid')) throw partsPaidError();
+  return order;
+}
+
+export interface OrderItemForSplit {
+  id: number;
+  quantity: number;
+  subtotal: Prisma.Decimal | number | string;
+}
+
+export interface ComputedPersonSplit {
+  label: string;
+  amount: number;
+  items: Array<{ orderItemId: number; quantity: number; shareDen: number }>;
+}
+
+function gcd(a: number, b: number): number {
+  let x = Math.abs(a);
+  let y = Math.abs(b);
+  while (y !== 0) {
+    const t = y;
+    y = x % y;
+    x = t;
+  }
+  return x || 1;
+}
+
+function addFraction(aNum: number, aDen: number, bNum: number, bDen: number): [number, number] {
+  const num = aNum * bDen + bNum * aDen;
+  const den = aDen * bDen;
+  const g = gcd(num, den);
+  return [num / g, den / g];
+}
+
+/**
+ * Validates that every item unit in the order is assigned exactly once across `people`
+ * (supporting whole units and shared fractions `quantity / shareDen`),
+ * and calculates each person's exact amount in currency units so the sum equals the order total.
+ */
+export function computePersonSplits(
+  orderItems: readonly OrderItemForSplit[],
+  people: readonly SplitPersonInput[],
+): ComputedPersonSplit[] {
+  if (orderItems.length === 0) {
+    throw new AppError(400, 'No hay ítems en la cuenta para dividir');
+  }
+
+  const itemById = new Map(orderItems.map((item) => [item.id, item]));
+  const assignedFractions = new Map<number, [number, number]>();
+  const personCents = people.map(() => 0);
+
+  // Track which people took units/fractions of each item so we can allocate item subtotal cents without rounding drift.
+  const allocationsByItem = new Map<number, Array<{ personIndex: number; quantity: number; shareDen: number }>>();
+
+  for (let pIdx = 0; pIdx < people.length; pIdx++) {
+    const person = people[pIdx]!;
+    const seenInPerson = new Set<number>();
+    for (const entry of person.items) {
+      if (!itemById.has(entry.itemId)) {
+        throw new AppError(400, 'El ítem no pertenece a esta cuenta');
+      }
+      if (seenInPerson.has(entry.itemId)) {
+        throw new AppError(400, 'Un ítem no puede repetirse dentro de la misma persona');
+      }
+      seenInPerson.add(entry.itemId);
+
+      const shareDen = entry.shareDen ?? 1;
+      const [curNum, curDen] = assignedFractions.get(entry.itemId) ?? [0, 1];
+      assignedFractions.set(entry.itemId, addFraction(curNum, curDen, entry.quantity, shareDen));
+
+      const list = allocationsByItem.get(entry.itemId) ?? [];
+      list.push({ personIndex: pIdx, quantity: entry.quantity, shareDen });
+      allocationsByItem.set(entry.itemId, list);
+    }
+  }
+
+  for (const item of orderItems) {
+    const [assignedNum, assignedDen] = assignedFractions.get(item.id) ?? [0, 1];
+    const targetNum = item.quantity * assignedDen;
+    if (assignedNum < targetNum) {
+      throw new AppError(400, 'Quedan ítems sin asignar');
+    }
+    if (assignedNum > targetNum) {
+      throw new AppError(400, 'La cantidad asignada supera la de la cuenta');
+    }
+
+    const totalItemCents = Math.round(Number(item.subtotal) * 100);
+    const allocs = allocationsByItem.get(item.id) ?? [];
+    let distributed = 0;
+    for (let i = 0; i < allocs.length; i++) {
+      const alloc = allocs[i]!;
+      const share =
+        i === allocs.length - 1
+          ? totalItemCents - distributed
+          : Math.floor((totalItemCents * alloc.quantity) / (item.quantity * alloc.shareDen));
+      distributed += share;
+      personCents[alloc.personIndex] = (personCents[alloc.personIndex] ?? 0) + share;
+    }
+  }
+
+  return people.map((person, i) => {
+    const cents = personCents[i] ?? 0;
+    if (cents < 1) {
+      throw new AppError(400, 'Cada persona debe tener un importe mayor a $0');
+    }
+    return {
+      label: person.label?.trim() || `Persona ${i + 1}`,
+      amount: cents / 100,
+      items: person.items.map((it) => ({
+        orderItemId: it.itemId,
+        quantity: it.quantity,
+        shareDen: it.shareDen ?? 1,
+      })),
+    };
+  });
+}
+
 /** Splits an open table/account order into equal parts. Replaces the parts while none is paid. */
 export async function splitTableOrder(params: { tenantId: number; orderId: number; parts: number }) {
   const { tenantId, orderId, parts } = params;
   return prisma.$transaction(async (tx) => {
-    await lockOrder(tx, tenantId, orderId);
-    const order = await loadOpenTableOrder(tx, tenantId, orderId);
-    if (await hasPendingAttempt(tx, tenantId, orderId)) throw paymentInProgressError();
-    if (order.splits.some((s) => s.status === 'paid')) throw partsPaidError();
+    const order = await prepareResplit(tx, tenantId, orderId);
 
     const total = Number(order.totalAmount);
     const amounts = splitAmounts(total, parts);
@@ -57,6 +175,39 @@ export async function splitTableOrder(params: { tenantId: number; orderId: numbe
     await tx.orderSplit.createMany({
       data: amounts.map((amount, i) => ({ tenantId, orderId, partNumber: i + 1, amount })),
     });
+    return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: tableOrderInclude });
+  });
+}
+
+/** Splits an open table/account order by person, assigning specific items and partial quantities. */
+export async function splitTableOrderByPerson(params: {
+  tenantId: number;
+  orderId: number;
+  people: SplitPersonInput[];
+}) {
+  const { tenantId, orderId, people } = params;
+  return prisma.$transaction(async (tx) => {
+    const order = await prepareResplit(tx, tenantId, orderId);
+    const computed = computePersonSplits(order.items, people);
+
+    await tx.orderSplit.deleteMany({ where: { orderId, tenantId } });
+    for (let i = 0; i < computed.length; i++) {
+      const person = computed[i]!;
+      await tx.orderSplit.create({
+        data: {
+          tenantId,
+          orderId,
+          partNumber: i + 1,
+          label: person.label,
+          amount: person.amount,
+          items: {
+            createMany: {
+              data: person.items,
+            },
+          },
+        },
+      });
+    }
     return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: tableOrderInclude });
   });
 }

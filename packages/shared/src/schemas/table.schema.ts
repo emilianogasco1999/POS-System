@@ -64,10 +64,29 @@ export const moveItemsSchema = z
 
 export const MAX_SPLIT_PARTS = 20;
 
-/** Split the bill into equal parts (2..20). */
-export const splitOrderSchema = z.object({
-  parts: z.number().int().min(2).max(MAX_SPLIT_PARTS),
+export const splitPersonItemSchema = z.object({
+  itemId: z.number().int().positive(),
+  quantity: z.number().int().min(1).max(999),
+  /** Denominator for shared items (1 = whole units, 2 = halves, 3 = thirds, etc.). */
+  shareDen: z.number().int().min(1).max(MAX_SPLIT_PARTS).optional().default(1),
 });
+
+export const splitPersonSchema = z.object({
+  label: z.string().trim().min(1).max(40).optional(),
+  items: z.array(splitPersonItemSchema).min(1, 'Cada persona debe tener al menos un ítem'),
+});
+
+/** Split the bill into equal parts (2..20) or by person assigning specific items/quantities. */
+export const splitOrderSchema = z.union([
+  z.object({
+    mode: z.literal('equal').optional(),
+    parts: z.number().int().min(2).max(MAX_SPLIT_PARTS),
+  }),
+  z.object({
+    mode: z.literal('by_person'),
+    people: z.array(splitPersonSchema).min(2).max(MAX_SPLIT_PARTS),
+  }),
+]);
 
 /** Charge one part of a split bill with a manual method (Mercado Pago QR is not available per part). */
 export const chargeSplitPartSchema = chargeTableOrderSchema;
@@ -79,6 +98,8 @@ export const updateDraftItemSchema = z.object({
 
 export type UpdateDraftItemInput = z.infer<typeof updateDraftItemSchema>;
 export type MoveItemsInput = z.infer<typeof moveItemsSchema>;
+export type SplitPersonItemInput = z.infer<typeof splitPersonItemSchema>;
+export type SplitPersonInput = z.infer<typeof splitPersonSchema>;
 export type SplitOrderInput = z.infer<typeof splitOrderSchema>;
 export type ChargeSplitPartInput = z.infer<typeof chargeSplitPartSchema>;
 export type CreateTableInput = z.infer<typeof createTableSchema>;

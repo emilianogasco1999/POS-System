@@ -1,9 +1,10 @@
-import type { PrepStatus, TableMap, WaiterAlert } from '@tano/shared';
+import type { PrepStatus, SplitPersonInput, TableMap, WaiterAlert } from '@tano/shared';
 import { apiClient } from '@/core/api/api.client';
 
 export interface TableOrderItem {
   id: number;
   productNameSnapshot: string;
+  unitPrice?: string | number;
   quantity: number;
   subtotal: string | number;
   note: string | null;
@@ -12,13 +13,21 @@ export interface TableOrderItem {
   sentAt: string;
 }
 
+export interface TableOrderSplitItem {
+  orderItemId: number;
+  quantity: number;
+  shareDen?: number;
+}
+
 export interface TableOrderSplit {
   id: number;
   partNumber: number;
+  label?: string | null;
   amount: string | number;
   status: 'pending' | 'paid';
   paymentMethod: 'cash' | 'transfer' | 'card' | 'qr' | 'mp_qr' | null;
   paidAt: string | null;
+  items?: TableOrderSplitItem[];
 }
 
 export interface TableOrder {
@@ -121,6 +130,14 @@ export async function moveItems(orderId: number, body: MoveItemsBody): Promise<b
 
 export async function splitOrder(orderId: number, parts: number): Promise<TableOrder> {
   const res = await apiClient.post<{ data: TableOrder }>(`/api/tables/orders/${orderId}/split`, { parts });
+  return res.data.data;
+}
+
+export async function splitOrderByPerson(orderId: number, people: SplitPersonInput[]): Promise<TableOrder> {
+  const res = await apiClient.post<{ data: TableOrder }>(`/api/tables/orders/${orderId}/split`, {
+    mode: 'by_person',
+    people,
+  });
   return res.data.data;
 }
 

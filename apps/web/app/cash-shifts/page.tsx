@@ -18,7 +18,6 @@ import { formatARS, hasPermission, usePosStore } from "@/core/store/pos.store"
 
 const BUSINESS_TZ = "America/Argentina/Buenos_Aires"
 const CUTOFF_HOUR = 6
-const DEFAULT_RANGE_DAYS = 14
 
 /** Business day (YYYY-MM-DD) shifted by `offsetDays`; the day runs from 06:00 to 06:00, Argentina time. */
 function businessDay(offsetDays = 0): string {
@@ -39,7 +38,7 @@ export default function CashShiftsPage() {
     hasPermission(profile, "cash.view_expected") ||
     hasPermission(profile, "cash.close")
 
-  const [from, setFrom] = useState(() => businessDay(-(DEFAULT_RANGE_DAYS - 1)))
+  const [from, setFrom] = useState(() => businessDay())
   const [to, setTo] = useState(() => businessDay())
   const [registerId, setRegisterId] = useState("")
   const [status, setStatus] = useState<"all" | "closed">("all")

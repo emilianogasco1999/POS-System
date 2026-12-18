@@ -13,7 +13,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { errorText } from '@/core/api/payments';
+import { cn } from '@/lib/utils';
 import { hasPermission, usePosStore } from '@/core/store/pos.store';
+import { useWaiterAlertsStore } from '@/core/store/waiter-alerts.store';
 
 const POLL_MS = 10_000;
 
@@ -35,6 +37,22 @@ function PremiumLock() {
   );
 }
 
+/** Count of items ready to take to the table; renders nothing at zero. */
+function ReadyBadge({ count, className }: { count: number; className?: string }) {
+  if (count === 0) return null;
+  return (
+    <span
+      aria-label={`${count} ${count === 1 ? 'ítem listo' : 'ítems listos'} para llevar`}
+      className={cn(
+        'inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-primary px-1.5 text-xs font-medium tabular-nums text-primary-foreground',
+        className,
+      )}
+    >
+      {count}
+    </span>
+  );
+}
+
 function TablesMap() {
   const profile = usePosStore((s) => s.profile);
   const canOpen = hasPermission(profile, 'tables.open');
@@ -52,6 +70,24 @@ function TablesMap() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountName, setAccountName] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // Ready items this waiter loaded, counted per table and per salon area.
+  const readyAlerts = useWaiterAlertsStore((s) => s.alerts);
+  const readyByTable = new Map<number, number>();
+  const readyByArea = new Map<string, number>();
+  let readyOnAccounts = 0;
+  for (const a of readyAlerts) {
+    if (a.tableId === null) {
+      readyOnAccounts += 1;
+      continue;
+    }
+    readyByTable.set(a.tableId, (readyByTable.get(a.tableId) ?? 0) + 1);
+    const area = a.area ?? 'Sin zona';
+    readyByArea.set(area, (readyByArea.get(area) ?? 0) + 1);
+  }
+
+  // "Ver mesa" in the popup asks this page to open that order; closing the panel clears the request.
+  const requestedOrderId = useWaiterAlertsStore((s) => s.openOrderId);
 
   const load = useCallback(async () => {
     try {
@@ -113,6 +149,8 @@ function TablesMap() {
     }
   };
 
+  const shownOrderId = orderId ?? requestedOrderId;
+
   if (!canSee) {
     return <p className="p-6 text-sm text-muted-foreground">No tenés permiso para operar mesas.</p>;
   }
@@ -134,12 +172,16 @@ function TablesMap() {
 
       {areas.map((area) => (
         <section key={area} className="space-y-3">
-          <h2 className="text-sm font-medium text-muted-foreground">{area}</h2>
+          <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            {area}
+            <ReadyBadge count={readyByArea.get(area) ?? 0} />
+          </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {map?.tables
               .filter((t) => (t.area ?? 'Sin zona') === area)
               .map((t) => (
-                <div key={t.id} className={busy ? 'pointer-events-none opacity-70' : undefined}>
+                <div key={t.id} className={cn('relative', busy && 'pointer-events-none opacity-70')}>
+                  <ReadyBadge count={readyByTable.get(t.id) ?? 0} className="absolute -right-1.5 -top-1.5 z-10" />
                   <TableTile table={t} now={now} onSelect={(table) => void selectTable(table)} />
                 </div>
               ))}
@@ -151,6 +193,7 @@ function TablesMap() {
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-medium text-muted-foreground">
             Cuentas abiertas ({map?.accounts.length ?? 0})
+            <ReadyBadge count={readyOnAccounts} className="ml-2" />
           </h2>
           {canOpen && (
             <Button size="sm" onClick={() => setAccountOpen(true)}>
@@ -184,13 +227,14 @@ function TablesMap() {
       </section>
 
       <TableOrderPanel
-        key={orderId ?? (newTable ? `new-${newTable.id}` : 'none')}
-        orderId={orderId}
+        key={shownOrderId ?? (newTable ? `new-${newTable.id}` : 'none')}
+        orderId={shownOrderId}
         newTable={newTable}
         onTableTaken={(tableId) => void showTakenTable(tableId)}
         onClose={() => {
           setOrderId(null);
           setNewTable(null);
+          useWaiterAlertsStore.getState().consumeOpenOrder();
         }}
         onChanged={() => void load()}
       />

@@ -1,4 +1,4 @@
-import type { PrepStatus, TableMap } from '@tano/shared';
+import type { PrepStatus, TableMap, WaiterAlert } from '@tano/shared';
 import { apiClient } from '@/core/api/api.client';
 
 export interface TableOrderItem {
@@ -44,6 +44,12 @@ export interface OrderItemInput {
 export async function fetchTableMap(): Promise<TableMap> {
   const res = await apiClient.get<{ data: TableMap }>('/api/tables');
   return res.data.data;
+}
+
+/** Items this waiter loaded that are ready to take to the table. The browser revalidates it with the API's ETag. */
+export async function fetchWaiterAlerts(): Promise<WaiterAlert[]> {
+  const res = await apiClient.get<{ data: { alerts: WaiterAlert[] } }>('/api/tables/alerts');
+  return res.data.data.alerts;
 }
 
 export async function fetchTableOrder(orderId: number): Promise<TableOrder> {

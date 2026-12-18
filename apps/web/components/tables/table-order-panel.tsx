@@ -32,6 +32,7 @@ import {
 import { formatARS, hasPermission, usePosStore } from "@/core/store/pos.store"
 import { cn } from "@/lib/utils"
 import { DeliverItemButton } from "./deliver-item-button"
+import { refreshWaiterAlerts } from "@/core/store/waiter-alerts.store"
 import { MoveItemsDialog } from "./move-items-dialog"
 import { PrepBadge } from "./prep-badge"
 import { SplitBillDialog } from "./split-bill-dialog"
@@ -470,7 +471,10 @@ export function TableOrderPanel({
                     {item.prepStatus === "ready" && (
                       <DeliverItemButton
                         itemId={item.id}
-                        onDone={() => void load()}
+                        onDone={() => {
+                          void load()
+                          void refreshWaiterAlerts()
+                        }}
                       />
                     )}
                   </div>

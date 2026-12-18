@@ -12,14 +12,18 @@ import { describeWebOrder, type WebOrderSummary } from '@/core/realtime/web-orde
  * the cashier dismisses it or goes to the order.
  */
 export function NewWebOrderAlert({ orders, onDismiss }: { orders: WebOrderSummary[]; onDismiss: () => void }) {
-  if (orders.length === 0) return null;
   const shown = orders.slice(-3).reverse();
   const hidden = orders.length - shown.length;
+  // The live region stays mounted and the card renders inside it: regions that appear together with their
+  // content are not announced by some screen readers.
   return (
-    <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center p-4 print:hidden">
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center p-4 print:hidden"
+    >
+      {orders.length > 0 && (
       <div
-        role="status"
-        aria-live="polite"
         className="pointer-events-auto w-full max-w-sm space-y-4 rounded-2xl border border-border bg-card p-5 shadow-lg"
       >
         <div className="flex items-start gap-3">
@@ -51,6 +55,7 @@ export function NewWebOrderAlert({ orders, onDismiss }: { orders: WebOrderSummar
           </Link>
         </div>
       </div>
+      )}
     </div>
   );
 }

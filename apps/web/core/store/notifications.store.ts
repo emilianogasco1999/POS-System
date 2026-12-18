@@ -21,19 +21,26 @@ interface NotificationsState {
   items: AppNotification[];
   /** Web orders shown in the persistent alert until dismissed. Lives here (not in a page) so it survives navigation. */
   alertOrders: WebOrderSummary[];
+  /** Profile the notifications belong to: switching profile must not leak the previous one's alerts. */
+  ownerId: number | null;
+  bindOwner: (profileId: number | null) => void;
   pushAlert: (order: WebOrderSummary) => void;
   dismissAlert: () => void;
   /** Adds a notification unless one with the same key exists; returns whether it was new. */
   add: (notification: Omit<AppNotification, 'read'>) => boolean;
   markRead: (key: string) => void;
   markAllRead: () => void;
-  remove: (key: string) => void;
   clear: () => void;
 }
 
 export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   items: [],
   alertOrders: [],
+  ownerId: null,
+  bindOwner: (profileId) =>
+    set((state) =>
+      state.ownerId === profileId ? state : { ownerId: profileId, items: [], alertOrders: [] },
+    ),
   pushAlert: (order) =>
     set((state) =>
       state.alertOrders.some((o) => o.id === order.id) ? state : { alertOrders: [...state.alertOrders, order] },
@@ -46,8 +53,7 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   },
   markRead: (key) => set((state) => ({ items: state.items.map((n) => (n.key === key ? { ...n, read: true } : n)) })),
   markAllRead: () => set((state) => ({ items: state.items.map((n) => (n.read ? n : { ...n, read: true })) })),
-  remove: (key) => set((state) => ({ items: state.items.filter((n) => n.key !== key) })),
-  clear: () => set({ items: [], alertOrders: [] }),
+  clear: () => set({ items: [], alertOrders: [], ownerId: null }),
 }));
 
 export const selectUnreadCount = (state: NotificationsState): number => state.items.filter((n) => !n.read).length;

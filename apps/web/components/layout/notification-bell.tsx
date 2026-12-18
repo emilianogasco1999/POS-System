@@ -113,7 +113,12 @@ export function NotificationBell() {
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">{n.body}</span>
                     </span>
-                    {!n.read && <span aria-hidden className="mt-2 size-2 shrink-0 rounded-full bg-primary" />}
+                    {!n.read && (
+                      <>
+                        <span aria-hidden className="mt-2 size-2 shrink-0 rounded-full bg-primary" />
+                        <span className="sr-only">Sin leer</span>
+                      </>
+                    )}
                   </Link>
                 </li>
               ))}

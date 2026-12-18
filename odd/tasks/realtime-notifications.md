@@ -27,6 +27,7 @@ Objective: push new web orders to Caja in real time (SSE, polling kept as backst
 - T7 S7 web: realtime bus + one shared EventSource, refresh hooks on KDS/tables/incoming/QR dialog, bell kinds — inline — done
 - T8 S7 browser verification by role — inline — done (4 simulated devices; kds 39 ms, waiter ready 59 ms, tables 61 ms, void bell 26 ms, shift closed 70 ms). payment-confirmed only covered by API test (needs a linked Mercado Pago)
 - T5 (review follow-up) alert queue moved to the store so it survives navigation (S3), SSE streams closed on logout, bell a11y — inline — done (API 426/426; browser: alert persists Turnos->Reportes)
+- T9 (review follow-ups) real-flow API tests + per-session stream cap; web: hook file renamed, notification-permission helper, owner-bound store, poll constants + stale-response guard, always-mounted live region, sr-only unread text — inline — done (API 437/437; browser: faked SSE payment-confirmed x2 over 6 reconnects -> 1 bell entry)
 
 ## Log
 - L1 (2026-12-18) user: "Avanzá con SSE más campanita" after the ticket: "Cuando ingresa un nuevo pedido web, el usuario que está operando en Caja debe recibir una notificación en tiempo real mediante WebSocket ... La idea es realizar una investigacion, ver si es necesario instalar websocket o mantener el sistema de pulling actual. Si necesito que se reciban notificaciones, inclusive, agregar una campanita donde agreguemos las alertas"
@@ -35,3 +36,5 @@ Objective: push new web orders to Caja in real time (SSE, polling kept as backst
 - L2 (2026-12-18) user: "Prefiero review nativa. Este ticket es demasiado extenso. Necesito que repasemos de todo. Necesito que uses haiku par que recorra todo el codigo que desarrollaste, ademas, necesito que pruebes todo el flujo rol por rol, identificando cada momento del flujo del bar que es necesario una alerta y demas"
 - Native review approved (7 advisory); Haiku audit confirmed: alert lost on navigation (fixed), stream outlives logout (fixed). Known limit: permission changes mid-session do not close an open stream.
 - L3 (2026-12-18) user: "vamos a realizar estas mejoras que encontro haiku. o unico que no agregaremos de momento es: - Encargado y Administrador: no se enteran de la diferencia de caja al cerrar turno, ni de que se acerca el fin de turno de otro. Tampoco hay aviso cuando otro operador acepta o rechaza un pedido web. - Pedir la cuenta: no existe ese flujo en el código. Es una decisión de producto, no un aviso faltante."
+- L4 (2026-12-18) user: "realiza las pruebas faltantes y soluciona las observaciones encontradas. Luego abri el pr a develop"
+- Not verified: real Mercado Pago payment end to end, QR dialog in the browser.

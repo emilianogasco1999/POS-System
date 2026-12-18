@@ -32,7 +32,8 @@ import { ShiftEndReminder } from '@/components/layout/shift-end-reminder';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
 import { useRealtimeRefresh } from '@/core/realtime/realtime-bus';
-import { useRealtimeStream } from '@/core/realtime/use-realtime-events';
+import { useRealtimeStream } from '@/core/realtime/use-realtime-stream';
+import { canReceiveNotifications as canReceiveNotificationsFor } from '@/core/access/notifications';
 import { describeWebOrder, toWebOrderSummary, type WebOrderSummary } from '@/core/realtime/web-order-summary';
 import { useNotificationsStore } from '@/core/store/notifications.store';
 import { canAccessCaja, homeRouteFor } from '@/core/access/caja';
@@ -48,9 +49,16 @@ const knownWebOrderIds = new Set<number>();
 /** False until the first poll, which only sets the baseline (orders already waiting do not alert). */
 let webOrdersBaselined = false;
 
+/** Polling is only a backstop while the stream is up, and the original cadence while it is down. */
+const POLL_INTERVAL_STREAM_UP_MS = 60_000;
+const POLL_INTERVAL_STREAM_DOWN_MS = 10_000;
+/** Bumped on every reset and every poll: a response that is no longer the latest must not touch state. */
+let pollGeneration = 0;
+
 function resetWebOrderTracking(): void {
   knownWebOrderIds.clear();
   webOrdersBaselined = false;
+  pollGeneration += 1;
 }
 
 const NAV_GROUPS = ['Operación', 'Catálogo', 'Gestión', 'Salón'] as const;
@@ -226,10 +234,13 @@ export function PosShell({
   const { tenant, profile, shift, logout, refreshTenant, refreshProfile } = usePosStore();
   const isPremium = tenant?.plan === 'premium';
   const canViewWebOrders = hasPermission(profile, 'web_orders.view');
-  // Web orders, QR payments, voids and shift closures: whoever can act on one of them gets the bell.
-  const canReceiveNotifications =
-    canViewWebOrders ||
-    (['orders.create', 'orders.void', 'cash.open', 'cash.close'] as const).some((perm) => hasPermission(profile, perm));
+  const canReceiveNotifications = canReceiveNotificationsFor(profile);
+  const profileId = profile?.id ?? null;
+  const hasNotificationAccess = canReceiveNotifications;
+  useEffect(() => {
+    // Notifications belong to one profile and to the permissions it holds right now.
+    useNotificationsStore.getState().bindOwner(hasNotificationAccess ? profileId : null);
+  }, [profileId, hasNotificationAccess]);
   const [pendingWebOrders, setPendingWebOrders] = useState(0);
   const newWebOrders = useNotificationsStore((s) => s.alertOrders);
   const readyItems = useWaiterAlertsStore((s) => s.alerts.length);
@@ -251,10 +262,13 @@ export function PosShell({
   }, []);
 
   const refreshPendingCount = useCallback(async () => {
+    const generation = ++pollGeneration;
     try {
       const res = await apiClient.get<{ data: Parameters<typeof toWebOrderSummary>[0][] }>('/api/web-orders', {
         params: { status: 'pending' },
       });
+      // A newer poll started, or the session was reset (logout): this response is stale.
+      if (generation !== pollGeneration) return;
       setPendingWebOrders(res.data.data.length);
       const wasBaselined = webOrdersBaselined;
       webOrdersBaselined = true;
@@ -335,7 +349,7 @@ export function PosShell({
       () => {
         if (document.visibilityState === 'visible') void refreshPendingCount();
       },
-      streamConnected ? 60_000 : 10_000,
+      streamConnected ? POLL_INTERVAL_STREAM_UP_MS : POLL_INTERVAL_STREAM_DOWN_MS,
     );
     return () => clearInterval(timer);
   }, [canViewWebOrders, refreshPendingCount, streamConnected]);

@@ -3,10 +3,16 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
-import { fetchShiftDetail, type ClosedShiftDetail, type ClosedShiftRow } from '@/core/api/cash-shifts';
+import {
+  fetchShiftDetail,
+  fetchShiftOrders,
+  type ClosedShiftDetail,
+  type ShiftOrder,
+  type ShiftRow,
+} from '@/core/api/cash-shifts';
 import { formatARS } from '@/core/store/pos.store';
 import { DifferenceBadge } from './difference-badge';
-import { SalesByMethodGrid } from './sales-by-method';
+import { METHOD_LABELS, SalesByMethodGrid } from './sales-by-method';
 
 export function formatDateTime(iso: string | null): string {
   if (!iso) return '—';
@@ -30,23 +36,85 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   );
 }
 
+const ORDER_STATUS_LABELS: Record<ShiftOrder['status'], string> = {
+  paid: 'Pagada',
+  cancelled: 'Anulada',
+  open: 'Abierta',
+  pending: 'Pendiente',
+};
+
+function formatTime(iso: string): string {
+  return new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(iso));
+}
+
+/** One sale of the shift: who and where, what was sold, how it was paid and its state. */
+function ShiftOrderRow({ order }: { order: ShiftOrder }) {
+  const cancelled = order.status === 'cancelled';
+  const place = order.tableName ?? order.accountName;
+  const method =
+    order.splits.length > 0
+      ? `Dividida: ${order.splits
+          .filter((p) => p.status === 'paid' && p.paymentMethod)
+          .map((p) => METHOD_LABELS[p.paymentMethod!])
+          .join(', ') || 'sin pagar'}`
+      : METHOD_LABELS[order.paymentMethod];
+  return (
+    <li className="space-y-1 px-3 py-2.5 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 truncate font-medium">
+          #{order.ticketNumber}
+          <span className="font-normal text-muted-foreground">
+            {' '}
+            · {formatTime(order.createdAt)}
+            {place ? ` · ${place}` : ''}
+            {order.createdBy ? ` · ${order.createdBy.name}` : ''}
+          </span>
+        </p>
+        <span className={cancelled ? 'font-medium tabular-nums line-through text-muted-foreground' : 'font-medium tabular-nums'}>
+          {formatARS(order.totalAmount)}
+        </span>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {order.items.map((i) => `${i.quantity} × ${i.productName}`).join(', ')}
+      </p>
+      <p className="text-xs">
+        <span className={cancelled ? 'font-semibold text-destructive' : 'font-semibold'}>
+          {ORDER_STATUS_LABELS[order.status]}
+        </span>
+        <span className="text-muted-foreground"> · {method}</span>
+      </p>
+    </li>
+  );
+}
+
 export function ShiftDetailDialog({
   shift,
   onClose,
 }: {
-  shift: ClosedShiftRow | null;
+  shift: ShiftRow | null;
   onClose: () => void;
 }) {
   const [detail, setDetail] = useState<ClosedShiftDetail | null>(null);
+  const [sales, setSales] = useState<{ cashHidden: boolean; orders: ShiftOrder[] } | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setDetail(null);
+    setSales(null);
     setFailed(false);
     if (!shift) return;
     let cancelled = false;
-    fetchShiftDetail(shift.id)
-      .then((d) => !cancelled && setDetail(d))
+    Promise.all([fetchShiftDetail(shift.id), fetchShiftOrders(shift.id)])
+      .then(([d, o]) => {
+        if (cancelled) return;
+        setDetail(d);
+        setSales(o);
+      })
       .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
@@ -58,51 +126,82 @@ export function ShiftDetailDialog({
       open={Boolean(shift)}
       onOpenChange={(o) => !o && onClose()}
       title={shift ? `Turno #${shift.id} — ${shift.cashRegisterName}` : 'Turno'}
-      description={shift ? `${formatDateTime(shift.openedAt)} a ${formatDateTime(shift.closedAt)}` : undefined}
+      description={shift ? `${formatDateTime(shift.openedAt)} a ${shift.closedAt ? formatDateTime(shift.closedAt) : 'En curso'}` : undefined}
       className="sm:max-w-lg"
     >
       {failed ? (
         <p className="py-6 text-center text-sm text-destructive">No se pudo cargar el detalle del turno.</p>
-      ) : !detail ? (
+      ) : !detail || !sales || !shift ? (
         <div className="flex justify-center py-8">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Cargando" />
         </div>
       ) : (
         <div className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
           <p className="text-xs text-muted-foreground">
-            Abrió {detail.openedBy.name} · Cerró {detail.closedBy?.name ?? '—'}
+            Abrió {shift.openedBy.name} · {shift.closedBy ? `Cerró ${shift.closedBy.name}` : 'En curso'}
           </p>
 
           <section>
             <h3 className="mb-1 text-sm font-medium">Arqueo</h3>
-            <div className="divide-y divide-border rounded-xl border border-border px-3">
-              <Row label="Apertura" value={formatARS(detail.openingCash)} />
-              <Row label="Ventas en efectivo" value={formatARS(detail.cashSales)} />
-              <Row label="Ingresos" value={formatARS(detail.movementsIn)} />
-              <Row label="Egresos" value={formatARS(detail.movementsOut)} />
-              <Row label="Esperado" value={formatARS(detail.expectedCash)} strong />
-              <Row label="Declarado" value={formatARS(detail.declaredCash ?? 0)} strong />
-            </div>
-            <div className="mt-2">
-              <DifferenceBadge difference={detail.cashDifference ?? 0} />
-            </div>
-            {detail.notes && <p className="mt-2 text-xs text-muted-foreground">Notas: {detail.notes}</p>}
+            {detail.blindCount ? (
+              <div className="divide-y divide-border rounded-xl border border-border px-3">
+                <Row label="Apertura" value={formatARS(detail.openingCash)} />
+                <p className="py-2 text-xs text-muted-foreground">
+                  Conteo ciego: el efectivo se muestra al cerrar el turno.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="divide-y divide-border rounded-xl border border-border px-3">
+                  <Row label="Apertura" value={formatARS(detail.openingCash)} />
+                  <Row label="Ventas en efectivo" value={formatARS(detail.cashSales ?? 0)} />
+                  <Row label="Ingresos" value={formatARS(detail.movementsIn ?? 0)} />
+                  <Row label="Egresos" value={formatARS(detail.movementsOut ?? 0)} />
+                  <Row label={shift.closedAt ? 'Esperado' : 'Esperado hasta ahora'} value={formatARS(detail.expectedCash ?? 0)} strong />
+                  {shift.closedAt && <Row label="Declarado" value={formatARS(detail.declaredCash ?? 0)} strong />}
+                </div>
+                {shift.closedAt && (
+                  <div className="mt-2">
+                    <DifferenceBadge difference={detail.cashDifference ?? 0} />
+                  </div>
+                )}
+                {detail.notes && <p className="mt-2 text-xs text-muted-foreground">Notas: {detail.notes}</p>}
+              </>
+            )}
           </section>
 
           <section>
             <h3 className="mb-1 text-sm font-medium">
-              Ventas por medio de pago ({detail.ordersCount} {detail.ordersCount === 1 ? 'venta' : 'ventas'})
+              Ventas por medio de pago ({shift.ordersCount} {shift.ordersCount === 1 ? 'venta' : 'ventas'})
             </h3>
-            <SalesByMethodGrid salesByMethod={detail.salesByMethod} />
+            <SalesByMethodGrid salesByMethod={detail.salesByMethod} hideCash={detail.blindCount} />
+          </section>
+
+          <section>
+            <h3 className="mb-1 text-sm font-medium">Ventas del turno ({sales.orders.length})</h3>
+            {sales.cashHidden && (
+              <p className="mb-2 text-xs text-muted-foreground">
+                Las ventas en efectivo se muestran al cerrar el turno.
+              </p>
+            )}
+            {sales.orders.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Este turno no tuvo ventas.</p>
+            ) : (
+              <ul className="divide-y divide-border rounded-xl border border-border">
+                {sales.orders.map((order) => (
+                  <ShiftOrderRow key={order.id} order={order} />
+                ))}
+              </ul>
+            )}
           </section>
 
           <section>
             <h3 className="mb-1 text-sm font-medium">Movimientos de caja</h3>
-            {detail.movements.length === 0 ? (
+            {(detail.movements ?? []).length === 0 ? (
               <p className="text-sm text-muted-foreground">Este turno no tuvo movimientos.</p>
             ) : (
               <ul className="divide-y divide-border rounded-xl border border-border">
-                {detail.movements.map((m) => (
+                {(detail.movements ?? []).map((m) => (
                   <li key={m.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                     <div className="min-w-0">
                       <p className="truncate font-medium">{m.reason}</p>

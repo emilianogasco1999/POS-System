@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { apiClient } from '@/core/api/api.client';
-import { fetchClosedShifts, type ClosedShiftRow } from '@/core/api/cash-shifts';
+import { fetchShifts, type ShiftRow } from '@/core/api/cash-shifts';
 import { formatARS, hasPermission, usePosStore } from '@/core/store/pos.store';
 
 const BUSINESS_TZ = 'America/Argentina/Buenos_Aires';
@@ -35,10 +35,11 @@ export default function CashShiftsPage() {
   const [from, setFrom] = useState(() => businessDay(-(DEFAULT_RANGE_DAYS - 1)));
   const [to, setTo] = useState(() => businessDay());
   const [registerId, setRegisterId] = useState('');
+  const [status, setStatus] = useState<'all' | 'closed'>('all');
   const [registers, setRegisters] = useState<Array<{ id: number; name: string }>>([]);
-  const [rows, setRows] = useState<ClosedShiftRow[] | null>(null);
+  const [rows, setRows] = useState<ShiftRow[] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState<ClosedShiftRow | null>(null);
+  const [selected, setSelected] = useState<ShiftRow | null>(null);
 
   useEffect(() => {
     if (!canView) return;
@@ -52,13 +53,13 @@ export default function CashShiftsPage() {
     if (!canView || !from || !to) return;
     setLoading(true);
     try {
-      setRows(await fetchClosedShifts({ from, to, cashRegisterId: registerId ? Number(registerId) : undefined }));
+      setRows(await fetchShifts({ status, from, to, cashRegisterId: registerId ? Number(registerId) : undefined }));
     } catch {
       toast.error('No se pudieron cargar los turnos');
     } finally {
       setLoading(false);
     }
-  }, [canView, from, to, registerId]);
+  }, [canView, from, to, registerId, status]);
 
   useEffect(() => {
     void load();
@@ -97,6 +98,15 @@ export default function CashShiftsPage() {
                   </Select>
                 </div>
               </div>
+              <div className="space-y-1">
+                <Label htmlFor="shifts-status" className="text-xs">Estado</Label>
+                <div className="w-40">
+                  <Select id="shifts-status" value={status} onChange={(e) => setStatus(e.target.value as 'all' | 'closed')} className="h-9 text-xs">
+                    <option value="all">Todos</option>
+                    <option value="closed">Cerrados</option>
+                  </Select>
+                </div>
+              </div>
             </div>
 
             {rows === null ? (
@@ -104,11 +114,11 @@ export default function CashShiftsPage() {
             ) : rows.length === 0 ? (
               <div className="rounded-xl border border-border bg-card p-8 text-center">
                 <Receipt className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
-                <p className="text-sm font-semibold">No hay turnos cerrados en este período</p>
+                <p className="text-sm font-semibold">No hay turnos en este período</p>
                 <p className="text-xs text-muted-foreground">Probá ampliando las fechas o cambiando la caja.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-border bg-card" tabIndex={0} role="region" aria-label="Turnos cerrados">
+              <div className="overflow-x-auto rounded-xl border border-border bg-card" tabIndex={0} role="region" aria-label="Turnos">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border bg-secondary/50 text-xs font-medium text-muted-foreground">
                     <tr>
@@ -116,8 +126,8 @@ export default function CashShiftsPage() {
                       <th className="px-4 py-2.5">Abrió / Cerró</th>
                       <th className="px-4 py-2.5">Apertura</th>
                       <th className="px-4 py-2.5">Cierre</th>
-                      <th className="px-4 py-2.5 text-right">Esperado</th>
-                      <th className="px-4 py-2.5 text-right">Declarado</th>
+                      <th className="px-4 py-2.5 text-right">Ventas</th>
+                      <th className="px-4 py-2.5 text-right">Total vendido</th>
                       <th className="px-4 py-2.5">Diferencia</th>
                     </tr>
                   </thead>
@@ -134,13 +144,23 @@ export default function CashShiftsPage() {
                           </button>
                         </td>
                         <td className="px-4 py-2.5 text-xs text-muted-foreground">
-                          {row.openedBy.name} / {row.closedBy?.name ?? '—'}
+                          {row.openedBy.name} / {row.closedBy?.name ?? 'En curso'}
                         </td>
                         <td className="px-4 py-2.5 text-xs">{formatDateTime(row.openedAt)}</td>
-                        <td className="px-4 py-2.5 text-xs">{formatDateTime(row.closedAt)}</td>
-                        <td className="px-4 py-2.5 text-right">{formatARS(row.expected)}</td>
-                        <td className="px-4 py-2.5 text-right">{formatARS(row.declared)}</td>
-                        <td className="px-4 py-2.5"><DifferenceBadge difference={row.difference} /></td>
+                        <td className="px-4 py-2.5 text-xs">
+                          {row.closedAt ? (
+                            formatDateTime(row.closedAt)
+                          ) : (
+                            <span className="inline-flex rounded-full bg-accent px-2.5 py-1 font-semibold text-primary-ink">En curso</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-right tabular-nums">{row.ordersCount}</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums">
+                          {row.salesTotal === null ? '—' : formatARS(row.salesTotal)}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          {row.difference === null ? '—' : <DifferenceBadge difference={row.difference} />}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

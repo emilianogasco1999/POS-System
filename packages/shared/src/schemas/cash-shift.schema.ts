@@ -25,9 +25,12 @@ export const createCashMovementSchema = z.object({
 
 const businessDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
 
-/** Query of the closed shifts history: business days (inclusive) and an optional cash register. */
+/**
+ * Query of the shifts history: business days (inclusive) and an optional cash register.
+ * `closed` (default) lists closed shifts in the range; `all` adds every open shift as well.
+ */
 export const listCashShiftsQuerySchema = z.object({
-  status: z.literal('closed').default('closed'),
+  status: z.enum(['closed', 'all']).default('closed'),
   from: businessDaySchema.optional(),
   to: businessDaySchema.optional(),
   cashRegisterId: z.coerce.number().int().positive().optional(),

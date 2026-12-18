@@ -27,6 +27,7 @@ import { publicRouter } from './presentation/routes/public.routes.js';
 import { platformAuthRouter } from './presentation/routes/platform-auth.routes.js';
 import { platformTenantsRouter } from './presentation/routes/platform-tenants.routes.js';
 import { tenantsRouter } from './presentation/routes/tenants.routes.js';
+import { eventsRouter } from './presentation/routes/events.routes.js';
 import { webOrdersRouter } from './presentation/routes/web-orders.routes.js';
 
 export interface CreateAppOptions {
@@ -89,6 +90,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/orders', requireOperator, ordersRouter);
   app.use('/api/reports', requireOperator, reportsRouter);
   app.use('/api/web-orders', requireOperator, webOrdersRouter);
+  app.use('/api/events', requireOperator, eventsRouter);
   app.use('/api/payments', requireOperator, paymentsRouter);
   app.use('/api/payment-settings', requireOperator, paymentSettingsRouter);
 

@@ -109,7 +109,18 @@ async function openStream(cookie: string | null) {
     }
     return buffer;
   };
-  return { res, read, controller };
+  /** Resolves 'closed' when the server ends the stream, 'still open' otherwise. */
+  const closedWithin = async (ms: number) =>
+    Promise.race([
+      (async () => {
+        for (;;) {
+          const chunk = await reader!.read();
+          if (chunk.done) return 'closed';
+        }
+      })(),
+      new Promise<string>((r) => setTimeout(() => r('still open'), ms)),
+    ]);
+  return { res, read, controller, closedWithin };
 }
 
 const placeOrder = async (slug: string, productId: number, name = 'Ana Pérez') => {
@@ -155,6 +166,15 @@ describe('S1 GET /api/events', () => {
       itemsCount: 2,
     });
     expect(typeof data.createdAt).toBe('string');
+  });
+
+  it('ends the stream when the operator logs out', async () => {
+    const cookie = await login(a);
+    const stream = await openStream(cookie);
+    await stream.read((t) => t.includes(': connected'));
+    const out = await fetch(`${base}/api/profiles/logout`, { method: 'POST', headers: { Cookie: cookie } });
+    expect(out.status).toBe(204);
+    expect(await stream.closedWithin(2000)).toBe('closed');
   });
 
   it("never leaks another business's orders", async () => {

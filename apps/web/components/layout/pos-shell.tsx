@@ -226,7 +226,7 @@ export function PosShell({
   const isPremium = tenant?.plan === 'premium';
   const canViewWebOrders = hasPermission(profile, 'web_orders.view');
   const [pendingWebOrders, setPendingWebOrders] = useState(0);
-  const [newWebOrders, setNewWebOrders] = useState<WebOrderSummary[]>([]);
+  const newWebOrders = useNotificationsStore((s) => s.alertOrders);
   const [streamConnected, setStreamConnected] = useState(false);
   const readyItems = useWaiterAlertsStore((s) => s.alerts.length);
   useWaiterAlertsPolling(isPremium && hasPermission(profile, 'tables.open'));
@@ -235,7 +235,7 @@ export function PosShell({
   const announceWebOrder = useCallback((order: WebOrderSummary) => {
     if (knownWebOrderIds.has(order.id)) return;
     knownWebOrderIds.add(order.id);
-    setNewWebOrders((list) => [...list, order]);
+    useNotificationsStore.getState().pushAlert(order);
     useNotificationsStore.getState().add({
       key: `web-order:${order.id}`,
       kind: 'web_order',
@@ -278,7 +278,6 @@ export function PosShell({
   useEffect(() => {
     if (!canViewWebOrders) {
       setPendingWebOrders(0);
-      setNewWebOrders([]);
       resetWebOrderTracking();
       useNotificationsStore.getState().clear();
       return;
@@ -412,7 +411,7 @@ export function PosShell({
 
         <ShiftEndReminder />
 
-        <NewWebOrderAlert orders={newWebOrders} onDismiss={() => setNewWebOrders([])} />
+        <NewWebOrderAlert orders={newWebOrders} onDismiss={() => useNotificationsStore.getState().dismissAlert()} />
         <WaiterReadyAlert />
 
         <main className={cn('flex-1', fixedHeight && 'min-h-0 overflow-hidden')}>

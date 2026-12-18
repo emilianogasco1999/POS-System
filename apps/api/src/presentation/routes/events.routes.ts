@@ -1,8 +1,16 @@
-import { Router, type Router as ExpressRouter } from 'express';
+import { Router, type Response, type Router as ExpressRouter } from 'express';
 import { onWebOrderCreated } from '../../application/web-order-events.js';
 import { hasOperatorPermission } from '../middlewares/permissions.js';
 
 export const eventsRouter: ExpressRouter = Router();
+
+/** Open streams per business session, so logging out can end them (a stream is authorized only when it opens). */
+const streamsBySession = new Map<number, Set<Response>>();
+
+/** Ends every open event stream of a session; called when the operator logs out. */
+export function closeEventStreams(sessionId: number): void {
+  for (const res of streamsBySession.get(sessionId) ?? []) res.end();
+}
 
 /** Keeps proxies (Traefik, load balancers) from closing an idle stream. */
 const HEARTBEAT_MS = 25_000;
@@ -43,8 +51,14 @@ eventsRouter.get('/', (req, res) => {
   });
   const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
 
+  const sessionStreams = streamsBySession.get(req.sessionId) ?? new Set<Response>();
+  sessionStreams.add(res);
+  streamsBySession.set(req.sessionId, sessionStreams);
+
   req.on('close', () => {
     clearInterval(heartbeat);
     off();
+    sessionStreams.delete(res);
+    if (sessionStreams.size === 0) streamsBySession.delete(req.sessionId);
   });
 });

@@ -16,6 +16,7 @@ export function NotificationBell() {
   const { markRead, markAllRead, clear } = useNotificationsStore.getState();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -23,26 +24,34 @@ export function NotificationBell() {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
+    const onFocusIn = (e: FocusEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('focusin', onFocusIn);
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('focusin', onFocusIn);
     };
   }, [open]);
 
   return (
     <div ref={rootRef} className="relative">
       <Button
+        ref={triggerRef}
         type="button"
         variant="outline"
         size="icon"
         onClick={() => setOpen((v) => !v)}
         aria-label={unread > 0 ? `Notificaciones (${unread} sin leer)` : 'Notificaciones'}
         aria-expanded={open}
-        aria-haspopup="true"
       >
         <Bell strokeWidth={1.5} />
       </Button>
@@ -97,7 +106,7 @@ export function NotificationBell() {
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">{n.body}</span>
                     </span>
-                    {!n.read && <span aria-label="Sin leer" className="mt-2 size-2 shrink-0 rounded-full bg-primary" />}
+                    {!n.read && <span aria-hidden className="mt-2 size-2 shrink-0 rounded-full bg-primary" />}
                   </Link>
                 </li>
               ))}

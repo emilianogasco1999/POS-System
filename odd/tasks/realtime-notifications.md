@@ -14,7 +14,11 @@ Objective: push new web orders to Caja in real time (SSE, polling kept as backst
 - T2 S2,S3,S4,S6: web notifications store, SSE hook, richer persistent alert, shell integration — inline — done (browser: alert in 66 ms, stays after 12 s, offline/online reconnect = no duplicates)
 - T3 S5: bell + popover in the top bar — inline — done (unread badge, list, mark read, clear)
 - T4 browser verification, PR — inline — verification done; PR pending user go
+- T5 (review follow-up) alert queue moved to the store so it survives navigation (S3), SSE streams closed on logout, bell a11y — inline — done (API 426/426; browser: alert persists Turnos->Reportes)
 
 ## Log
 - L1 (2026-12-18) user: "Avanzá con SSE más campanita" after the ticket: "Cuando ingresa un nuevo pedido web, el usuario que está operando en Caja debe recibir una notificación en tiempo real mediante WebSocket ... La idea es realizar una investigacion, ver si es necesario instalar websocket o mantener el sistema de pulling actual. Si necesito que se reciban notificaciones, inclusive, agregar una campanita donde agreguemos las alertas"
 - Decisions: auth via existing httpOnly cookie (`EventSource` withCredentials); single API instance (docs/deploy-coolify.md) so an in-memory emitter is enough; no server replay buffer, client dedupes by order id and refetches on open.
+
+- L2 (2026-12-18) user: "Prefiero review nativa. Este ticket es demasiado extenso. Necesito que repasemos de todo. Necesito que uses haiku par que recorra todo el codigo que desarrollaste, ademas, necesito que pruebes todo el flujo rol por rol, identificando cada momento del flujo del bar que es necesario una alerta y demas"
+- Native review approved (7 advisory); Haiku audit confirmed: alert lost on navigation (fixed), stream outlives logout (fixed). Known limit: permission changes mid-session do not close an open stream.

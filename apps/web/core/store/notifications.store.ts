@@ -1,6 +1,7 @@
 'use client';
 
 import { create } from 'zustand';
+import type { WebOrderSummary } from '@/core/realtime/web-order-summary';
 
 export interface AppNotification {
   /** Identity used to deduplicate (e.g. `web-order:42`): the same event delivered twice shows once. */
@@ -18,6 +19,10 @@ const MAX_ITEMS = 50;
 
 interface NotificationsState {
   items: AppNotification[];
+  /** Web orders shown in the persistent alert until dismissed. Lives here (not in a page) so it survives navigation. */
+  alertOrders: WebOrderSummary[];
+  pushAlert: (order: WebOrderSummary) => void;
+  dismissAlert: () => void;
   /** Adds a notification unless one with the same key exists; returns whether it was new. */
   add: (notification: Omit<AppNotification, 'read'>) => boolean;
   markRead: (key: string) => void;
@@ -28,6 +33,12 @@ interface NotificationsState {
 
 export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   items: [],
+  alertOrders: [],
+  pushAlert: (order) =>
+    set((state) =>
+      state.alertOrders.some((o) => o.id === order.id) ? state : { alertOrders: [...state.alertOrders, order] },
+    ),
+  dismissAlert: () => set({ alertOrders: [] }),
   add: (notification) => {
     if (get().items.some((n) => n.key === notification.key)) return false;
     set((state) => ({ items: [{ ...notification, read: false }, ...state.items].slice(0, MAX_ITEMS) }));
@@ -36,7 +47,7 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   markRead: (key) => set((state) => ({ items: state.items.map((n) => (n.key === key ? { ...n, read: true } : n)) })),
   markAllRead: () => set((state) => ({ items: state.items.map((n) => (n.read ? n : { ...n, read: true })) })),
   remove: (key) => set((state) => ({ items: state.items.filter((n) => n.key !== key) })),
-  clear: () => set({ items: [] }),
+  clear: () => set({ items: [], alertOrders: [] }),
 }));
 
 export const selectUnreadCount = (state: NotificationsState): number => state.items.filter((n) => !n.read).length;

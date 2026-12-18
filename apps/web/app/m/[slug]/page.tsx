@@ -4,8 +4,10 @@ import { MenuRow } from '@/components/menu/menu-row';
 import { API_BASE_URL } from '@/core/api/base-url';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { Search, X } from 'lucide-react';
 import { createWebOrderSchema } from '@tano/shared';
 import { formatARS } from '@/core/store/pos.store';
+import { cn } from '@/lib/utils';
 
 interface PublicProduct {
   id: number;
@@ -51,6 +53,8 @@ export default function PublicMenuPage() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const total = useMemo(() => cart.reduce((sum, l) => sum + l.product.price * l.quantity, 0), [cart]);
   const itemCount = useMemo(() => cart.reduce((sum, l) => sum + l.quantity, 0), [cart]);
@@ -118,40 +122,149 @@ export default function PublicMenuPage() {
   }
 
   const { business, categories } = state.menu;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const hasActiveFilter = selectedCategoryId !== null || normalizedQuery.length > 0;
+
+  const filteredCategories = categories
+    .filter((category) => selectedCategoryId === null || category.id === selectedCategoryId)
+    .map((category) => ({
+      ...category,
+      products: normalizedQuery
+        ? category.products.filter(
+            (product) =>
+              product.name.toLowerCase().includes(normalizedQuery) ||
+              (product.description?.toLowerCase().includes(normalizedQuery) ?? false),
+          )
+        : category.products,
+    }))
+    .filter((category) => category.products.length > 0);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-10 border-b border-border bg-card px-4 py-4">
-        <h1 className="text-lg font-semibold">{business.name}</h1>
-        {!business.canOrder && (
-          <p className="mt-0.5 text-xs text-muted-foreground">Este bar todavía no recibe pedidos online</p>
-        )}
+      <header className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur">
+        <div className="mx-auto max-w-2xl space-y-3 px-4 py-3.5">
+          <div>
+            <h1 className="text-lg font-semibold">{business.name}</h1>
+            {!business.canOrder && (
+              <p className="mt-0.5 text-xs text-muted-foreground">Este bar todavía no recibe pedidos online</p>
+            )}
+          </div>
+
+          {categories.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden
+                />
+                <input
+                  type="text"
+                  inputMode="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar productos…"
+                  aria-label="Buscar productos"
+                  className="h-10 w-full rounded-xl border border-input bg-background pr-9 pl-9 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                />
+                {searchQuery.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" aria-hidden />
+                  </button>
+                )}
+              </div>
+
+              <div
+                className="flex gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap"
+                role="group"
+                aria-label="Filtrar por categoría"
+              >
+                <button
+                  type="button"
+                  aria-pressed={selectedCategoryId === null}
+                  onClick={() => setSelectedCategoryId(null)}
+                  className={cn(
+                    'shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
+                    selectedCategoryId === null
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-secondary text-foreground hover:bg-secondary/80',
+                  )}
+                >
+                  Todos
+                </button>
+                {categories.map((category) => {
+                  const active = selectedCategoryId === category.id;
+                  return (
+                    <button
+                      key={category.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedCategoryId(category.id)}
+                      className={cn(
+                        'shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
+                        active
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-secondary text-foreground hover:bg-secondary/80',
+                      )}
+                    >
+                      {category.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       </header>
 
-      <main className="mx-auto max-w-2xl space-y-8 px-4 py-6">
-        {categories.length === 0 && (
+      <main className="mx-auto max-w-2xl space-y-8 px-4 py-6 pb-24">
+        {categories.length === 0 ? (
           <p className="text-center text-sm text-muted-foreground">La carta todavía no tiene productos.</p>
+        ) : filteredCategories.length === 0 ? (
+          <div className="rounded-2xl border border-border bg-card p-8 text-center">
+            <p className="text-sm font-medium">No encontramos productos</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Probá con otro término de búsqueda o seleccioná otra categoría.
+            </p>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategoryId(null);
+                  setSearchQuery('');
+                }}
+                className="mt-4 inline-flex items-center rounded-lg bg-secondary px-3.5 py-2 text-xs font-medium text-foreground hover:bg-secondary/80"
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+        ) : (
+          filteredCategories.map((category) => (
+            <section key={category.id} aria-labelledby={`cat-${category.id}`}>
+              <h2 id={`cat-${category.id}`} className="mb-3 text-base font-semibold">
+                {category.name}
+              </h2>
+              <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                {category.products.map((product) => (
+                  <MenuRow
+                    key={product.id}
+                    name={product.name}
+                    price={product.price}
+                    description={product.description}
+                    imageUrl={product.imageUrl}
+                    readOnly={!business.canOrder}
+                    onAdd={() => addToCart(product)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))
         )}
-        {categories.map((category) => (
-          <section key={category.id} aria-labelledby={`cat-${category.id}`}>
-            <h2 id={`cat-${category.id}`} className="mb-3 text-base font-semibold">
-              {category.name}
-            </h2>
-            <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-              {category.products.map((product) => (
-                <MenuRow
-                  key={product.id}
-                  name={product.name}
-                  price={product.price}
-                  description={product.description}
-                  imageUrl={product.imageUrl}
-                  readOnly={!business.canOrder}
-                  onAdd={() => addToCart(product)}
-                />
-              ))}
-            </ul>
-          </section>
-        ))}
       </main>
 
       {business.canOrder && confirmation === null && itemCount > 0 && !checkoutOpen && (

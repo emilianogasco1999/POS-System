@@ -1,4 +1,5 @@
 import { Router, type Router as ExpressRouter } from 'express';
+import { orderOrigin } from '@tano/shared';
 import { businessDayOf, businessDayRange } from '../../domain/business-day.js';
 import { buildDailyReport } from '../../domain/daily-report.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
@@ -34,6 +35,7 @@ reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res)
   }
   const { start, end } = businessDayRange(rawDate);
 
+  const originSelect = { channel: true, fulfillment: true, tableId: true, accountName: true } as const;
   const itemSelect = {
     productId: true,
     productNameSnapshot: true,
@@ -49,7 +51,7 @@ reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res)
       createdAt: { gte: start, lt: end },
       splits: { none: {} },
     },
-    select: { paymentMethod: true, totalAmount: true, items: { select: itemSelect } },
+    select: { ...originSelect, paymentMethod: true, totalAmount: true, items: { select: itemSelect } },
   });
 
   // Split bills: money is counted by each paid part's paidAt (even while the order is still open);
@@ -61,6 +63,7 @@ reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res)
       splits: { some: { status: 'paid', paidAt: { gte: start, lt: end } } },
     },
     select: {
+      ...originSelect,
       status: true,
       paymentMethod: true,
       totalAmount: true,
@@ -83,6 +86,7 @@ reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res)
       date: rawDate,
       ...buildDailyReport([
         ...paidOrders.map((o) => ({
+          origin: orderOrigin(o),
           paymentMethod: o.paymentMethod,
           totalAmount: Number(o.totalAmount),
           items: mapItems(o.items),
@@ -93,6 +97,7 @@ reportsRouter.get('/daily', requirePermission('reports.daily'), async (req, res)
             null,
           );
           return {
+            origin: orderOrigin(o),
             paymentMethod: o.paymentMethod,
             totalAmount: Number(o.totalAmount),
             splits: o.splits

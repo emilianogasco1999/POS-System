@@ -120,6 +120,46 @@ describe('HU-1.7 daily sales report', () => {
 });
 
 
+describe('S3 daily report by sale origin', () => {
+  it('splits the day by origin: table, tab, counter, pickup and delivery', async () => {
+    const agent = await loginOperator(app, a);
+    const shiftId = await openShiftFor(a);
+    const table = await prisma.table.create({ data: { tenantId: a.tenantId, name: 'Mesa 1', area: 'Salón' } });
+    const make = (ticketNumber: number, totalAmount: number, data: Record<string, unknown> = {}) => ({
+      tenantId: a.tenantId,
+      cashRegisterId: a.cashRegisterId,
+      cashShiftId: shiftId,
+      createdById: a.profileId,
+      paymentMethod: 'card' as const,
+      status: 'paid' as const,
+      ticketNumber,
+      totalAmount,
+      ...data,
+    });
+    await prisma.order.createMany({
+      data: [
+        make(8001, 1000, { tableId: table.id }),
+        make(8002, 500, { accountName: 'Barra - Juan' }),
+        make(8003, 200),
+        make(8004, 400, { channel: 'web', fulfillment: 'pickup' }),
+        make(8005, 700, { channel: 'web', fulfillment: 'delivery' }),
+      ],
+    });
+
+    const res = await agent.get('/api/reports/daily');
+    expect(res.status).toBe(200);
+    expect(res.body.data.byOrigin).toEqual({
+      table: { ordersCount: 1, total: 1000 },
+      account: { ordersCount: 1, total: 500 },
+      counter: { ordersCount: 1, total: 200 },
+      pickup: { ordersCount: 1, total: 400 },
+      delivery: { ordersCount: 1, total: 700 },
+      web: { ordersCount: 0, total: 0 },
+    });
+    expect(res.body.data.totalSales).toBe(2800);
+  });
+});
+
 describe('S2 report by business day (06:00 to 06:00, Argentina time)', () => {
   afterEach(() => {
     vi.useRealTimers();

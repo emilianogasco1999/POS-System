@@ -30,6 +30,7 @@ import { ProductTile } from '@/components/pos/product-tile';
 import { Kbd } from '@/components/ui/kbd';
 import { Label } from '@/components/ui/label';
 import { apiClient } from '@/core/api/api.client';
+import { originText } from '@/core/orders/origin';
 import {
   cancelPayment,
   createMpQr,
@@ -995,7 +996,7 @@ export default function PosPage() {
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {o.cashRegister?.name ?? 'Caja'} · {o.createdBy?.name ?? 'Cajero'} ·{' '}
+                      {originText(o)} · {o.cashRegister?.name ?? 'Caja'} · {o.createdBy?.name ?? 'Cajero'} ·{' '}
                       <span className="font-medium tabular-nums text-foreground">{formatARS(Number(o.totalAmount))}</span>
                     </p>
                   </div>

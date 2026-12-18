@@ -115,6 +115,7 @@ describe('S2 the sales of one shift', () => {
     const res = await agent.get(`/api/cash-shifts/${first}/orders`);
     expect(res.status).toBe(200);
     expect(res.body.data.cashHidden).toBe(false);
+    expect(res.body.data.truncated).toBe(false);
     const orders = res.body.data.orders as Array<Record<string, any>>;
     expect(orders.map((o) => o.id).sort()).toEqual([kept.id, voided.id].sort());
     const byId = Object.fromEntries(orders.map((o) => [o.id, o]));
@@ -122,6 +123,27 @@ describe('S2 the sales of one shift', () => {
     expect(byId[kept.id].items[0]).toMatchObject({ quantity: 2 });
     expect(typeof byId[kept.id].items[0].productName).toBe('string');
     expect(byId[voided.id].status).toBe('cancelled');
+  });
+
+  it('flags a truncated list: more than 500 orders return the newest 500 and truncated=true', async () => {
+    const agent = await loginOperator(app, a);
+    const shift = await openShift(agent);
+    await prisma.order.createMany({
+      data: Array.from({ length: 501 }, (_, index) => ({
+        tenantId: a.tenantId,
+        cashRegisterId: a.cashRegisterId,
+        cashShiftId: shift,
+        createdById: a.profileId,
+        ticketNumber: 9000 + index,
+        paymentMethod: 'card' as const,
+        totalAmount: 100,
+        status: 'paid' as const,
+      })),
+    });
+    const res = await agent.get(`/api/cash-shifts/${shift}/orders`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.orders).toHaveLength(500);
+    expect(res.body.data.truncated).toBe(true);
   });
 
   it('blind counting: an open shift hides its cash orders from someone without cash.view_expected', async () => {

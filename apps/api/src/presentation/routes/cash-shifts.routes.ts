@@ -214,7 +214,7 @@ cashShiftsRouter.get(
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *     responses:
- *       200: { description: "{ cashHidden, orders }; cashHidden is true when an open shift's cash orders are left out (blind counting)" }
+ *       200: { description: "{ cashHidden, truncated, orders }; newest first, at most 500. cashHidden is true when an open shift's cash orders are left out (blind counting); truncated is true when older orders were cut" }
  *       403: { description: Needs cash.view_expected or cash.close }
  *       404: { description: Cash shift not found }
  */
@@ -249,12 +249,16 @@ cashShiftsRouter.get(
         splits: { orderBy: { partNumber: 'asc' } },
       },
       orderBy: { createdAt: 'desc' },
-      take: ORDERS_LIMIT,
+      // One extra row tells whether the list was cut, so the audit never looks complete when it is not.
+      take: ORDERS_LIMIT + 1,
     });
+    const truncated = orders.length > ORDERS_LIMIT;
+    if (truncated) orders.length = ORDERS_LIMIT;
 
     res.json({
       data: {
         cashHidden,
+        truncated,
         orders: orders.map((order) => ({
           id: order.id,
           ticketNumber: order.ticketNumber,

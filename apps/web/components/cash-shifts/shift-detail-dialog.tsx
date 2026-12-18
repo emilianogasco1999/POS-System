@@ -8,6 +8,7 @@ import {
   fetchShiftOrders,
   type ClosedShiftDetail,
   type ShiftOrder,
+  type ShiftOrders,
   type ShiftRow,
 } from '@/core/api/cash-shifts';
 import { formatARS } from '@/core/store/pos.store';
@@ -100,22 +101,24 @@ export function ShiftDetailDialog({
   onClose: () => void;
 }) {
   const [detail, setDetail] = useState<ClosedShiftDetail | null>(null);
-  const [sales, setSales] = useState<{ cashHidden: boolean; orders: ShiftOrder[] } | null>(null);
+  const [sales, setSales] = useState<ShiftOrders | null>(null);
+  const [salesFailed, setSalesFailed] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setDetail(null);
     setSales(null);
+    setSalesFailed(false);
     setFailed(false);
     if (!shift) return;
     let cancelled = false;
-    Promise.all([fetchShiftDetail(shift.id), fetchShiftOrders(shift.id)])
-      .then(([d, o]) => {
-        if (cancelled) return;
-        setDetail(d);
-        setSales(o);
-      })
+    // Independent loads: if the sales list fails, the arqueo and totals still show.
+    fetchShiftDetail(shift.id)
+      .then((d) => !cancelled && setDetail(d))
       .catch(() => !cancelled && setFailed(true));
+    fetchShiftOrders(shift.id)
+      .then((o) => !cancelled && setSales(o))
+      .catch(() => !cancelled && setSalesFailed(true));
     return () => {
       cancelled = true;
     };
@@ -131,7 +134,7 @@ export function ShiftDetailDialog({
     >
       {failed ? (
         <p className="py-6 text-center text-sm text-destructive">No se pudo cargar el detalle del turno.</p>
-      ) : !detail || !sales || !shift ? (
+      ) : !detail || !shift ? (
         <div className="flex justify-center py-8">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Cargando" />
         </div>
@@ -178,20 +181,35 @@ export function ShiftDetailDialog({
           </section>
 
           <section>
-            <h3 className="mb-1 text-sm font-medium">Ventas del turno ({sales.orders.length})</h3>
-            {sales.cashHidden && (
-              <p className="mb-2 text-xs text-muted-foreground">
-                Las ventas en efectivo se muestran al cerrar el turno.
-              </p>
-            )}
-            {sales.orders.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Este turno no tuvo ventas.</p>
+            <h3 className="mb-1 text-sm font-medium">
+              Ventas del turno{sales ? ` (${sales.orders.length}${sales.truncated ? '+' : ''})` : ''}
+            </h3>
+            {salesFailed ? (
+              <p className="text-sm text-destructive">No se pudieron cargar las ventas del turno.</p>
+            ) : !sales ? (
+              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Cargando ventas" />
             ) : (
-              <ul className="divide-y divide-border rounded-xl border border-border">
-                {sales.orders.map((order) => (
-                  <ShiftOrderRow key={order.id} order={order} />
-                ))}
-              </ul>
+              <>
+                {sales.cashHidden && (
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    Las ventas en efectivo se muestran al cerrar el turno.
+                  </p>
+                )}
+                {sales.truncated && (
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    Se muestran las {sales.orders.length} ventas más recientes; el turno tiene más.
+                  </p>
+                )}
+                {sales.orders.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Este turno no tuvo ventas.</p>
+                ) : (
+                  <ul className="divide-y divide-border rounded-xl border border-border">
+                    {sales.orders.map((order) => (
+                      <ShiftOrderRow key={order.id} order={order} />
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </section>
 

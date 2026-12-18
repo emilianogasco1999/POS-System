@@ -78,8 +78,15 @@ export async function fetchShifts(filters: {
   return res.data.data;
 }
 
-export async function fetchShiftOrders(id: number): Promise<{ cashHidden: boolean; orders: ShiftOrder[] }> {
-  const res = await apiClient.get<{ data: { cashHidden: boolean; orders: ShiftOrder[] } }>(
+export interface ShiftOrders {
+  cashHidden: boolean;
+  /** true when the shift has more orders than the list returns (the oldest are cut). */
+  truncated: boolean;
+  orders: ShiftOrder[];
+}
+
+export async function fetchShiftOrders(id: number): Promise<ShiftOrders> {
+  const res = await apiClient.get<{ data: ShiftOrders }>(
     `/api/cash-shifts/${id}/orders`,
   );
   return res.data.data;

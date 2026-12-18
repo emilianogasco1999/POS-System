@@ -174,7 +174,11 @@ function MpQrDialogBody({
     if (pageControlled || status !== 'pending' || paymentId === undefined || busy) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let inFlight = false;
     const tick = async () => {
+      // A realtime nudge can land while a check is running: one chain only.
+      if (inFlight) return;
+      inFlight = true;
       try {
         const next = await getPayment(paymentId);
         if (stopped) return;
@@ -188,6 +192,8 @@ function MpQrDialogBody({
         }
       } catch {
         // Transient error: keep polling.
+      } finally {
+        inFlight = false;
       }
       if (!stopped) timer = setTimeout(() => void tick(), POLL_MS);
     };

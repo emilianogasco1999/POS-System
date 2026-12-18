@@ -27,11 +27,12 @@ import { NewWebOrderAlert } from '@/components/layout/new-web-order-alert';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import { WaiterReadyAlert } from '@/components/layout/waiter-ready-alert';
 import { useWaiterAlertsPolling } from '@/components/tables/use-waiter-alerts';
-import { useWaiterAlertsStore } from '@/core/store/waiter-alerts.store';
+import { refreshWaiterAlerts, useWaiterAlertsStore } from '@/core/store/waiter-alerts.store';
 import { ShiftEndReminder } from '@/components/layout/shift-end-reminder';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
-import { useRealtimeEvents } from '@/core/realtime/use-realtime-events';
+import { useRealtimeRefresh } from '@/core/realtime/realtime-bus';
+import { useRealtimeStream } from '@/core/realtime/use-realtime-events';
 import { describeWebOrder, toWebOrderSummary, type WebOrderSummary } from '@/core/realtime/web-order-summary';
 import { useNotificationsStore } from '@/core/store/notifications.store';
 import { canAccessCaja, homeRouteFor } from '@/core/access/caja';
@@ -225,9 +226,12 @@ export function PosShell({
   const { tenant, profile, shift, logout, refreshTenant, refreshProfile } = usePosStore();
   const isPremium = tenant?.plan === 'premium';
   const canViewWebOrders = hasPermission(profile, 'web_orders.view');
+  // Web orders, QR payments, voids and shift closures: whoever can act on one of them gets the bell.
+  const canReceiveNotifications =
+    canViewWebOrders ||
+    (['orders.create', 'orders.void', 'cash.open', 'cash.close'] as const).some((perm) => hasPermission(profile, perm));
   const [pendingWebOrders, setPendingWebOrders] = useState(0);
   const newWebOrders = useNotificationsStore((s) => s.alertOrders);
-  const [streamConnected, setStreamConnected] = useState(false);
   const readyItems = useWaiterAlertsStore((s) => s.alerts.length);
   useWaiterAlertsPolling(isPremium && hasPermission(profile, 'tables.open'));
 
@@ -264,14 +268,58 @@ export function PosShell({
     }
   }, [announceWebOrder]);
 
-  // Real time through the event stream; reconnecting refetches whatever was missed while offline.
-  useRealtimeEvents(canViewWebOrders, {
-    onWebOrder: (order) => {
-      announceWebOrder(order);
-      void refreshPendingCount();
-    },
-    onOpen: () => void refreshPendingCount(),
-    onConnectionChange: setStreamConnected,
+  // Real time through the shared event stream; reconnecting refetches whatever was missed while offline.
+  const streamConnected = useRealtimeStream(profile !== null);
+  const isWaiter = isPremium && hasPermission(profile, 'tables.open');
+  useRealtimeRefresh(['web-order'], (message) => {
+    if (!canViewWebOrders) return;
+    announceWebOrder(toWebOrderSummary(message.data as unknown as Parameters<typeof toWebOrderSummary>[0]));
+    void refreshPendingCount();
+  });
+  useRealtimeRefresh(['stream-open'], () => {
+    if (canViewWebOrders) void refreshPendingCount();
+    if (isWaiter) void refreshWaiterAlerts();
+  });
+  // Kitchen/bar marked something ready: the waiter's alerts refresh now instead of at the next poll.
+  useRealtimeRefresh(['items-ready'], () => {
+    if (isWaiter) void refreshWaiterAlerts();
+  });
+  useRealtimeRefresh(['payment-confirmed'], (message) => {
+    const ticket = message.data.ticketNumber;
+    useNotificationsStore.getState().add({
+      key: `payment:${message.data.orderId}`,
+      kind: 'payment',
+      title: `Pago QR confirmado${ticket ? ` · venta #${ticket}` : ''}`,
+      body: 'Mercado Pago aprobó el pago.',
+      href: isWaiter ? '/tables' : '/pos',
+      createdAt: new Date().toISOString(),
+    });
+  });
+  useRealtimeRefresh(['order-voided'], (message) => {
+    // The operator who voided it already knows; only people able to void are told.
+    if (message.data.actorId === profile?.id || !hasPermission(profile, 'orders.void')) return;
+    useNotificationsStore.getState().add({
+      key: `void:${message.data.orderId}`,
+      kind: 'void',
+      title: `Venta #${message.data.ticketNumber} anulada`,
+      body: 'Otro operador anuló una venta.',
+      href: '/cash-shifts',
+      createdAt: new Date().toISOString(),
+    });
+  });
+  useRealtimeRefresh(['shift-closed'], (message) => {
+    const store = usePosStore.getState();
+    if (message.data.actorId === profile?.id || store.shift?.id !== message.data.shiftId) return;
+    // Someone closed the shift this terminal was working on: stop selling into it.
+    store.setShift(null);
+    useNotificationsStore.getState().add({
+      key: `shift:${message.data.shiftId}`,
+      kind: 'shift',
+      title: `Turno #${message.data.shiftId} cerrado`,
+      body: 'Lo cerraron desde otro dispositivo. Abrí un turno para seguir vendiendo.',
+      href: '/cash-registers',
+      createdAt: new Date().toISOString(),
+    });
   });
 
   // Polling is the backstop: every 10 s while the stream is down (as before), once a minute while it is up.
@@ -279,7 +327,6 @@ export function PosShell({
     if (!canViewWebOrders) {
       setPendingWebOrders(0);
       resetWebOrderTracking();
-      useNotificationsStore.getState().clear();
       return;
     }
     void refreshPendingCount();
@@ -403,7 +450,7 @@ export function PosShell({
             )}
           </div>
           <div className="flex items-center gap-2">
-            {canViewWebOrders && <NotificationBell />}
+            {canReceiveNotifications && <NotificationBell />}
             <ThemeToggle />
             {rightSlot}
           </div>

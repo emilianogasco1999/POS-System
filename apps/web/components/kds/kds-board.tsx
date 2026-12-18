@@ -9,6 +9,7 @@ import { errorText } from '@/core/api/payments';
 import { hasPermission, usePosStore } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
 import { fetchKdsBoard, markItemReady, markOrderReady, STATION_TITLES } from './kds-api';
+import { useRealtimeRefresh } from '@/core/realtime/realtime-bus';
 
 const POLL_MS = 5_000;
 const CLOCK_MS = 30_000;
@@ -142,6 +143,11 @@ export function KdsBoard({ station }: { station: ProductStation }) {
   const loadRef = useRef(load);
   useEffect(() => {
     loadRef.current = load;
+  });
+
+  // New items sent, items marked ready or a sale voided: refresh now instead of at the next poll.
+  useRealtimeRefresh(['kds-changed', 'order-voided', 'stream-open'], () => {
+    if (canSee) void loadRef.current();
   });
 
   useEffect(() => {

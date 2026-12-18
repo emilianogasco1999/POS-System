@@ -21,6 +21,7 @@ import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { apiClient } from '@/core/api/api.client';
 import { fetchMpEnabled, type MpPayment } from '@/core/api/payments';
 import { formatARS, hasPermission, usePosStore } from '@/core/store/pos.store';
+import { useRealtimeRefresh } from '@/core/realtime/realtime-bus';
 
 const POLL_INTERVAL_MS = 10_000;
 
@@ -106,6 +107,11 @@ export default function IncomingOrdersPage() {
 
   const loadRef = useRef(load);
   loadRef.current = load;
+
+  // A new web order arrives: the list updates immediately, not at the next poll.
+  useRealtimeRefresh(['web-order', 'stream-open'], () => {
+    if (canView) void loadRef.current();
+  });
 
   useEffect(() => {
     if (!canView) return;

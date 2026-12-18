@@ -2,10 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Bell, Inbox } from 'lucide-react';
+import { Ban, Bell, Inbox, Lock, QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { selectUnreadCount, useNotificationsStore } from '@/core/store/notifications.store';
+import { selectUnreadCount, useNotificationsStore, type AppNotification } from '@/core/store/notifications.store';
 import { cn } from '@/lib/utils';
+
+const KIND_ICON = { web_order: Inbox, payment: QrCode, void: Ban, shift: Lock } as const;
+
+function KindIcon({ kind }: { kind: AppNotification['kind'] }) {
+  const Icon = KIND_ICON[kind];
+  return <Icon className="size-4" strokeWidth={1.5} />;
+}
 
 const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
@@ -95,7 +102,7 @@ export function NotificationBell() {
                     className={cn('flex items-start gap-3 px-3 py-2.5 hover:bg-secondary/50', !n.read && 'bg-accent/40')}
                   >
                     <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-primary-ink">
-                      <Inbox className="size-4" strokeWidth={1.5} />
+                      <KindIcon kind={n.kind} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">

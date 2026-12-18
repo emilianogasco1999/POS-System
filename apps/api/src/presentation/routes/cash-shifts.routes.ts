@@ -1,3 +1,4 @@
+import { SHIFT_AUDIENCE, publishHint } from '../../application/realtime-events.js';
 import { Router, type Router as ExpressRouter } from 'express';
 import type { Prisma } from '@prisma/client';
 import {
@@ -583,6 +584,14 @@ cashShiftsRouter.post(
       });
     });
 
+    // No amounts in the hint: terminals only learn that the shift ended and re-read what they may see.
+    publishHint({
+      tenantId: req.tenantId,
+      type: 'shift-closed',
+      audience: SHIFT_AUDIENCE,
+      actorId: req.profileId,
+      data: { shiftId: id },
+    });
     res.json({ data: closed });
   },
 );

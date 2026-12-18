@@ -1,46 +1,71 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { API_BASE_URL } from '@/core/api/base-url';
-import { toWebOrderSummary, type WebOrderSummary } from '@/core/realtime/web-order-summary';
+import { emitRealtime, SERVER_EVENT_TYPES, useRealtimeRefresh } from '@/core/realtime/realtime-bus';
 
-interface Handlers {
-  onWebOrder: (order: WebOrderSummary) => void;
-  /** Fired on every (re)connection: the moment to refetch whatever may have been missed while offline. */
-  onOpen: () => void;
-  onConnectionChange: (connected: boolean) => void;
+/** How long the stream stays open after the last page unmounts, so navigating does not reconnect it. */
+const CLOSE_GRACE_MS = 1500;
+
+let source: EventSource | null = null;
+let users = 0;
+let connected = false;
+let closeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function setConnected(next: boolean): void {
+  if (connected === next) return;
+  connected = next;
+  emitRealtime({ type: next ? 'stream-open' : 'stream-closed', data: {} });
+}
+
+function open(): void {
+  const es = new EventSource(`${API_BASE_URL}/api/events`, { withCredentials: true });
+  es.onopen = () => setConnected(true);
+  es.onerror = () => setConnected(false);
+  for (const type of SERVER_EVENT_TYPES) {
+    es.addEventListener(type, (event) => {
+      try {
+        emitRealtime({ type, data: JSON.parse((event as MessageEvent<string>).data) as Record<string, unknown> });
+      } catch {
+        // A malformed event is ignored; the polling backstop still catches up.
+      }
+    });
+  }
+  source = es;
+}
+
+function acquire(): void {
+  users += 1;
+  clearTimeout(closeTimer);
+  // A stream the server ended for good (e.g. 401 after logout) is replaced by a fresh one.
+  if (source && source.readyState === EventSource.CLOSED) source = null;
+  if (!source) open();
+}
+
+function release(): void {
+  users -= 1;
+  if (users > 0) return;
+  closeTimer = setTimeout(() => {
+    source?.close();
+    source = null;
+    setConnected(false);
+  }, CLOSE_GRACE_MS);
 }
 
 /**
- * Subscribes to the API's Server-Sent Events stream while `enabled`. The browser reconnects by itself after a
- * drop; events are not replayed, so callers refetch in `onOpen` and deduplicate by order id.
- * The session cookie travels with `withCredentials`. If the stream cannot be opened (e.g. 401), the callers'
- * regular polling keeps working on its own.
+ * Keeps one Server-Sent Events connection to the API while at least one mounted shell asks for it (every page
+ * mounts its own shell, so the connection is shared and survives navigation). The browser reconnects by itself;
+ * events are not replayed, so listeners refetch on `stream-open` and deduplicate by id. The session cookie
+ * travels with `withCredentials`. If the stream cannot be opened, the regular polling keeps working alone.
  */
-export function useRealtimeEvents(enabled: boolean, handlers: Handlers): void {
-  const ref = useRef(handlers);
-  useEffect(() => {
-    ref.current = handlers;
-  });
-
+export function useRealtimeStream(enabled: boolean): boolean {
+  const [isConnected, setIsConnected] = useState(connected);
+  useRealtimeRefresh(['stream-open'], () => setIsConnected(true));
+  useRealtimeRefresh(['stream-closed'], () => setIsConnected(false));
   useEffect(() => {
     if (!enabled || typeof EventSource === 'undefined') return;
-    const source = new EventSource(`${API_BASE_URL}/api/events`, { withCredentials: true });
-    source.onopen = () => {
-      ref.current.onConnectionChange(true);
-      ref.current.onOpen();
-    };
-    source.onerror = () => ref.current.onConnectionChange(false);
-    source.addEventListener('web-order', (event) => {
-      try {
-        ref.current.onWebOrder(toWebOrderSummary(JSON.parse((event as MessageEvent<string>).data)));
-      } catch {
-        // A malformed event is ignored; the polling backstop still reports the order.
-      }
-    });
-    return () => {
-      source.close();
-      ref.current.onConnectionChange(false);
-    };
+    acquire();
+    return release;
   }, [enabled]);
+  return enabled && isConnected;
 }

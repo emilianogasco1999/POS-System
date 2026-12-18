@@ -1,4 +1,5 @@
 import { Router, type Response, type Router as ExpressRouter } from 'express';
+import { onHint } from '../../application/realtime-events.js';
 import { onWebOrderCreated } from '../../application/web-order-events.js';
 import { hasOperatorPermission } from '../middlewares/permissions.js';
 
@@ -25,8 +26,10 @@ const RETRY_MS = 5_000;
  *     summary: Server-Sent Events stream with real-time notifications for the business
  *     description: >
  *       Event `web-order` (requires `web_orders.view`) is sent when a customer places a web order; its `id` is the
- *       order id and `data` the order summary. Clients must deduplicate by id and refetch on (re)connect: events
- *       are not replayed.
+ *       order id and `data` the order summary. Hint events (`items-ready`, `kds-changed`, `tables-changed`,
+ *       `payment-confirmed`, `order-voided`, `shift-closed`) only say that something changed and carry ids: each
+ *       goes to operators holding one of its audience permissions and the client refetches. Clients must
+ *       deduplicate by id and refetch on (re)connect: events are not replayed.
  *     responses:
  *       200:
  *         description: text/event-stream
@@ -49,6 +52,10 @@ eventsRouter.get('/', (req, res) => {
     if (!canSeeWebOrders || event.tenantId !== tenantId) return;
     res.write(`id: ${event.order.id}\nevent: web-order\ndata: ${JSON.stringify(event.order)}\n\n`);
   });
+  const offHint = onHint((event) => {
+    if (event.tenantId !== tenantId || !hasOperatorPermission(req, ...event.audience)) return;
+    res.write(`event: ${event.type}\ndata: ${JSON.stringify({ actorId: event.actorId ?? null, ...event.data })}\n\n`);
+  });
   const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
 
   const sessionStreams = streamsBySession.get(req.sessionId) ?? new Set<Response>();
@@ -58,6 +65,7 @@ eventsRouter.get('/', (req, res) => {
   req.on('close', () => {
     clearInterval(heartbeat);
     off();
+    offHint();
     sessionStreams.delete(res);
     if (sessionStreams.size === 0) streamsBySession.delete(req.sessionId);
   });

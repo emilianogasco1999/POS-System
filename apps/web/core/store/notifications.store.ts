@@ -6,7 +6,7 @@ import type { WebOrderSummary } from '@/core/realtime/web-order-summary';
 export interface AppNotification {
   /** Identity used to deduplicate (e.g. `web-order:42`): the same event delivered twice shows once. */
   key: string;
-  kind: 'web_order';
+  kind: 'web_order' | 'payment' | 'void' | 'shift';
   title: string;
   body: string;
   href: string;

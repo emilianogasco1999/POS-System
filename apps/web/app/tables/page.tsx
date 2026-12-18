@@ -16,6 +16,7 @@ import { errorText } from '@/core/api/payments';
 import { cn } from '@/lib/utils';
 import { hasPermission, usePosStore } from '@/core/store/pos.store';
 import { useWaiterAlertsStore } from '@/core/store/waiter-alerts.store';
+import { useRealtimeRefresh } from '@/core/realtime/realtime-bus';
 
 const POLL_MS = 10_000;
 
@@ -100,6 +101,11 @@ function TablesMap() {
   const loadRef = useRef(load);
   useEffect(() => {
     loadRef.current = load;
+  });
+
+  // Another terminal opened, moved, split or charged a table (or the kitchen delivered an item).
+  useRealtimeRefresh(['tables-changed', 'stream-open'], () => {
+    if (canSee) void loadRef.current();
   });
 
   useEffect(() => {

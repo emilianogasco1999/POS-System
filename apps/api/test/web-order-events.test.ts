@@ -1,10 +1,8 @@
-import type { AddressInfo } from 'node:net';
-import type { Server } from 'node:http';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.js';
 import { notifyWebOrderCreated, onWebOrderCreated, type WebOrderNotification } from '../src/application/web-order-events.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
-import { createOperatorProfile, createTenant, PASSWORD, PIN, resetDatabase, type TenantFixture } from './helpers.js';
+import { createOperatorProfile, createTenant, resetDatabase, type TenantFixture } from './helpers.js';
+import { loginCookie, openStream as openStreamAt, startSseServer, type SseServer } from './sse-harness.js';
 
 const sample: WebOrderNotification = {
   id: 1,
@@ -39,21 +37,19 @@ describe('web order events (in-process)', () => {
   });
 });
 
-let server: Server;
+let sse: SseServer;
 let base: string;
 let a: TenantFixture;
 let b: TenantFixture;
 const aborts: AbortController[] = [];
 
 beforeAll(async () => {
-  server = createApp().listen(0);
-  await new Promise((r) => server.once('listening', r));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  sse = await startSseServer();
+  base = sse.base;
 });
 
 afterAll(async () => {
-  server.closeAllConnections();
-  server.close();
+  sse.close();
   await prisma.$disconnect();
 });
 
@@ -70,58 +66,8 @@ afterEach(() => {
   for (const c of aborts.splice(0)) c.abort();
 });
 
-async function login(fixture: TenantFixture, profileId = fixture.profileId): Promise<string> {
-  const jar: string[] = [];
-  const post = async (path: string, body: unknown) => {
-    const res = await fetch(`${base}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: jar.join('; ') },
-      body: JSON.stringify(body),
-    });
-    for (const c of res.headers.getSetCookie()) jar.push(c.split(';')[0]!);
-    expect(res.status).toBe(200);
-  };
-  await post('/api/tenants/login', { email: fixture.email, password: PASSWORD });
-  await post('/api/profiles/pin-login', { profileId, pin: PIN });
-  return jar.join('; ');
-}
-
-/** Opens the stream and resolves once the server confirmed it is connected. */
-async function openStream(cookie: string | null) {
-  const controller = new AbortController();
-  aborts.push(controller);
-  const res = await fetch(`${base}/api/events`, {
-    headers: cookie ? { Cookie: cookie } : {},
-    signal: controller.signal,
-  });
-  let buffer = '';
-  const reader = res.body?.getReader();
-  const decoder = new TextDecoder();
-  const read = async (until: (text: string) => boolean, ms = 3000) => {
-    const deadline = Date.now() + ms;
-    while (!until(buffer)) {
-      if (!reader || Date.now() > deadline) throw new Error(`timeout; got: ${JSON.stringify(buffer)}`);
-      const chunk = await Promise.race([
-        reader.read(),
-        new Promise<null>((r) => setTimeout(() => r(null), 200)),
-      ]);
-      if (chunk && !chunk.done) buffer += decoder.decode(chunk.value);
-    }
-    return buffer;
-  };
-  /** Resolves 'closed' when the server ends the stream, 'still open' otherwise. */
-  const closedWithin = async (ms: number) =>
-    Promise.race([
-      (async () => {
-        for (;;) {
-          const chunk = await reader!.read();
-          if (chunk.done) return 'closed';
-        }
-      })(),
-      new Promise<string>((r) => setTimeout(() => r('still open'), ms)),
-    ]);
-  return { res, read, controller, closedWithin };
-}
+const login = (fixture: TenantFixture, profileId = fixture.profileId) => loginCookie(base, fixture, profileId);
+const openStream = (cookie: string | null) => openStreamAt(base, cookie, aborts);
 
 const placeOrder = async (slug: string, productId: number, name = 'Ana Pérez') => {
   const res = await fetch(`${base}/api/public/menu/${slug}/orders`, {

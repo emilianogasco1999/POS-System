@@ -1,3 +1,5 @@
+import { KDS_AUDIENCE, TABLES_AUDIENCE } from '../../application/realtime-events.js';
+import { hintOnWrite } from '../middlewares/realtime-hints.js';
 import { Router, type Request, type Response, type Router as ExpressRouter } from 'express';
 import {
   assignRegisterSchema,
@@ -48,6 +50,10 @@ function requireOrdersCreateForItems(req: Request, items: unknown[]): void {
 }
 
 export const tablesRouter: ExpressRouter = Router();
+
+// Every successful write refreshes the other terminals' tables; sending items also refreshes the KDS screens.
+tablesRouter.use(hintOnWrite('tables-changed', TABLES_AUDIENCE));
+tablesRouter.use('/orders/:orderId/send', hintOnWrite('kds-changed', KDS_AUDIENCE));
 
 function parseId(raw: unknown, label = 'ID'): number {
   const id = Number.parseInt(String(raw), 10);

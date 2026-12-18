@@ -42,6 +42,8 @@ async function openMesaWithBeerAndBurger(agent: Awaited<ReturnType<typeof loginO
     ],
   });
   expect(res.status).toBe(201);
+  // The comanda only reaches the kitchen/bar once the waiter confirms the order.
+  await agent.post(`/api/tables/orders/${res.body.data.id}/send`);
   return res.body.data as { id: number; items: Array<{ id: number; station: string }> };
 }
 
@@ -123,6 +125,8 @@ describe('S3.1 comandas per station', () => {
     const t2 = await createTable(a.tenantId, 'Mesa 2');
     const first = await agent.post(`/api/tables/${t1.id}/open`).send({ items: [{ productId: a.productId, quantity: 1 }] });
     const second = await agent.post(`/api/tables/${t2.id}/open`).send({ items: [{ productId: a.productId, quantity: 1 }] });
+    await agent.post(`/api/tables/orders/${first.body.data.id}/send`);
+    await agent.post(`/api/tables/orders/${second.body.data.id}/send`);
     // Make the second table's item the oldest.
     await prisma.orderItem.updateMany({
       where: { orderId: second.body.data.id },
@@ -142,7 +146,10 @@ describe('S3.3 comanda card', () => {
       where: { orderId: order.id },
       data: { sentAt: new Date(Date.now() - 7 * 60_000) },
     });
-    await agent.post('/api/tables/accounts').send({ accountName: 'Barra - Juan', items: [{ productId: a.productId, quantity: 1 }] });
+    const account = await agent
+      .post('/api/tables/accounts')
+      .send({ accountName: 'Barra - Juan', items: [{ productId: a.productId, quantity: 1 }] });
+    await agent.post(`/api/tables/orders/${account.body.data.id}/send`);
 
     const tickets: Ticket[] = (await agent.get('/api/kds?station=bar')).body.data.tickets;
     const mesa = tickets.find((t) => t.label === 'Mesa 1')!;
@@ -214,12 +221,30 @@ describe('S3.2 ready and delivered', () => {
       ],
     });
     const orderId = opened.body.data.id;
+    await agent.post(`/api/tables/orders/${orderId}/send`);
     const res = await agent.post(`/api/kds/orders/${orderId}/ready?station=bar`);
     expect(res.status).toBe(200);
     expect(res.body.data.updated).toBe(2);
     expect((await agent.get('/api/kds?station=bar')).body.data.tickets).toEqual([]);
     expect((await agent.get('/api/kds?station=kitchen')).body.data.tickets).toHaveLength(1);
     expect((await agent.post(`/api/kds/orders/${orderId}/ready?station=bar`)).status).toBe(409);
+  });
+
+  it('a non-object JSON body is a 400, not a 500, and an empty object body still works', async () => {
+    const agent = await loginOperator(app, a);
+    const table = await createTable(a.tenantId, 'Mesa 1');
+    const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [{ productId: a.productId, quantity: 1 }] });
+    const orderId = opened.body.data.id;
+    await agent.post(`/api/tables/orders/${orderId}/send`);
+    const bad = await agent
+      .post(`/api/kds/orders/${orderId}/ready?station=bar`)
+      .set('Content-Type', 'application/json')
+      .send('null');
+    expect(bad.status).toBe(400);
+    expect(bad.body).toEqual({ error: 'Invalid JSON body' });
+    const ok = await agent.post(`/api/kds/orders/${orderId}/ready?station=bar`).send({});
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.updated).toBe(1);
   });
 
   it('the waiter marks a ready item delivered; pending or delivered items are 409', async () => {

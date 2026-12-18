@@ -175,6 +175,7 @@ export const BASE_ROLES: readonly BaseRoleDefinition[] = [
     name: 'Mozo',
     isSystem: false,
     permissions: [
+      'orders.create',
       'tables.open',
       'tables.move',
       'tables.split',

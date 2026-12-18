@@ -11,7 +11,7 @@ export async function markItemReady(itemId: number): Promise<void> {
 }
 
 export async function markOrderReady(orderId: number, station: ProductStation): Promise<void> {
-  await apiClient.post(`/api/kds/orders/${orderId}/ready`, null, { params: { station } });
+  await apiClient.post(`/api/kds/orders/${orderId}/ready`, {}, { params: { station } });
 }
 
 export async function markItemDelivered(itemId: number): Promise<void> {

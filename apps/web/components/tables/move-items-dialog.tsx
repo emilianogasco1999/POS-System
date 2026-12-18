@@ -21,7 +21,8 @@ interface MoveItemsDialogProps {
   open: boolean;
   onClose: () => void;
   /** Items were moved: refresh the order and the map. */
-  onMoved: () => void;
+  /** `sourceGone`: every item moved, so the origin order was deleted and its table is free. */
+  onMoved: (result: { sourceGone: boolean }) => void;
 }
 
 /** Pick lines (and how many units of each) and the table or account that receives them. */
@@ -74,13 +75,13 @@ export function MoveItemsDialog({ order, open, onClose, onMoved }: MoveItemsDial
     if (!target || selected.length === 0) return;
     setBusy(true);
     try {
-      await moveItems(order.id, { ...target.body, items: selected });
+      const sourceGone = await moveItems(order.id, { ...target.body, items: selected });
       toast.success(`Se movieron los ítems a ${target.label.replace(/ \((libre|ocupada)\)$/, '')}`);
-      onMoved();
+      onMoved({ sourceGone });
       onClose();
     } catch (err) {
       toast.error(errorText(err, 'No se pudieron mover los ítems'));
-      onMoved();
+      onMoved({ sourceGone: false });
     } finally {
       setBusy(false);
     }

@@ -32,6 +32,7 @@ async function openTable(agent: Agent, name: string, units: number) {
   const table = await createTable(a.tenantId, name);
   const res = await agent.post(`/api/tables/${table.id}/open`).send({ items: [{ productId: a.productId, quantity: units }] });
   expect(res.status).toBe(201);
+  await agent.post(`/api/tables/orders/${res.body.data.id}/send`);
   return { table, order: res.body.data as { id: number } };
 }
 

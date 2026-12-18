@@ -1,4 +1,4 @@
-import type { PrepStatus, TableMap } from '@tano/shared';
+import type { PrepStatus, TableMap, WaiterAlert } from '@tano/shared';
 import { apiClient } from '@/core/api/api.client';
 
 export interface TableOrderItem {
@@ -46,6 +46,12 @@ export async function fetchTableMap(): Promise<TableMap> {
   return res.data.data;
 }
 
+/** Items this waiter loaded that are ready to take to the table. The browser revalidates it with the API's ETag. */
+export async function fetchWaiterAlerts(): Promise<WaiterAlert[]> {
+  const res = await apiClient.get<{ data: { alerts: WaiterAlert[] } }>('/api/tables/alerts');
+  return res.data.data.alerts;
+}
+
 export async function fetchTableOrder(orderId: number): Promise<TableOrder> {
   const res = await apiClient.get<{ data: TableOrder }>(`/api/tables/orders/${orderId}`);
   return res.data.data;
@@ -63,6 +69,24 @@ export async function openAccount(accountName: string, items: OrderItemInput[] =
 
 export async function addItems(orderId: number, items: OrderItemInput[]): Promise<void> {
   await apiClient.post(`/api/orders/${orderId}/items`, { items });
+}
+
+/** The waiter confirms the order: every unsent item reaches the kitchen/bar. */
+export async function sendOrder(orderId: number): Promise<TableOrder> {
+  const res = await apiClient.post<{ data: TableOrder }>(`/api/tables/orders/${orderId}/send`);
+  return res.data.data;
+}
+
+/** Changes the quantity of an unsent item. */
+export async function updateDraftQuantity(orderId: number, itemId: number, quantity: number): Promise<TableOrder> {
+  const res = await apiClient.patch<{ data: TableOrder }>(`/api/tables/orders/${orderId}/items/${itemId}`, { quantity });
+  return res.data.data;
+}
+
+/** Removes an unsent item; null when it was the last one and the empty order (and its table) was released. */
+export async function removeDraftItem(orderId: number, itemId: number): Promise<TableOrder | null> {
+  const res = await apiClient.delete<{ data: TableOrder | null }>(`/api/tables/orders/${orderId}/items/${itemId}`);
+  return res.data.data;
 }
 
 export async function assignRegister(orderId: number, cashRegisterId: number): Promise<void> {
@@ -89,8 +113,10 @@ export interface MoveItemsBody {
   items: Array<{ itemId: number; quantity: number }>;
 }
 
-export async function moveItems(orderId: number, body: MoveItemsBody): Promise<void> {
-  await apiClient.post(`/api/tables/orders/${orderId}/move`, body);
+/** Resolves to true when every item left the source, which deleted the empty order and freed its table. */
+export async function moveItems(orderId: number, body: MoveItemsBody): Promise<boolean> {
+  const res = await apiClient.post<{ data: { source: TableOrder | null } }>(`/api/tables/orders/${orderId}/move`, body);
+  return res.data.data.source === null;
 }
 
 export async function splitOrder(orderId: number, parts: number): Promise<TableOrder> {
@@ -130,6 +156,7 @@ export function minutesSince(iso: string, now = Date.now()): number {
 }
 
 export const PREP_LABELS: Record<PrepStatus, string> = {
+  draft: 'Sin enviar',
   pending: 'Pendiente',
   ready: 'Listo para llevar',
   delivered: 'Entregado',

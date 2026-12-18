@@ -99,9 +99,34 @@ describe('S2.1 move items between tables', () => {
       items: [{ itemId: o3.items[0]!.id, quantity: 1 }],
     });
     expect(toAccount.status).toBe(200);
-    // The source is left empty but still open: the waiter can cancel it.
-    expect(toAccount.body.data.source).toMatchObject({ status: 'open' });
-    expect(Number(toAccount.body.data.source.totalAmount)).toBe(0);
+    // Everything left the source: its empty order is deleted and its table is free again.
+    expect(toAccount.body.data.source).toBeNull();
+    expect(await prisma.order.count({ where: { id: o3.id } })).toBe(0);
+    const map = await agent.get('/api/tables');
+    expect(map.body.data.tables.find((t: { id: number }) => t.id === m3.id)).toMatchObject({ status: 'free', order: null });
+  });
+
+  it('moving every item out of a named account deletes the empty account, and a partial move keeps the source', async () => {
+    const agent = await loginOperator(app, a);
+    const m5 = await createTable(a.tenantId, 'Mesa 5');
+    const account = await agent.post('/api/tables/accounts').send({ accountName: 'Juan', items: [line(2)] });
+    const accountId = account.body.data.id as number;
+    const itemId = account.body.data.items[0].id as number;
+
+    const partial = await agent
+      .post(`/api/tables/orders/${accountId}/move`)
+      .send({ targetTableId: m5.id, items: [{ itemId, quantity: 1 }] });
+    expect(partial.status).toBe(200);
+    expect(partial.body.data.source).toMatchObject({ id: accountId, status: 'open' });
+
+    const rest = await agent
+      .post(`/api/tables/orders/${accountId}/move`)
+      .send({ targetTableId: m5.id, items: [{ itemId, quantity: 1 }] });
+    expect(rest.status).toBe(200);
+    expect(rest.body.data.source).toBeNull();
+    expect(rest.body.data.target.items).toHaveLength(2);
+    const map = await agent.get('/api/tables');
+    expect(map.body.data.accounts).toEqual([]);
   });
 
   it('validates the request: quantity, foreign items, same target, both targets', async () => {
@@ -136,7 +161,11 @@ describe('S2.1 move items between tables', () => {
       expect(res.body.code).toBe('PAYMENT_IN_PROGRESS');
       await prisma.payment.update({ where: { id: attempt.id }, data: { status: 'cancelled' } });
     }
+    // The source keeps a cancelled QR attempt, so it cannot be deleted: it is cancelled and its table is released.
     expect((await agent.post(`/api/tables/orders/${o3.id}/move`).send(body)).status).toBe(200);
+    expect(await prisma.order.findUniqueOrThrow({ where: { id: o3.id } })).toMatchObject({ status: 'cancelled' });
+    const map = await agent.get('/api/tables');
+    expect(map.body.data.tables.find((t: { id: number }) => t.id === m3.id)).toMatchObject({ status: 'free', order: null });
   });
 
   it('is refused while a split exists (SPLIT_IN_PROGRESS), on the source or the target', async () => {

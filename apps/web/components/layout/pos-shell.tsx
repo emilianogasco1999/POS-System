@@ -24,6 +24,9 @@ import type { Permission } from '@tano/shared';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { NewWebOrderAlert } from '@/components/layout/new-web-order-alert';
+import { WaiterReadyAlert } from '@/components/layout/waiter-ready-alert';
+import { useWaiterAlertsPolling } from '@/components/tables/use-waiter-alerts';
+import { useWaiterAlertsStore } from '@/core/store/waiter-alerts.store';
 import { ShiftEndReminder } from '@/components/layout/shift-end-reminder';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
@@ -66,6 +69,7 @@ function ShellNav({
   profile,
   pathname,
   pendingWebOrders,
+  readyItems,
   isPremium,
   onNavigate,
   onLogout,
@@ -74,6 +78,7 @@ function ShellNav({
   profile: ActiveProfile | null;
   pathname: string;
   pendingWebOrders: number;
+  readyItems: number;
   isPremium: boolean;
   onNavigate?: () => void;
   onLogout: () => void;
@@ -126,6 +131,14 @@ function ShellNav({
                         {item.href === '/incoming' && pendingWebOrders > 0 && (
                           <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-md bg-accent px-1.5 text-xs font-medium tabular-nums text-primary-ink">
                             {pendingWebOrders}
+                          </span>
+                        )}
+                        {item.href === '/tables' && readyItems > 0 && (
+                          <span
+                            aria-label={`${readyItems} ${readyItems === 1 ? 'ítem listo' : 'ítems listos'} para llevar`}
+                            className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-md bg-accent px-1.5 text-xs font-medium tabular-nums text-primary-ink"
+                          >
+                            {readyItems}
                           </span>
                         )}
                         {item.premium && !isPremium && (
@@ -183,6 +196,8 @@ export function PosShell({
   const canViewWebOrders = hasPermission(profile, 'web_orders.view');
   const [pendingWebOrders, setPendingWebOrders] = useState(0);
   const [newWebOrders, setNewWebOrders] = useState(0);
+  const readyItems = useWaiterAlertsStore((s) => s.alerts.length);
+  useWaiterAlertsPolling(isPremium && hasPermission(profile, 'tables.open'));
 
   const refreshPendingCount = useCallback(async () => {
     try {
@@ -265,6 +280,7 @@ export function PosShell({
   const handleLogout = async () => {
     await apiClient.post('/api/profiles/logout').catch(() => undefined);
     knownPendingIds = null;
+    useWaiterAlertsStore.getState().reset();
     logout();
     router.push('/login');
   };
@@ -274,6 +290,7 @@ export function PosShell({
       profile={profile}
       pathname={pathname}
       pendingWebOrders={pendingWebOrders}
+      readyItems={readyItems}
       isPremium={isPremium}
       onLogout={handleLogout}
       {...extra}
@@ -328,6 +345,7 @@ export function PosShell({
         <ShiftEndReminder />
 
         <NewWebOrderAlert count={newWebOrders} onDismiss={() => setNewWebOrders(0)} />
+        <WaiterReadyAlert />
 
         <main className={cn('flex-1', fixedHeight && 'min-h-0 overflow-hidden')}>{children}</main>
       </div>

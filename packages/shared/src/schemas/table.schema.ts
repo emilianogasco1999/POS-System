@@ -72,6 +72,12 @@ export const splitOrderSchema = z.object({
 /** Charge one part of a split bill with a manual method (Mercado Pago QR is not available per part). */
 export const chargeSplitPartSchema = chargeTableOrderSchema;
 
+/** Change the quantity of an item that was not sent to the kitchen/bar yet. */
+export const updateDraftItemSchema = z.object({
+  quantity: z.number().int().min(1).max(999),
+});
+
+export type UpdateDraftItemInput = z.infer<typeof updateDraftItemSchema>;
 export type MoveItemsInput = z.infer<typeof moveItemsSchema>;
 export type SplitOrderInput = z.infer<typeof splitOrderSchema>;
 export type ChargeSplitPartInput = z.infer<typeof chargeSplitPartSchema>;
@@ -107,6 +113,20 @@ export interface TableMapEntry {
 export interface TableMap {
   tables: TableMapEntry[];
   accounts: OpenOrderSummary[];
+}
+
+/** An item ready to carry that the waiter who loaded it has not delivered yet. */
+export interface WaiterAlert {
+  itemId: number;
+  orderId: number;
+  tableId: number | null;
+  tableName: string | null;
+  area: string | null;
+  /** Set for a named account (no table). */
+  accountName: string | null;
+  productName: string;
+  quantity: number;
+  readyAt: string;
 }
 
 export interface TableConfigEntry {

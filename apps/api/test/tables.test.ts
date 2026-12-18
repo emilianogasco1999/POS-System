@@ -5,6 +5,7 @@ import { chargeOpenOrder, lockOrder } from '../src/application/qr-payments.js';
 import { assignRegisterToTableOrder } from '../src/application/table-orders.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
 import {
+  createOperatorProfile,
   createTable,
   createTenant,
   loginOperator,
@@ -111,7 +112,7 @@ describe('S1.1 open a table', () => {
       createdById: a.profileId,
     });
     expect(Number(opened.body.data.totalAmount)).toBe(2000);
-    expect(opened.body.data.items[0]).toMatchObject({ note: 'sin hielo', station: 'bar', prepStatus: 'pending' });
+    expect(opened.body.data.items[0]).toMatchObject({ note: 'sin hielo', station: 'bar', prepStatus: 'draft' });
 
     const map = await agent.get('/api/tables');
     const entry = map.body.data.tables[0];
@@ -178,6 +179,7 @@ describe('items on table orders', () => {
     const agent = await loginOperator(app, a);
     const table = await createTable(a.tenantId, 'Mesa 1');
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const added = await agent.post(`/api/orders/${opened.body.data.id}/items`).send({ items: [item(a, 2)] });
     expect(added.status).toBe(201);
     expect(Number(added.body.data.totalAmount)).toBe(3000);
@@ -197,6 +199,7 @@ describe('items on table orders', () => {
     const agent = await loginOperator(app, a);
     const table = await createTable(a.tenantId, 'Mesa 1');
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const shiftId = await openShiftFor(a);
     await prisma.order.update({
       where: { id: opened.body.data.id },
@@ -214,6 +217,7 @@ describe('S1.2 charge a table', () => {
     const table = await createTable(a.tenantId, 'Mesa 1');
     const shiftId = await openShiftFor(a);
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a, 2)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const orderId = opened.body.data.id as number;
 
     const res = await agent
@@ -237,6 +241,7 @@ describe('S1.2 charge a table', () => {
     const agent = await loginOperator(app, a);
     const table = await createTable(a.tenantId, 'Mesa 1');
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const res = await agent
       .post(`/api/tables/orders/${opened.body.data.id}/charge`)
       .send({ cashRegisterId: a.cashRegisterId, paymentMethod: 'cash' });
@@ -250,6 +255,7 @@ describe('S1.2 charge a table', () => {
     const table = await createTable(a.tenantId, 'Mesa 1');
     await openShiftFor(a);
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const res = await agent
       .post(`/api/tables/orders/${opened.body.data.id}/charge`)
       .send({ cashRegisterId: a.cashRegisterId, paymentMethod: 'cash', cashReceived: 10 });
@@ -261,6 +267,7 @@ describe('S1.2 charge a table', () => {
     const table = await createTable(a.tenantId, 'Mesa 1');
     const shiftId = await openShiftFor(a);
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const res = await agent
       .post(`/api/tables/orders/${opened.body.data.id}/assign-register`)
       .send({ cashRegisterId: a.cashRegisterId });
@@ -309,6 +316,7 @@ describe('S1 named accounts', () => {
 
     const added = await agent.post(`/api/orders/${created.body.data.id}/items`).send({ items: [item(a)] });
     expect(added.status).toBe(201);
+    await agent.post(`/api/tables/orders/${created.body.data.id}/send`);
 
     const paid = await agent
       .post(`/api/tables/orders/${created.body.data.id}/charge`)
@@ -335,6 +343,7 @@ describe('order detail', () => {
     const agent = await loginOperator(app, a);
     const table = await createTable(a.tenantId, 'Mesa 1');
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const res = await agent.get(`/api/tables/orders/${opened.body.data.id}`);
     expect(res.status).toBe(200);
     expect(res.body.data.table).toMatchObject({ id: table.id, name: 'Mesa 1' });
@@ -375,6 +384,7 @@ describe('cash received is validated under the order lock', () => {
     const table = await createTable(a.tenantId, 'Mesa 1');
     await openShiftFor(a);
     const opened = await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a, 2)] });
+    await agent.post(`/api/tables/orders/${opened.body.data.id}/send`);
     const orderId = opened.body.data.id as number;
     await assignRegisterToTableOrder(a.tenantId, orderId, a.cashRegisterId);
 
@@ -404,5 +414,44 @@ describe('cash received is validated under the order lock', () => {
     const err = await charging;
     expect(err?.statusCode).toBe(400);
     expect((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe('open');
+  });
+});
+
+describe('S2 opening with items needs orders.create', () => {
+  async function loginWithPermissions(permissions: string[]) {
+    const role = await prisma.role.create({
+      data: { tenantId: a.tenantId, name: `Solo ${permissions.join('+') || 'nada'}`, permissions: { create: permissions.map((permission) => ({ permission })) } },
+    });
+    const profile = await createOperatorProfile(a.tenantId, role.id, 'Operador');
+    return loginOperator(app, { ...a, profileId: profile.id });
+  }
+
+  it('a role with tables.open but without orders.create can open empty but not with items', async () => {
+    const agent = await loginWithPermissions(['tables.open']);
+    const t1 = await createTable(a.tenantId, 'Mesa 1');
+    const t2 = await createTable(a.tenantId, 'Mesa 2');
+
+    const denied = await agent.post(`/api/tables/${t1.id}/open`).send({ items: [item(a)] });
+    expect(denied.status).toBe(403);
+    expect(denied.body.code).toBe('PERMISSION_REQUIRED');
+    expect(await prisma.order.count({ where: { tenantId: a.tenantId, tableId: t1.id } })).toBe(0);
+
+    const deniedAccount = await agent.post('/api/tables/accounts').send({ accountName: 'Barra', items: [item(a)] });
+    expect(deniedAccount.status).toBe(403);
+
+    expect((await agent.post(`/api/tables/${t2.id}/open`).send({ items: [] })).status).toBe(201);
+  });
+
+  it('tables.open plus orders.create opens a table with items', async () => {
+    const agent = await loginWithPermissions(['tables.open', 'orders.create']);
+    const table = await createTable(a.tenantId, 'Mesa 1');
+    expect((await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] })).status).toBe(201);
+  });
+
+  it('the base Mozo role can load products into a table', async () => {
+    const profile = await createOperatorProfile(a.tenantId, a.roles['Mozo']!.id, 'Mozo Base');
+    const agent = await loginOperator(app, { ...a, profileId: profile.id });
+    const table = await createTable(a.tenantId, 'Mesa 1');
+    expect((await agent.post(`/api/tables/${table.id}/open`).send({ items: [item(a)] })).status).toBe(201);
   });
 });

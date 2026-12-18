@@ -1,4 +1,4 @@
-import { Router, type Response, type Router as ExpressRouter } from 'express';
+import { Router, type Request, type Response, type Router as ExpressRouter } from 'express';
 import {
   assignRegisterSchema,
   chargeSplitPartSchema,
@@ -8,27 +8,39 @@ import {
   openAccountSchema,
   openTableSchema,
   splitOrderSchema,
+  updateDraftItemSchema,
   updateTableSchema,
   type TableConfigEntry,
   type TableMap,
+  type WaiterAlert,
 } from '@tano/shared';
 import {
   assignRegisterToTableOrder,
   chargeTableOrder,
   moveTableItems,
   openTableOrder,
+  removeDraftItem,
+  sendTableOrder,
   summarizeOrder,
   tableOrderInclude,
   tableOrderScope,
+  updateDraftItemQuantity,
 } from '../../application/table-orders.js';
 import { chargeSplitPart, splitTableOrder, undoTableSplit } from '../../application/table-splits.js';
 import { PaymentAlreadyApprovedError, toPaymentView } from '../../application/qr-payments.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
-import { requirePermission } from '../middlewares/permissions.js';
+import { hasOperatorPermission, requirePermission } from '../middlewares/permissions.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 /** Mounted behind requireOperator + requirePlan('premium'). */
+/** Loading products into an order is selling: opening with items needs orders.create like adding them later. */
+function requireOrdersCreateForItems(req: Request, items: unknown[]): void {
+  if (items.length > 0 && !hasOperatorPermission(req, 'orders.create')) {
+    throw new AppError(403, 'Insufficient permissions', 'PERMISSION_REQUIRED');
+  }
+}
+
 export const tablesRouter: ExpressRouter = Router();
 
 function parseId(raw: unknown, label = 'ID'): number {
@@ -99,6 +111,53 @@ tablesRouter.get('/', canSeeTables, async (req, res) => {
     accounts: openOrders.filter((o) => o.tableId === null && o.accountName !== null).map(summarizeOrder),
   };
   res.json({ data: map });
+});
+
+/**
+ * @openapi
+ * /api/tables/alerts:
+ *   get:
+ *     tags: [Tables]
+ *     summary: Ready-to-carry items that the active operator loaded and has not delivered yet
+ *     description: Polled by the web (ETag/304 when nothing changed). A push channel can later publish the same payload.
+ *     responses:
+ *       200:
+ *         description: "{ data: { alerts: WaiterAlert[] } } oldest ready first"
+ *       304: { description: Nothing changed since the ETag sent in If-None-Match }
+ */
+tablesRouter.get('/alerts', canSeeTables, async (req, res) => {
+  if (req.profileId == null) {
+    res.json({ data: { alerts: [] } });
+    return;
+  }
+  const items = await prisma.orderItem.findMany({
+    where: {
+      tenantId: req.tenantId,
+      addedById: req.profileId,
+      prepStatus: 'ready',
+      order: { status: 'open', ...tableOrderScope },
+    },
+    select: {
+      id: true,
+      quantity: true,
+      productNameSnapshot: true,
+      readyAt: true,
+      order: { select: { id: true, accountName: true, table: { select: { id: true, name: true, area: true } } } },
+    },
+    orderBy: [{ readyAt: 'asc' }, { id: 'asc' }],
+  });
+  const alerts: WaiterAlert[] = items.map((item) => ({
+    itemId: item.id,
+    orderId: item.order.id,
+    tableId: item.order.table?.id ?? null,
+    tableName: item.order.table?.name ?? null,
+    area: item.order.table?.area ?? null,
+    accountName: item.order.accountName,
+    productName: item.productNameSnapshot,
+    quantity: item.quantity,
+    readyAt: (item.readyAt ?? new Date()).toISOString(),
+  }));
+  res.json({ data: { alerts } });
 });
 
 /**
@@ -229,6 +288,7 @@ tablesRouter.post(
       accountName: string;
       items: Array<{ productId: number; quantity: number; note?: string | null }>;
     };
+    requireOrdersCreateForItems(req, items);
     const order = await openTableOrder({ tenantId: req.tenantId, profileId: req.profileId!, accountName, items });
     res.status(201).json({ data: order });
   },
@@ -320,12 +380,68 @@ tablesRouter.post(
 
 /**
  * @openapi
+ * /api/tables/orders/{orderId}/send:
+ *   post:
+ *     tags: [Tables]
+ *     summary: The waiter confirms the order - every unsent (draft) item reaches the kitchen/bar (orders.create)
+ *     responses:
+ *       200: { description: Order with its items now pending }
+ *       409: { description: Nothing to send (NOTHING_TO_SEND) or the order is split/being paid }
+ */
+tablesRouter.post('/orders/:orderId/send', requirePermission('orders.create'), async (req, res) => {
+  const order = await sendTableOrder(req.tenantId, parseId(req.params.orderId, 'order ID'));
+  res.json({ data: order });
+});
+
+/**
+ * @openapi
+ * /api/tables/orders/{orderId}/items/{itemId}:
+ *   patch:
+ *     tags: [Tables]
+ *     summary: Changes the quantity of an unsent (draft) item (orders.create)
+ *     responses:
+ *       200: { description: Updated order }
+ *       409: { description: The item was already sent (ITEM_NOT_DRAFT) }
+ *   delete:
+ *     tags: [Tables]
+ *     summary: Removes an unsent (draft) item; removing the last one deletes the empty order and frees the table (orders.create)
+ *     responses:
+ *       200: { description: "Updated order, or { data: null } when the order was deleted" }
+ *       409: { description: The item was already sent (ITEM_NOT_DRAFT) }
+ */
+tablesRouter.patch(
+  '/orders/:orderId/items/:itemId',
+  requirePermission('orders.create'),
+  validateRequest(updateDraftItemSchema),
+  async (req, res) => {
+    const { quantity } = req.body as { quantity: number };
+    const order = await updateDraftItemQuantity(
+      req.tenantId,
+      parseId(req.params.orderId, 'order ID'),
+      parseId(req.params.itemId, 'item ID'),
+      quantity,
+    );
+    res.json({ data: order });
+  },
+);
+
+tablesRouter.delete('/orders/:orderId/items/:itemId', requirePermission('orders.create'), async (req, res) => {
+  const order = await removeDraftItem(
+    req.tenantId,
+    parseId(req.params.orderId, 'order ID'),
+    parseId(req.params.itemId, 'item ID'),
+  );
+  res.json({ data: order });
+});
+
+/**
+ * @openapi
  * /api/tables/orders/{orderId}/move:
  *   post:
  *     tags: [Tables]
  *     summary: Moves items (whole lines or part of a quantity) to another open table/account or a free table (tables.move)
  *     responses:
- *       200: { description: "{ data: { source, target } } with both orders recalculated" }
+ *       200: { description: "{ data: { source, target } } with both orders recalculated; source is null when it was left empty and deleted (its table is free)" }
  *       409: { description: PAYMENT_IN_PROGRESS (pending QR), SPLIT_IN_PROGRESS, or an order that is not open }
  */
 tablesRouter.post(
@@ -436,6 +552,7 @@ tablesRouter.post(
   async (req, res) => {
     const tableId = parseId(req.params.id, 'table ID');
     const { items } = req.body as { items: Array<{ productId: number; quantity: number; note?: string | null }> };
+    requireOrdersCreateForItems(req, items);
     const order = await openTableOrder({ tenantId: req.tenantId, profileId: req.profileId!, tableId, items });
     res.status(201).json({ data: order });
   },

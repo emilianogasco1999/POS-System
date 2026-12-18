@@ -6,10 +6,12 @@ import {
   Banknote,
   ArrowLeftRight,
   CreditCard,
+  Minus,
   MoveRight,
   Plus,
   QrCode,
   Search,
+  Send,
   Split,
   Trash2,
   Wallet,
@@ -30,6 +32,7 @@ import {
 import { formatARS, hasPermission, usePosStore } from "@/core/store/pos.store"
 import { cn } from "@/lib/utils"
 import { DeliverItemButton } from "./deliver-item-button"
+import { refreshWaiterAlerts } from "@/core/store/waiter-alerts.store"
 import { MoveItemsDialog } from "./move-items-dialog"
 import { PrepBadge } from "./prep-badge"
 import { SplitBillDialog } from "./split-bill-dialog"
@@ -39,8 +42,13 @@ import {
   chargeTable,
   fetchTableOrder,
   minutesSince,
+  openTable,
+  removeDraftItem,
+  sendOrder,
+  updateDraftQuantity,
   voidTableOrder,
   type TableOrder,
+  type TableOrderItem,
 } from "./tables-api"
 
 interface ProductOption {
@@ -69,6 +77,10 @@ const METHODS: Array<{
 
 interface TableOrderPanelProps {
   orderId: number | null
+  /** A free table: no order exists until the first product is added. */
+  newTable?: { id: number; name: string } | null
+  /** Someone else occupied the free table first: the parent should show its order. */
+  onTableTaken?: (tableId: number) => void
   onClose: () => void
   /** The order changed (items added or charged): the map should refresh. */
   onChanged: () => void
@@ -77,6 +89,8 @@ interface TableOrderPanelProps {
 /** Detail of a table or named account: items with prep status, add products, charge. */
 export function TableOrderPanel({
   orderId,
+  newTable = null,
+  onTableTaken,
   onClose,
   onChanged,
 }: TableOrderPanelProps) {
@@ -85,8 +99,11 @@ export function TableOrderPanel({
   const canCharge = hasPermission(profile, "tables.charge")
   const canMove = hasPermission(profile, "tables.move")
   const canSplit = hasPermission(profile, "tables.split")
+  const canAdd = hasPermission(profile, "orders.create")
 
   const [order, setOrder] = useState<TableOrder | null>(null)
+  // Starts as the selected order; becomes the new order's id once a free table gets its first product.
+  const [activeId, setActiveId] = useState<number | null>(orderId)
   const [products, setProducts] = useState<ProductOption[]>([])
   const [search, setSearch] = useState("")
   const [categoryId, setCategoryId] = useState<number | null>(null)
@@ -105,15 +122,16 @@ export function TableOrderPanel({
   const [voidOpen, setVoidOpen] = useState(false)
   const [voidReason, setVoidReason] = useState("")
   const [pinOverrideOpen, setPinOverrideOpen] = useState(false)
+  const [leaveOpen, setLeaveOpen] = useState(false)
 
   const load = useCallback(async () => {
-    if (orderId === null) return
+    if (activeId === null) return
     try {
-      setOrder(await fetchTableOrder(orderId))
+      setOrder(await fetchTableOrder(activeId))
     } catch (err) {
       toast.error(errorText(err, "No se pudo cargar la cuenta"))
     }
-  }, [orderId])
+  }, [activeId])
 
   const loadRef = useRef(load)
   useEffect(() => {
@@ -122,21 +140,23 @@ export function TableOrderPanel({
 
   // The parent remounts the panel per order (key), so state starts fresh for each one.
   useEffect(() => {
-    if (orderId === null) return
+    if (activeId === null) return
     void loadRef.current()
     // Prep status changes in the kitchen: keep the detail fresh while it is open.
     const timer = setInterval(() => void loadRef.current(), 10_000)
     return () => clearInterval(timer)
-  }, [orderId])
+  }, [activeId])
 
   useEffect(() => {
-    if (orderId === null) return
+    if (activeId === null && newTable === null) return
     apiClient
       .get<{ data: ProductOption[] }>("/api/products?available=true")
       .then((res) => setProducts(res.data.data))
       .catch(() => toast.error("No se pudo cargar el menú"))
     void fetchMpEnabled().then(setMpEnabled)
-  }, [orderId])
+    // Loads once per panel: the parent remounts it per selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const categories = useMemo(() => {
     const map = new Map<number, string>()
@@ -156,6 +176,11 @@ export function TableOrderPanel({
   )
 
   const isOpen = order?.status === "open"
+  // Items the waiter took but did not confirm yet: they do not reach the kitchen/bar until then.
+  const drafts = order?.items.filter((i) => i.prepStatus === "draft") ?? []
+  const draftUnits = drafts.reduce((sum, i) => sum + i.quantity, 0)
+  const hasDrafts = drafts.length > 0
+  const isNew = order === null && activeId === null && newTable !== null
   const hasSplit = (order?.splits.length ?? 0) > 0
   const hasPaidParts = order?.splits.some((p) => p.status === "paid") ?? false
   const total = order ? Number(order.totalAmount) : 0
@@ -163,24 +188,100 @@ export function TableOrderPanel({
     ? (order.table?.name ??
       order.accountName ??
       `Cuenta #${order.ticketNumber}`)
-    : "Cuenta"
+    : (newTable?.name ?? "Cuenta")
 
   const handleAdd = async (product: ProductOption) => {
+    if ((!order && !isNew) || busy) return
+    setBusy(true)
+    const line = {
+      productId: product.id,
+      quantity: 1,
+      ...(note.trim() ? { note: note.trim() } : {}),
+    }
+    try {
+      if (order) {
+        await addItems(order.id, [line])
+        setNote("")
+        await load()
+      } else if (newTable) {
+        // The table only becomes occupied now, with its first product.
+        const opened = await openTable(newTable.id, [line])
+        setNote("")
+        setOrder(opened)
+        setActiveId(opened.id)
+      }
+      onChanged()
+    } catch (err) {
+      const code = (err as { response?: { data?: { code?: string } } })
+        ?.response?.data?.code
+      if (isNew && code === "TABLE_OCCUPIED" && newTable) {
+        toast.error("Otro mozo ocupó la mesa. Se muestra su cuenta.")
+        onTableTaken?.(newTable.id)
+        return
+      }
+      toast.error(errorText(err, "No se pudo agregar el producto"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Closing with unsent items asks first: they stay saved on the table but nobody is preparing them. */
+  const requestClose = () => {
+    if (hasDrafts && !busy) setLeaveOpen(true)
+    else onClose()
+  }
+
+  const handleSend = async (thenClose = false) => {
     if (!order || busy) return
     setBusy(true)
     try {
-      await addItems(order.id, [
-        {
-          productId: product.id,
-          quantity: 1,
-          ...(note.trim() ? { note: note.trim() } : {}),
-        },
-      ])
-      setNote("")
+      setOrder(await sendOrder(order.id))
+      toast.success("Pedido enviado a cocina y barra")
+      onChanged()
+      if (thenClose) {
+        setLeaveOpen(false)
+        onClose()
+      }
+    } catch (err) {
+      toast.error(errorText(err, "No se pudo enviar el pedido"))
       await load()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRemoveDraft = async (item: TableOrderItem) => {
+    if (!order || busy) return
+    setBusy(true)
+    try {
+      const updated = await removeDraftItem(order.id, item.id)
+      onChanged()
+      if (updated === null) {
+        // The last item left: the empty order is gone and the table is free again.
+        toast.success(`${title} liberada`)
+        onClose()
+        return
+      }
+      setOrder(updated)
+    } catch (err) {
+      toast.error(errorText(err, "No se pudo quitar el ítem"))
+      await load()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDraftQuantity = async (item: TableOrderItem, delta: number) => {
+    if (!order || busy) return
+    const quantity = item.quantity + delta
+    if (quantity < 1) return void handleRemoveDraft(item)
+    setBusy(true)
+    try {
+      setOrder(await updateDraftQuantity(order.id, item.id, quantity))
       onChanged()
     } catch (err) {
-      toast.error(errorText(err, "No se pudo agregar el producto"))
+      toast.error(errorText(err, "No se pudo cambiar la cantidad"))
+      await load()
     } finally {
       setBusy(false)
     }
@@ -287,15 +388,17 @@ export function TableOrderPanel({
   return (
     <>
       <ResponsiveDialog
-        open={orderId !== null && !mpOpen}
-        onOpenChange={(o) => !o && onClose()}
+        open={(orderId !== null || newTable !== null) && !mpOpen}
+        onOpenChange={(o) => !o && requestClose()}
         title={title}
         description={
           order
             ? `Ticket #${order.ticketNumber} · abierta hace ${minutesSince(order.createdAt)} min${
                 order.table?.area ? ` · ${order.table.area}` : ""
               }`
-            : undefined
+            : isNew
+              ? "Mesa libre: se ocupa al agregar el primer producto"
+              : undefined
         }
         className="sm:max-w-5xl"
       >
@@ -304,7 +407,7 @@ export function TableOrderPanel({
             <h3 className="text-sm font-medium text-muted-foreground">
               Consumos
             </h3>
-            {order && order.items.length === 0 && (
+            {(isNew || (order && order.items.length === 0)) && (
               <p className="text-sm text-muted-foreground">
                 Todavía no hay consumos.
               </p>
@@ -330,10 +433,48 @@ export function TableOrderPanel({
                   )}
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <PrepBadge status={item.prepStatus} />
+                    {item.prepStatus === "draft" && canAdd && (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => void handleDraftQuantity(item, -1)}
+                          aria-label={`Quitar una unidad de ${item.productNameSnapshot}`}
+                        >
+                          <Minus className="h-3.5 w-3.5" aria-hidden />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => void handleDraftQuantity(item, 1)}
+                          aria-label={`Agregar una unidad de ${item.productNameSnapshot}`}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => void handleRemoveDraft(item)}
+                          aria-label={`Quitar ${item.productNameSnapshot}`}
+                          className="text-destructive"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                        </Button>
+                      </div>
+                    )}
                     {item.prepStatus === "ready" && (
                       <DeliverItemButton
                         itemId={item.id}
-                        onDone={() => void load()}
+                        onDone={() => {
+                          void load()
+                          void refreshWaiterAlerts()
+                        }}
                       />
                     )}
                   </div>
@@ -344,6 +485,22 @@ export function TableOrderPanel({
               <span className="text-sm font-semibold">Total</span>
               <span className="text-xl font-semibold">{formatARS(total)}</span>
             </div>
+            {hasDrafts && canAdd && (
+              <Button
+                onClick={() => void handleSend()}
+                disabled={busy}
+                className="w-full gap-1.5"
+              >
+                <Send className="h-4 w-4" aria-hidden /> Confirmar pedido (
+                {draftUnits} {draftUnits === 1 ? "ítem" : "ítems"})
+              </Button>
+            )}
+            {hasDrafts && (
+              <p className="text-xs text-muted-foreground">
+                Los ítems sin enviar no llegan a la cocina ni a la barra hasta que
+                confirmes el pedido. No se puede cobrar con ítems sin enviar.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {isOpen &&
                 canMove &&
@@ -372,7 +529,7 @@ export function TableOrderPanel({
               {isOpen && canCharge && !hasSplit && (
                 <Button
                   onClick={startCharge}
-                  disabled={busy || total <= 0}
+                  disabled={busy || total <= 0 || hasDrafts}
                   className="flex-1"
                 >
                   Cobrar {formatARS(total)}
@@ -394,7 +551,12 @@ export function TableOrderPanel({
             </div>
           </section>
 
-          {isOpen && canOpen && !hasSplit && (
+          {(isOpen || isNew) && canOpen && !canAdd && (
+            <p className="text-sm text-muted-foreground">
+              No tenés permiso para cargar productos.
+            </p>
+          )}
+          {(isOpen || isNew) && canOpen && canAdd && !hasSplit && (
             <section className="space-y-3" aria-label="Agregar productos">
               <h3 className="text-sm font-medium text-muted-foreground">
                 Agregar productos
@@ -465,6 +627,34 @@ export function TableOrderPanel({
                 )}
               </ul>
             </section>
+          )}
+        </div>
+      </ResponsiveDialog>
+
+      <ResponsiveDialog
+        open={leaveOpen}
+        onOpenChange={(o) => !o && setLeaveOpen(false)}
+        title="Hay ítems sin enviar"
+        description={`${draftUnits} ${draftUnits === 1 ? "ítem todavía no llegó" : "ítems todavía no llegaron"} a la cocina ni a la barra. Quedan guardados en la mesa.`}
+        className="sm:max-w-sm"
+      >
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={() => setLeaveOpen(false)}>
+            Seguir editando
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setLeaveOpen(false)
+              onClose()
+            }}
+          >
+            Salir sin enviar
+          </Button>
+          {canAdd && (
+            <Button onClick={() => void handleSend(true)} disabled={busy}>
+              Confirmar y salir
+            </Button>
           )}
         </div>
       </ResponsiveDialog>
@@ -582,9 +772,11 @@ export function TableOrderPanel({
           order={order}
           open={moveOpen}
           onClose={() => setMoveOpen(false)}
-          onMoved={() => {
-            void load()
+          onMoved={({ sourceGone }) => {
             onChanged()
+            // Everything moved out: this order no longer exists and its table is free.
+            if (sourceGone) onClose()
+            else void load()
           }}
         />
       )}

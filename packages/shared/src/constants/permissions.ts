@@ -195,3 +195,11 @@ export const BASE_ROLES: readonly BaseRoleDefinition[] = [
   },
 ];
 
+/**
+ * Who may operate Caja (the counter point of sale and the cash register picker): they sell
+ * (`orders.create`) and manage a shift (`cash.open` or `cash.close`). A waiter holds `orders.create`
+ * to load table items but no shift permission, so Caja stays out of their reach.
+ */
+export function canOperateCaja(has: (permission: Permission) => boolean): boolean {
+  return has('orders.create') && (has('cash.open') || has('cash.close'));
+}

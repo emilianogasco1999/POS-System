@@ -22,7 +22,7 @@ import {
 import { canVoidOrder, normalizeItemNote } from '../../domain/order.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
-import { requirePermission, requirePermissionOrPin } from '../middlewares/permissions.js';
+import { requireCajaAccess, requirePermission, requirePermissionOrPin } from '../middlewares/permissions.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const ordersRouter: ExpressRouter = Router();
@@ -90,10 +90,12 @@ ordersRouter.get('/', requirePermission('orders.create', 'orders.reprint', 'orde
  *     responses:
  *       201:
  *         description: Order created with frozen item snapshots and ticket number
+ *       403:
+ *         description: The operator cannot operate Caja (needs orders.create plus cash.open or cash.close)
  */
 ordersRouter.post(
   '/',
-  requirePermission('orders.create'),
+  requireCajaAccess,
   validateRequest(createOrderSchema),
   async (req, res) => {
   const { cashRegisterId, cashShiftId, paymentMethod, items } = req.body as {

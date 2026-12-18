@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { pinAuthorizationSchema, type Permission } from '@tano/shared';
+import { canOperateCaja, pinAuthorizationSchema, type Permission } from '@tano/shared';
 import { verifyTenantProfilePin } from '../../infrastructure/auth/pin-verifier.js';
 import { AppError } from './error-handler.js';
 
@@ -16,6 +16,14 @@ export function requirePermission(...anyOf: Permission[]) {
     }
     next();
   };
+}
+
+/** Requires the operator to be able to operate Caja: see `canOperateCaja`. */
+export function requireCajaAccess(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.isSystemAdmin && !canOperateCaja((perm) => req.operatorPermissions.has(perm))) {
+    throw new AppError(403, 'Insufficient permissions', 'PERMISSION_REQUIRED');
+  }
+  next();
 }
 
 /**

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { apiClient } from '@/core/api/api.client';
+import { homeRouteFor } from '@/core/access/caja';
 import { authErrorMessage } from '@/core/api/auth-errors';
 import {
   usePosStore,
@@ -100,7 +101,7 @@ export default function LoginPage() {
       });
       setProfile(res.data.data);
       toast.success(`Bienvenido, ${res.data.data.name}`);
-      router.push('/cash-registers');
+      router.push(homeRouteFor(res.data.data));
     } catch (err: unknown) {
       toast.error(authErrorMessage(err, 'pin') ?? 'No se pudo ingresar. Intenta nuevamente.');
       setPin('');

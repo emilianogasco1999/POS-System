@@ -158,7 +158,8 @@ export default function PublicMenuPage() {
                   aria-hidden
                 />
                 <input
-                  type="search"
+                  type="text"
+                  inputMode="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar productos…"

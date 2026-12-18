@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { ORDER_ORIGIN_LABELS, type OrderOrigin } from "@tano/shared"
 import { Loader2 } from "lucide-react"
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog"
 import {
@@ -64,7 +65,12 @@ function formatTime(iso: string): string {
 /** One sale of the shift: who and where, what was sold, how it was paid and its state. */
 function ShiftOrderRow({ order }: { order: ShiftOrder }) {
   const cancelled = order.status === "cancelled"
-  const place = order.tableName ?? order.accountName
+  const place =
+    order.origin === "table"
+      ? [order.tableName, order.tableArea].filter(Boolean).join(" · ")
+      : order.origin === "account"
+        ? order.accountName
+        : null
   const method =
     order.splits.length > 0
       ? `Dividida: ${
@@ -82,7 +88,7 @@ function ShiftOrderRow({ order }: { order: ShiftOrder }) {
           <span className="font-normal text-muted-foreground">
             {" "}
             · {formatTime(order.createdAt)}
-            {place ? ` · ${place}` : ""}
+            {` · ${place || ORDER_ORIGIN_LABELS[order.origin]}`}
             {order.createdBy ? ` · ${order.createdBy.name}` : ""}
           </span>
         </p>
@@ -123,12 +129,14 @@ export function ShiftDetailDialog({
   const [detail, setDetail] = useState<ClosedShiftDetail | null>(null)
   const [sales, setSales] = useState<ShiftOrders | null>(null)
   const [salesFailed, setSalesFailed] = useState(false)
+  const [originFilter, setOriginFilter] = useState<OrderOrigin | "all">("all")
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     setDetail(null)
     setSales(null)
     setSalesFailed(false)
+    setOriginFilter("all")
     setFailed(false)
     if (!shift) return
     let cancelled = false
@@ -143,6 +151,10 @@ export function ShiftDetailDialog({
       cancelled = true
     }
   }, [shift])
+
+  const visibleOrders = (sales?.orders ?? []).filter(
+    (o) => originFilter === "all" || o.origin === originFilter
+  )
 
   return (
     <ResponsiveDialog
@@ -266,13 +278,56 @@ export function ShiftDetailDialog({
                     el turno tiene más.
                   </p>
                 )}
-                {sales.orders.length === 0 ? (
+                {sales.byOrigin.length > 0 && (
+                  <div
+                    className="mb-3 flex flex-wrap gap-2"
+                    role="group"
+                    aria-label="Filtrar por origen"
+                  >
+                    {[
+                      {
+                        origin: "all" as const,
+                        ordersCount: sales.byOrigin.reduce(
+                          (n, o) => n + o.ordersCount,
+                          0
+                        ),
+                        total: sales.byOrigin.reduce((n, o) => n + o.total, 0),
+                      },
+                      ...sales.byOrigin,
+                    ].map((entry) => (
+                      <button
+                        key={entry.origin}
+                        type="button"
+                        onClick={() => setOriginFilter(entry.origin)}
+                        aria-pressed={originFilter === entry.origin}
+                        className={
+                          originFilter === entry.origin
+                            ? "rounded-xl border border-primary bg-accent px-3 py-1.5 text-left text-xs"
+                            : "rounded-xl border border-border bg-background px-3 py-1.5 text-left text-xs hover:bg-secondary/40"
+                        }
+                      >
+                        <span className="block font-semibold">
+                          {entry.origin === "all"
+                            ? "Todas"
+                            : ORDER_ORIGIN_LABELS[entry.origin]}{" "}
+                          · {entry.ordersCount}
+                        </span>
+                        <span className="tabular-nums">
+                          {formatARS(entry.total)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {visibleOrders.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    Este turno no tuvo ventas.
+                    {originFilter === "all"
+                      ? "Este turno no tuvo ventas."
+                      : "No hay ventas de este origen."}
                   </p>
                 ) : (
                   <ul className="divide-y divide-border rounded-xl border border-border">
-                    {sales.orders.map((order) => (
+                    {visibleOrders.map((order) => (
                       <ShiftOrderRow key={order.id} order={order} />
                     ))}
                   </ul>

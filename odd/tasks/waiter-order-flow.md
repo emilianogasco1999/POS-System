@@ -44,7 +44,7 @@ Branch: `feat/waiter-order-flow` (from `develop`) · Delivery: `ask-on-risk` · 
 | T4 | S3 | Panel UI: confirm button, "Sin enviar" badge, edit/remove draft, close warning, charge block | inline | done (typecheck; browser as Nico: drafts, +/-/remove, charge disabled, close warning, confirm -> Pendiente, last draft removed frees the table; no web test runner in the repo) | `dee392e` |
 | T5 | S4 | Delete empty source order after moving all items + tests | inline (high risk: item 1 deletes/cancels stored orders) | done (RED 2 failed -> GREEN api 385/385, typecheck; browser as Nico: Mesa 4 free after moving its only item to Mesa 6) | `953aafd` |
 | T6 | S6, S7 | `notifyItemsReady` seam, `GET /api/tables/alerts` with ETag + tests | inline | done (RED: suite could not load -> GREEN api 394/394, typecheck; Risk: none, additive read-only endpoint + no-op seam) | `ae58488` |
-| T7 | S6, S7 | `useWaiterAlerts` + polling transport, area/nav badges, popup | inline | done (typecheck green, lint clean on touched files; browser as Lucía: popup, nav/area/table badges, Ver mesa, Entregado; Risk: none, additive web UI over the T6 read-only endpoint) | TBD |
+| T7 | S6, S7 | `useWaiterAlerts` + polling transport, area/nav badges, popup | inline | done (typecheck green, lint clean on touched files; browser as Lucía: popup, nav/area/table badges, Ver mesa, Entregado; Risk: none, additive web UI over the T6 read-only endpoint) | `7fcb3f9` |
 | T8 | S1–S7 | Independent verification of high-risk units (T2, T3, T5) over the whole document | delegated read-only verifier | pending | — |
 
 ## Log

@@ -1,5 +1,5 @@
 import type { PrepStatus } from '@tano/shared';
-import { CheckCheck, ChefHat, HandPlatter, PencilLine } from 'lucide-react';
+import { CheckCheck, ChefHat, HandPlatter, PackageCheck, PencilLine } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PREP_LABELS } from './tables-api';
 
@@ -7,6 +7,7 @@ const STYLES: Record<PrepStatus, { icon: typeof ChefHat; className: string }> = 
   draft: { icon: PencilLine, className: 'bg-secondary text-foreground' },
   pending: { icon: ChefHat, className: 'bg-warning-bg text-warning-ink' },
   ready: { icon: HandPlatter, className: 'bg-success-bg text-success-ink' },
+  picked_up: { icon: PackageCheck, className: 'bg-info-bg text-info-ink' },
   delivered: { icon: CheckCheck, className: 'bg-secondary text-muted-foreground' },
 };
 
@@ -19,4 +20,28 @@ export function PrepBadge({ status }: { status: PrepStatus }) {
       {PREP_LABELS[status]}
     </span>
   );
+}
+
+/** Shows who picked up and/or delivered an item once it moved past `ready`. */
+export function PrepOperatorNote({
+  pickedUpBy,
+  deliveredBy,
+}: {
+  pickedUpBy?: { name: string } | null;
+  deliveredBy?: { name: string } | null;
+}) {
+  const picked = pickedUpBy?.name ?? null;
+  const delivered = deliveredBy?.name ?? null;
+  if (!picked && !delivered) return null;
+
+  let text: string;
+  if (picked && delivered) {
+    text = picked === delivered ? `Retiró y entregó ${delivered}` : `Retiró ${picked} · Entregó ${delivered}`;
+  } else if (picked) {
+    text = `Retiró ${picked}`;
+  } else {
+    text = `Entregó ${delivered}`;
+  }
+
+  return <span className="text-xs text-muted-foreground">{text}</span>;
 }

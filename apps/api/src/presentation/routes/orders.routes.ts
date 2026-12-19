@@ -1,4 +1,4 @@
-import { KDS_AUDIENCE, VOID_AUDIENCE, publishHint } from '../../application/realtime-events.js';
+import { CAJA_AUDIENCE, KDS_AUDIENCE, VOID_AUDIENCE, publishHint } from '../../application/realtime-events.js';
 import { hintOnWrite } from '../middlewares/realtime-hints.js';
 import { Router, type Response, type Router as ExpressRouter } from 'express';
 import {
@@ -29,8 +29,9 @@ import { validateRequest } from '../middlewares/validate-request.js';
 
 export const ordersRouter: ExpressRouter = Router();
 
-// Sales, edits, voids and charges change what the KDS screens show.
+// Sales, edits, voids and charges change what the KDS screens and Caja tracking show.
 ordersRouter.use(hintOnWrite('kds-changed', KDS_AUDIENCE));
+ordersRouter.use(hintOnWrite('caja-orders-changed', CAJA_AUDIENCE));
 
 /** 409 carrying the approved payment, so the client can show the sale as paid. */
 function sendAlreadyApproved(res: Response, err: PaymentAlreadyApprovedError): void {
@@ -43,7 +44,13 @@ const orderInclude = {
   table: { select: { id: true, name: true } },
   cancelledBy: { select: { id: true, name: true } },
   authorizedBy: { select: { id: true, name: true } },
-  items: true,
+  items: {
+    orderBy: { id: 'asc' },
+    include: {
+      pickedUpBy: { select: { id: true, name: true } },
+      deliveredBy: { select: { id: true, name: true } },
+    },
+  },
 } as const;
 
 /**
@@ -103,12 +110,14 @@ ordersRouter.post(
   requireCajaAccess,
   validateRequest(createOrderSchema),
   async (req, res) => {
-  const { cashRegisterId, cashShiftId, paymentMethod, items } = req.body as {
+  const { cashRegisterId, cashShiftId, paymentMethod, customerName, items } = req.body as {
     cashRegisterId: number;
     cashShiftId: number;
     paymentMethod: PaymentMethod;
+    customerName?: string | null;
     items: Array<{ productId: number; quantity: number; note?: string | null }>;
   };
+  const normalizedCustomerName = customerName?.trim() ? customerName.trim() : null;
 
   const createdOrder = await prisma.$transaction(async (tx) => {
     const shift = await tx.cashShift.findFirst({
@@ -132,6 +141,7 @@ ordersRouter.post(
         createdById: req.profileId!,
         ticketNumber,
         paymentMethod,
+        customerName: normalizedCustomerName,
         totalAmount,
         // A Mercado Pago QR sale is only paid once the buyer's payment is approved.
         status: paymentMethod === 'mp_qr' ? 'open' : 'paid',

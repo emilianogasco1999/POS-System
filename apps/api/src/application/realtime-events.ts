@@ -7,6 +7,8 @@ import type { Permission } from '@tano/shared';
  */
 export const HINT_TYPES = [
   'items-ready',
+  'caja-items-ready',
+  'caja-orders-changed',
   'kds-changed',
   'tables-changed',
   'payment-confirmed',
@@ -19,6 +21,7 @@ export type HintType = (typeof HINT_TYPES)[number];
 export const KDS_AUDIENCE: readonly Permission[] = ['kds.bar', 'kds.kitchen'];
 export const TABLES_AUDIENCE: readonly Permission[] = ['tables.open', 'tables.move', 'tables.split', 'tables.charge'];
 export const WAITER_AUDIENCE: readonly Permission[] = ['tables.open'];
+export const CAJA_AUDIENCE: readonly Permission[] = ['cash.open', 'cash.close', 'web_orders.view'];
 export const SELLER_AUDIENCE: readonly Permission[] = ['orders.create', 'tables.charge'];
 export const VOID_AUDIENCE: readonly Permission[] = ['kds.bar', 'kds.kitchen', 'orders.void'];
 export const SHIFT_AUDIENCE: readonly Permission[] = ['cash.open', 'cash.close'];

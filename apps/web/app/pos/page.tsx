@@ -3,24 +3,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import type { PaymentMethod, PinAuthorizationInput } from '@tano/shared';
+import type { CajaTrackingBoard, PaymentMethod, PinAuthorizationInput } from '@tano/shared';
 import {
   ArrowLeftRight,
   Ban,
   Banknote,
   CheckCircle2,
   CreditCard,
+  HandPlatter,
   History,
   Printer,
   QrCode,
   Search,
   ShoppingBag,
   Trash2,
+  User,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PosShell } from '@/components/layout/pos-shell';
+import { fetchCajaTracking } from '@/components/kds/kds-api';
+import { CajaComandasDialog } from '@/components/pos/caja-comandas-dialog';
 import { MpQrDialog, type MpQrPaidInfo } from '@/components/pos/mp-qr-dialog';
 import { PinOverrideDialog } from '@/components/pos/pin-override-dialog';
+import { ComandaItemActions } from '@/components/tables/deliver-item-button';
+import { PrepBadge, PrepOperatorNote } from '@/components/tables/prep-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
@@ -40,7 +46,8 @@ import {
   getPayment,
   type MpPayment,
 } from '@/core/api/payments';
-import { formatARS, usePosStore } from '@/core/store/pos.store';
+import { formatARS, hasPermission, usePosStore } from '@/core/store/pos.store';
+import { useRealtimeRefresh } from '@/core/realtime/realtime-bus';
 import {
   ThermalReceipt,
   type PrintableOrder,
@@ -83,10 +90,19 @@ function getGridColumns(gridEl: HTMLDivElement | null): number {
 }
 
 export default function PosPage() {
-  const { shift, cart, addToCart, updateQty, updateNote, clearCart } = usePosStore();
+  const { tenant, profile, shift, cart, addToCart, updateQty, updateNote, clearCart } = usePosStore();
+  const isPremium = tenant?.plan === 'premium';
+  const canCarryComanda =
+    hasPermission(profile, 'orders.create') ||
+    hasPermission(profile, 'tables.open') ||
+    hasPermission(profile, 'web_orders.decide');
 
   const [products, setProducts] = useState<ProductOption[]>([]);
   const [search, setSearch] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [comandasOpen, setComandasOpen] = useState(false);
+  const [trackingBoard, setTrackingBoard] = useState<CajaTrackingBoard | null>(null);
+  const [loadingTracking, setLoadingTracking] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [payOpen, setPayOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -116,18 +132,20 @@ export default function PosPage() {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const loadMenu = useCallback(async () => {
-    try {
-      const res = await apiClient.get<{ data: ProductOption[] }>('/api/products?available=true');
-      setProducts(res.data.data);
-    } catch {
-      toast.error('No se pudo cargar el menú de bebidas');
-    }
-  }, []);
-
   useEffect(() => {
-    loadMenu();
-  }, [loadMenu]);
+    let ignore = false;
+    apiClient
+      .get<{ data: ProductOption[] }>('/api/products?available=true')
+      .then((res) => {
+        if (!ignore) setProducts(res.data.data);
+      })
+      .catch(() => {
+        if (!ignore) toast.error('No se pudo cargar el menú de bebidas');
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   useEffect(() => {
     let ignore = false;
@@ -149,13 +167,8 @@ export default function PosPage() {
     [products, search],
   );
 
-  // Keep focusedIndex in bounds when filtering
-  useEffect(() => {
-    setFocusedIndex((prev) => {
-      if (filteredProducts.length === 0) return 0;
-      return Math.min(prev, filteredProducts.length - 1);
-    });
-  }, [filteredProducts.length]);
+  const activeFocusedIndex =
+    filteredProducts.length === 0 ? 0 : Math.min(focusedIndex, filteredProducts.length - 1);
 
   const total = cart.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
   const totalQty = cart.reduce((acc, item) => acc + item.quantity, 0);
@@ -187,10 +200,12 @@ export default function PosPage() {
 
     setSubmitting(true);
     try {
+      const trimmedCustomer = customerName.trim();
       const res = await apiClient.post<{ data: PrintableOrder }>('/api/orders', {
         cashRegisterId: shift.cashRegisterId,
         cashShiftId: shift.id,
         paymentMethod,
+        ...(trimmedCustomer ? { customerName: trimmedCustomer } : {}),
         items: cart.map((c) => ({
           productId: c.productId,
           quantity: c.quantity,
@@ -203,12 +218,14 @@ export default function PosPage() {
         setMpOpen(true);
         setPayOpen(false);
         clearCart();
+        setCustomerName('');
         return;
       }
       setLastCashReceived(paymentMethod === 'cash' ? cashReceived : undefined);
       setCompletedOrder(res.data.data);
       setPayOpen(false);
       clearCart();
+      setCustomerName('');
       toast.success(`Venta registrada · Ticket #${res.data.data.ticketNumber}`);
     } catch (err: unknown) {
       const msg =
@@ -218,7 +235,7 @@ export default function PosPage() {
     } finally {
       setSubmitting(false);
     }
-  }, [cart, cashReceived, clearCart, paymentMethod, shift, submitting, total]);
+  }, [cart, cashReceived, clearCart, customerName, paymentMethod, shift, submitting, total]);
 
   const handleMpPaid = useCallback(
     (info: MpQrPaidInfo) => {
@@ -317,6 +334,19 @@ export default function PosPage() {
     };
   }, [pendingPaymentId, pendingPaymentStatus]);
 
+  const shiftId = shift?.id;
+  const loadTracking = useCallback(async () => {
+    if (!isPremium) return;
+    setLoadingTracking(true);
+    try {
+      setTrackingBoard(await fetchCajaTracking(shiftId));
+    } catch {
+      // Keep last known tracking board on transient errors.
+    } finally {
+      setLoadingTracking(false);
+    }
+  }, [isPremium, shiftId]);
+
   const loadRecentOrders = useCallback(async () => {
     setLoadingRecent(true);
     try {
@@ -328,6 +358,32 @@ export default function PosPage() {
       setLoadingRecent(false);
     }
   }, []);
+
+  const recentOpenRef = useRef(recentOpen);
+  const loadTrackingRef = useRef(loadTracking);
+  const loadRecentRef = useRef(loadRecentOrders);
+  useEffect(() => {
+    recentOpenRef.current = recentOpen;
+    loadTrackingRef.current = loadTracking;
+    loadRecentRef.current = loadRecentOrders;
+  });
+
+  useRealtimeRefresh(
+    ['caja-items-ready', 'caja-orders-changed', 'kds-changed', 'order-voided', 'stream-open'],
+    () => {
+      if (isPremium) void loadTrackingRef.current();
+      if (recentOpenRef.current) void loadRecentRef.current();
+    },
+  );
+
+  useEffect(() => {
+    if (!isPremium) return;
+    void loadTrackingRef.current();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadTrackingRef.current();
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [isPremium, shiftId]);
 
   const submitVoidOrder = async (authorization?: PinAuthorizationInput) => {
     if (!voidTarget) return;
@@ -478,7 +534,7 @@ export default function PosPage() {
 
       // Space (outside search input) -> add currently focused product to cart
       if (e.key === ' ' && !isInSearch) {
-        const product = filteredProducts[focusedIndex];
+        const product = filteredProducts[activeFocusedIndex];
         if (!product) return;
         e.preventDefault();
         addToCart({
@@ -490,8 +546,8 @@ export default function PosPage() {
       }
 
       // Enter inside search -> add focused product & clear search
-      if (e.key === 'Enter' && isInSearch && filteredProducts[focusedIndex]) {
-        const product = filteredProducts[focusedIndex];
+      if (e.key === 'Enter' && isInSearch && filteredProducts[activeFocusedIndex]) {
+        const product = filteredProducts[activeFocusedIndex];
         e.preventDefault();
         addToCart({
           productId: product.id,
@@ -505,7 +561,7 @@ export default function PosPage() {
 
       // Minus key (outside search) -> decrement focused product in cart
       if (e.key === '-' && !isInSearch) {
-        const product = filteredProducts[focusedIndex];
+        const product = filteredProducts[activeFocusedIndex];
         if (product) {
           e.preventDefault();
           updateQty(product.id, -1);
@@ -533,7 +589,7 @@ export default function PosPage() {
     addToCart,
     completedOrder,
     filteredProducts,
-    focusedIndex,
+    activeFocusedIndex,
     handleConfirmOrder,
     mpOpen,
     openPaymentModal,
@@ -553,6 +609,30 @@ export default function PosPage() {
       fixedHeight
       rightSlot={
         <div className="flex items-center gap-2">
+          {isPremium && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setComandasOpen(true);
+                void loadTracking();
+              }}
+              className="gap-1.5"
+            >
+              <HandPlatter className="h-4 w-4" />
+              <span className="hidden sm:inline">Comandas</span>
+              {(trackingBoard?.readyItemsCount ?? 0) > 0 ? (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-success-bg px-1.5 text-xs font-semibold tabular-nums text-success-ink">
+                  {trackingBoard!.readyItemsCount}
+                </span>
+              ) : (trackingBoard?.activeOrdersCount ?? 0) > 0 ? (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-secondary px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+                  {trackingBoard!.activeOrdersCount}
+                </span>
+              ) : null}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -667,7 +747,7 @@ export default function PosPage() {
           >
             {filteredProducts.map((product, idx) => {
               const inCart = cart.find((c) => c.productId === product.id);
-              const isFocused = idx === focusedIndex;
+              const isFocused = idx === activeFocusedIndex;
               return (
                 <ProductTile
                   key={product.id}
@@ -704,7 +784,15 @@ export default function PosPage() {
                 </p>
               </div>
               {cart.length > 0 && (
-                <Button variant="ghost" size="sm" onClick={clearCart} className="text-destructive">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    clearCart();
+                    setCustomerName('');
+                  }}
+                  className="text-destructive"
+                >
                   <Trash2 className="size-3.5" />
                   Vaciar
                 </Button>
@@ -742,7 +830,18 @@ export default function PosPage() {
             </div>
           </div>
 
-          <div className="shrink-0 space-y-4 border-t border-border p-5">
+          <div className="shrink-0 space-y-3 border-t border-border p-5">
+            <div className="relative">
+              <User className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                maxLength={80}
+                placeholder="Cliente / Referencia (opcional)"
+                aria-label="Cliente o referencia del pedido"
+                className="h-9 pl-8 text-xs"
+              />
+            </div>
             <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3">
               <span className="text-sm text-muted-foreground">Total ({totalQty} ítems)</span>
               <span className="text-xl font-semibold tabular-nums">{formatARS(total)}</span>
@@ -788,6 +887,17 @@ export default function PosPage() {
           <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3">
             <span className="text-sm text-muted-foreground">Total a cobrar</span>
             <span className="text-2xl font-semibold tabular-nums">{formatARS(total)}</span>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="pos-customer-name">Cliente / Referencia (opcional)</Label>
+            <Input
+              id="pos-customer-name"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              maxLength={80}
+              placeholder="Ej: Juan / Campera azul"
+            />
           </div>
 
           <div className="space-y-2">
@@ -984,52 +1094,92 @@ export default function PosPage() {
               return (
                 <div
                   key={o.id}
-                  className="flex flex-col gap-2 rounded-xl border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="space-y-2.5 rounded-xl border border-border p-3"
                 >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">
-                        Ticket <span className="font-mono">#{String(o.ticketNumber).padStart(6, '0')}</span>
-                      </span>
-                      <Badge variant={isCancelled ? 'destructive' : 'success'}>
-                        {isCancelled ? 'Anulada' : 'Pagada'}
-                      </Badge>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium">
+                          Ticket <span className="font-mono">#{String(o.ticketNumber).padStart(6, '0')}</span>
+                        </span>
+                        {o.customerName && (
+                          <span className="text-sm font-medium text-foreground">· {o.customerName}</span>
+                        )}
+                        <Badge variant={isCancelled ? 'destructive' : 'success'}>
+                          {isCancelled ? 'Anulada' : 'Pagada'}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {originText(o)} · {o.cashRegister?.name ?? 'Caja'} · {o.createdBy?.name ?? 'Cajero'} ·{' '}
+                        <span className="font-medium tabular-nums text-foreground">{formatARS(Number(o.totalAmount))}</span>
+                      </p>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {originText(o)} · {o.cashRegister?.name ?? 'Caja'} · {o.createdBy?.name ?? 'Cajero'} ·{' '}
-                      <span className="font-medium tabular-nums text-foreground">{formatARS(Number(o.totalAmount))}</span>
-                    </p>
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setLastCashReceived(undefined);
-                        setCompletedOrder(o);
-                        setRecentOpen(false);
-                      }}
-                    >
-                      <Printer className="size-3.5" />
-                      Reimprimir
-                    </Button>
-                    {!isCancelled && (
+                    <div className="flex items-center gap-2">
                       <Button
                         type="button"
-                        variant="destructive"
+                        variant="outline"
                         size="sm"
                         onClick={() => {
-                          setVoidReason('');
-                          setVoidTarget(o);
+                          setLastCashReceived(undefined);
+                          setCompletedOrder(o);
+                          setRecentOpen(false);
                         }}
                       >
-                        <Ban className="size-3.5" />
-                        Anular
+                        <Printer className="size-3.5" />
+                        Reimprimir
                       </Button>
-                    )}
+                      {!isCancelled && (
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => {
+                            setVoidReason('');
+                            setVoidTarget(o);
+                          }}
+                        >
+                          <Ban className="size-3.5" />
+                          Anular
+                        </Button>
+                      )}
+                    </div>
                   </div>
+
+                  {isPremium && !isCancelled && o.items.length > 0 && (
+                    <ul className="space-y-1.5 border-t border-border pt-2 text-xs">
+                      {o.items.map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-medium">
+                              {item.quantity} × {item.productNameSnapshot}
+                            </span>
+                            <span className="ml-2">
+                              <PrepOperatorNote pickedUpBy={item.pickedUpBy} deliveredBy={item.deliveredBy} />
+                            </span>
+                          </div>
+                          {item.prepStatus && (
+                            <div className="flex items-center gap-1.5">
+                              <PrepBadge status={item.prepStatus} />
+                              {canCarryComanda && (
+                                <ComandaItemActions
+                                  itemId={item.id}
+                                  status={item.prepStatus}
+                                  onDone={() => {
+                                    void loadRecentOrders();
+                                    void loadTracking();
+                                  }}
+                                />
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               );
             })
@@ -1073,6 +1223,17 @@ export default function PosPage() {
           </div>
         </form>
       </ResponsiveDialog>
+
+      {isPremium && (
+        <CajaComandasDialog
+          open={comandasOpen}
+          onOpenChange={setComandasOpen}
+          board={trackingBoard}
+          loading={loadingTracking}
+          canAct={canCarryComanda}
+          onRefresh={() => void loadTracking()}
+        />
+      )}
 
       <PinOverrideDialog
         open={pinOverrideOpen}

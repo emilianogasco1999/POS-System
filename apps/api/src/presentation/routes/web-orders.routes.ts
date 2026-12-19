@@ -1,5 +1,7 @@
 import { Router, type Router as ExpressRouter } from 'express';
 import type { Prisma } from '@prisma/client';
+import { CAJA_AUDIENCE, KDS_AUDIENCE } from '../../application/realtime-events.js';
+import { hintOnWrite } from '../middlewares/realtime-hints.js';
 import {
   acceptIncomingOrderSchema,
   chargeOrderSchema,
@@ -20,9 +22,18 @@ import { validateRequest } from '../middlewares/validate-request.js';
 
 export const webOrdersRouter: ExpressRouter = Router();
 
+webOrdersRouter.use(hintOnWrite('kds-changed', KDS_AUDIENCE));
+webOrdersRouter.use(hintOnWrite('caja-orders-changed', CAJA_AUDIENCE));
+
 const webOrderInclude = {
   cashRegister: { select: { id: true, name: true } },
-  items: true,
+  items: {
+    orderBy: { id: 'asc' },
+    include: {
+      pickedUpBy: { select: { id: true, name: true } },
+      deliveredBy: { select: { id: true, name: true } },
+    },
+  },
 } as const;
 
 function parseId(raw: unknown): number {

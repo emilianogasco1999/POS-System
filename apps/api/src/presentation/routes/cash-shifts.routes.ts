@@ -248,7 +248,13 @@ cashShiftsRouter.get(
       include: {
         createdBy: { select: { id: true, name: true } },
         table: { select: { name: true, area: true } },
-        items: { orderBy: { id: 'asc' } },
+        items: {
+          orderBy: { id: 'asc' },
+          include: {
+            pickedUpBy: { select: { id: true, name: true } },
+            deliveredBy: { select: { id: true, name: true } },
+          },
+        },
         splits: { orderBy: { partNumber: 'asc' } },
       },
       orderBy: { createdAt: 'desc' },
@@ -293,12 +299,16 @@ cashShiftsRouter.get(
           tableName: order.table?.name ?? null,
           tableArea: order.table?.area ?? null,
           accountName: order.accountName,
+          customerName: order.customerName,
           items: order.items.map((item) => ({
             id: item.id,
             productName: item.productNameSnapshot,
             quantity: item.quantity,
             subtotal: Number(item.subtotal),
             note: item.note,
+            prepStatus: item.prepStatus,
+            pickedUpBy: item.pickedUpBy,
+            deliveredBy: item.deliveredBy,
           })),
           splits: order.splits.map((part) => ({
             partNumber: part.partNumber,

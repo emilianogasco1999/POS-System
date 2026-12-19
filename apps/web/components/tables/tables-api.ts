@@ -1,4 +1,4 @@
-import type { PrepStatus, SplitPersonInput, TableMap, WaiterAlert } from '@tano/shared';
+import { PREP_STATUS_LABELS, type PrepStatus, type SplitPersonInput, type TableMap, type WaiterAlert } from '@tano/shared';
 import { apiClient } from '@/core/api/api.client';
 
 export interface TableOrderItem {
@@ -11,6 +11,11 @@ export interface TableOrderItem {
   station: 'bar' | 'kitchen';
   prepStatus: PrepStatus;
   sentAt: string;
+  readyAt?: string | null;
+  pickedUpAt?: string | null;
+  deliveredAt?: string | null;
+  pickedUpBy?: { id: number; name: string } | null;
+  deliveredBy?: { id: number; name: string } | null;
 }
 
 export interface TableOrderSplitItem {
@@ -172,9 +177,4 @@ export function minutesSince(iso: string, now = Date.now()): number {
   return Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
 }
 
-export const PREP_LABELS: Record<PrepStatus, string> = {
-  draft: 'Sin enviar',
-  pending: 'Pendiente',
-  ready: 'Listo para llevar',
-  delivered: 'Entregado',
-};
+export const PREP_LABELS: Record<PrepStatus, string> = PREP_STATUS_LABELS;

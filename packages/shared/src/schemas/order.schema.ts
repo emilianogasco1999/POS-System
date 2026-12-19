@@ -12,6 +12,7 @@ export const createOrderSchema = z.object({
   cashRegisterId: z.number().int().positive(),
   cashShiftId: z.number().int().positive(),
   paymentMethod: z.enum(PAYMENT_METHOD).default('cash'),
+  customerName: z.string().trim().max(80).optional().nullable(),
   items: z.array(createOrderItemSchema).min(1, 'At least one item is required'),
 });
 

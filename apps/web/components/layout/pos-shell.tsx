@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -298,6 +298,23 @@ export function PosShell({
   useRealtimeRefresh(['items-ready'], () => {
     if (isWaiter) void refreshWaiterAlerts();
   });
+  // Kitchen/bar marked items of a counter or web order ready: notify Caja / Web operators in the bell.
+  useRealtimeRefresh(['caja-items-ready'], (message) => {
+    if (!isPremium || (!canAccessCaja(profile) && !canViewWebOrders)) return;
+    const orderId = Number(message.data.orderId);
+    const count = Number(message.data.count ?? 1);
+    const channel = String(message.data.channel ?? 'pos');
+    const label = String(message.data.label ?? `Pedido #${message.data.ticketNumber ?? orderId}`);
+    const itemsKey = String(message.data.itemsKey ?? orderId);
+    useNotificationsStore.getState().add({
+      key: `caja-ready:${orderId}:${itemsKey}`,
+      kind: 'ready',
+      title: `Comanda lista · ${label}`,
+      body: `${count === 1 ? '1 ítem listo' : `${count} ítems listos`} para retirar o entregar.`,
+      href: channel === 'web' && canViewWebOrders ? '/incoming' : '/pos',
+      createdAt: new Date().toISOString(),
+    });
+  });
   useRealtimeRefresh(['payment-confirmed'], (message) => {
     const ticket = message.data.ticketNumber;
     useNotificationsStore.getState().add({
@@ -336,23 +353,27 @@ export function PosShell({
     });
   });
 
+  const refreshPendingRef = useRef(refreshPendingCount);
+  useEffect(() => {
+    refreshPendingRef.current = refreshPendingCount;
+  });
+
   // Polling is the backstop: every 10 s while the stream is down (as before), once a minute while it is up.
   useEffect(() => {
     if (!canViewWebOrders) {
-      setPendingWebOrders(0);
       resetWebOrderTracking();
       return;
     }
-    void refreshPendingCount();
+    void refreshPendingRef.current();
     // A background tab does not need fresh numbers; skipping it keeps idle tabs off the API.
     const timer = setInterval(
       () => {
-        if (document.visibilityState === 'visible') void refreshPendingCount();
+        if (document.visibilityState === 'visible') void refreshPendingRef.current();
       },
       streamConnected ? POLL_INTERVAL_STREAM_UP_MS : POLL_INTERVAL_STREAM_DOWN_MS,
     );
     return () => clearInterval(timer);
-  }, [canViewWebOrders, refreshPendingCount, streamConnected]);
+  }, [canViewWebOrders, streamConnected]);
 
   // The plan and operator permissions can change at any time: read fresh on every page load.
   useEffect(() => {
@@ -416,7 +437,7 @@ export function PosShell({
     <ShellNav
       profile={profile}
       pathname={pathname}
-      pendingWebOrders={pendingWebOrders}
+      pendingWebOrders={canViewWebOrders ? pendingWebOrders : 0}
       readyItems={readyItems}
       isPremium={isPremium}
       onLogout={handleLogout}

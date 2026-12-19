@@ -1,3 +1,5 @@
+import { KDS_AUDIENCE, TABLES_AUDIENCE } from '../../application/realtime-events.js';
+import { hintOnWrite } from '../middlewares/realtime-hints.js';
 import { Router, type Request, type Router as ExpressRouter } from 'express';
 import { kdsQuerySchema, type Permission, type ProductStation } from '@tano/shared';
 import {
@@ -12,6 +14,10 @@ import { hasOperatorPermission, requirePermission } from '../middlewares/permiss
 
 /** Mounted behind requireOperator + requirePlan('premium'). */
 export const kdsRouter: ExpressRouter = Router();
+
+// Marking ready or delivering changes other KDS screens and the waiters' tables.
+kdsRouter.use(hintOnWrite('kds-changed', KDS_AUDIENCE));
+kdsRouter.use(hintOnWrite('tables-changed', TABLES_AUDIENCE));
 
 const STATION_PERMISSION: Record<ProductStation, Permission> = { bar: 'kds.bar', kitchen: 'kds.kitchen' };
 

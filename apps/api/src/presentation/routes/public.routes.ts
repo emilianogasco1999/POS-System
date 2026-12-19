@@ -6,6 +6,7 @@ import { buildContactBody, buildContactSubject } from '../../domain/contact-emai
 import { buildWhatsAppMessage } from '../../domain/whatsapp-message.js';
 import { env } from '../../config/env.js';
 import { getMailer } from '../../infrastructure/mailer-registry.js';
+import { notifyWebOrderCreated } from '../../application/web-order-events.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
 import { contactLimiter, publicOrderLimiter } from '../middlewares/rate-limiter.js';
@@ -171,6 +172,19 @@ publicRouter.post('/menu/:slug/orders', publicOrderLimiter, validateRequest(crea
       await new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 80));
     }
   }
+
+  notifyWebOrderCreated({
+    tenantId: tenant.id,
+    order: {
+      id: order.id,
+      ticketNumber: order.ticketNumber,
+      fulfillment: order.fulfillment,
+      customerName: order.customerName,
+      totalAmount: Number(order.totalAmount),
+      itemsCount: order.items.reduce((n, i) => n + i.quantity, 0),
+      createdAt: order.createdAt.toISOString(),
+    },
+  });
 
   const message = buildWhatsAppMessage({
     ticketNumber: order.ticketNumber,

@@ -1,3 +1,4 @@
+import { SELLER_AUDIENCE, publishHint } from './realtime-events.js';
 import { randomUUID } from 'node:crypto';
 import type { Payment, Prisma } from '@prisma/client';
 import type { ManualPaymentMethod, PaymentAttempt } from '@tano/shared';
@@ -113,7 +114,7 @@ export async function approvePayment(payment: Payment, gatewayOrder: GatewayOrde
     );
     return false;
   }
-  return prisma.$transaction(async (tx) => {
+  const approvedHere = await prisma.$transaction(async (tx) => {
     const approved = await tx.payment.updateMany({
       where: { id: payment.id, status: 'pending' },
       data: {
@@ -143,6 +144,23 @@ export async function approvePayment(payment: Payment, gatewayOrder: GatewayOrde
     }
     return true;
   });
+  if (approvedHere) await announcePaymentConfirmed(payment);
+  return approvedHere;
+}
+
+/** Tells cashiers and waiters a QR payment landed (hint `payment-confirmed`); never fails the payment itself. */
+async function announcePaymentConfirmed(payment: Payment): Promise<void> {
+  try {
+    const order = await prisma.order.findUnique({ where: { id: payment.orderId }, select: { ticketNumber: true } });
+    publishHint({
+      tenantId: payment.tenantId,
+      type: 'payment-confirmed',
+      audience: SELLER_AUDIENCE,
+      data: { orderId: payment.orderId, ticketNumber: order?.ticketNumber ?? 0 },
+    });
+  } catch (err) {
+    console.error('[mercadopago] could not announce payment confirmation:', err);
+  }
 }
 
 /** Applies a gateway order state to an attempt. Returns true when the attempt was approved by this call. */

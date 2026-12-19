@@ -21,6 +21,7 @@ import {
 } from '@/core/api/payments';
 import { formatARS } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
+import { useRealtimeRefresh } from '@/core/realtime/realtime-bus';
 
 
 const POLL_MS = 3000;
@@ -165,11 +166,19 @@ function MpQrDialogBody({
   // Self-contained mode: poll every 3 s while pending, sequentially so requests never overlap. In
   // page-controlled mode the page polls instead (it keeps running with the dialog closed).
   const paymentId = payment?.id;
+  // The server says a payment landed: check the attempt right away instead of waiting for the poll.
+  const checkNowRef = useRef<(() => void) | null>(null);
+  useRealtimeRefresh(['payment-confirmed'], () => checkNowRef.current?.());
+
   useEffect(() => {
     if (pageControlled || status !== 'pending' || paymentId === undefined || busy) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let inFlight = false;
     const tick = async () => {
+      // A realtime nudge can land while a check is running: one chain only.
+      if (inFlight) return;
+      inFlight = true;
       try {
         const next = await getPayment(paymentId);
         if (stopped) return;
@@ -183,12 +192,19 @@ function MpQrDialogBody({
         }
       } catch {
         // Transient error: keep polling.
+      } finally {
+        inFlight = false;
       }
       if (!stopped) timer = setTimeout(() => void tick(), POLL_MS);
     };
     timer = setTimeout(() => void tick(), POLL_MS);
+    checkNowRef.current = () => {
+      if (timer) clearTimeout(timer);
+      void tick();
+    };
     return () => {
       stopped = true;
+      checkNowRef.current = null;
       if (timer) clearTimeout(timer);
     };
   }, [pageControlled, status, paymentId, busy]);

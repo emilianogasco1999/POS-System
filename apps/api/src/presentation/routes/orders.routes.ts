@@ -1,3 +1,5 @@
+import { KDS_AUDIENCE, VOID_AUDIENCE, publishHint } from '../../application/realtime-events.js';
+import { hintOnWrite } from '../middlewares/realtime-hints.js';
 import { Router, type Response, type Router as ExpressRouter } from 'express';
 import {
   addOrderItemsSchema,
@@ -26,6 +28,9 @@ import { requireCajaAccess, requirePermission, requirePermissionOrPin } from '..
 import { validateRequest } from '../middlewares/validate-request.js';
 
 export const ordersRouter: ExpressRouter = Router();
+
+// Sales, edits, voids and charges change what the KDS screens show.
+ordersRouter.use(hintOnWrite('kds-changed', KDS_AUDIENCE));
 
 /** 409 carrying the approved payment, so the client can show the sale as paid. */
 function sendAlreadyApproved(res: Response, err: PaymentAlreadyApprovedError): void {
@@ -316,6 +321,13 @@ ordersRouter.post(
       return tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
     });
 
+    publishHint({
+      tenantId: req.tenantId,
+      type: 'order-voided',
+      audience: VOID_AUDIENCE,
+      actorId: req.profileId,
+      data: { orderId: voided.id, ticketNumber: voided.ticketNumber },
+    });
     res.json({ data: voided });
   },
 );

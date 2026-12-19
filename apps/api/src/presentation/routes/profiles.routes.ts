@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { closeEventStreams } from './events.routes.js';
 import { Router, type Router as ExpressRouter } from 'express';
 import { z } from 'zod';
 import {
@@ -147,6 +148,7 @@ profilesRouter.post(
 
 profilesRouter.post('/logout', async (req, res) => {
   await setSessionProfile(req.sessionId, null);
+  closeEventStreams(req.sessionId);
   res.status(204).end();
 });
 

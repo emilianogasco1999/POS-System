@@ -26,7 +26,13 @@ export const tableOrderInclude = {
   table: { select: { id: true, name: true, area: true } },
   cashRegister: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
-  items: { orderBy: { id: 'asc' } },
+  items: {
+    orderBy: { id: 'asc' },
+    include: {
+      pickedUpBy: { select: { id: true, name: true } },
+      deliveredBy: { select: { id: true, name: true } },
+    },
+  },
   splits: {
     orderBy: { partNumber: 'asc' },
     include: {
@@ -326,8 +332,11 @@ export async function moveTableItems(params: MoveItemsParams) {
             station: line.station,
             prepStatus: line.prepStatus,
             addedById: line.addedById,
+            pickedUpById: line.pickedUpById,
+            deliveredById: line.deliveredById,
             sentAt: line.sentAt,
             readyAt: line.readyAt,
+            pickedUpAt: line.pickedUpAt,
             deliveredAt: line.deliveredAt,
           },
         });

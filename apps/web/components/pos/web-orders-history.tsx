@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { apiClient } from '@/core/api/api.client';
 import { WEB_STATUS_LABEL, WebOrderRow, type WebOrder } from '@/components/pos/web-order-row';
 import { FULFILLMENT_OPTIONS, Segmented, type FulfillmentFilter } from '@/components/pos/web-orders-filters';
+import { useRealtimeRefresh } from '@/core/realtime/realtime-bus';
 
 const PAGE_SIZE = 20;
 
@@ -61,6 +62,10 @@ export function WebOrdersHistory() {
     void load();
   }, [load]);
 
+  useRealtimeRefresh(['caja-items-ready', 'caja-orders-changed', 'kds-changed'], () => {
+    void load();
+  });
+
   /** A new filter always starts from the first page. */
   const withFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
@@ -108,7 +113,7 @@ export function WebOrdersHistory() {
       )}
       <ul className="space-y-2">
         {orders.map((order) => (
-          <WebOrderRow key={order.id} order={order} showDate showPaymentMethod />
+          <WebOrderRow key={order.id} order={order} showDate showPaymentMethod onPrepChanged={() => void load()} />
         ))}
       </ul>
 

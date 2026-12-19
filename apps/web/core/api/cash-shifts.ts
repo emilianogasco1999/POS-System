@@ -1,4 +1,4 @@
-import type { OrderOrigin, PaymentMethod } from '@tano/shared';
+import type { OrderOrigin, PaymentMethod, PrepStatus } from '@tano/shared';
 import { apiClient } from '@/core/api/api.client';
 
 export interface ShiftRow {
@@ -33,7 +33,17 @@ export interface ShiftOrder {
   tableName: string | null;
   tableArea: string | null;
   accountName: string | null;
-  items: Array<{ id: number; productName: string; quantity: number; subtotal: number; note: string | null }>;
+  customerName?: string | null;
+  items: Array<{
+    id: number;
+    productName: string;
+    quantity: number;
+    subtotal: number;
+    note: string | null;
+    prepStatus?: PrepStatus;
+    pickedUpBy?: { id: number; name: string } | null;
+    deliveredBy?: { id: number; name: string } | null;
+  }>;
   splits: Array<{ partNumber: number; amount: number; status: 'pending' | 'paid'; paymentMethod: PaymentMethod | null }>;
 }
 

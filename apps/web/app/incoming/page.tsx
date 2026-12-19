@@ -106,12 +106,17 @@ export default function IncomingOrdersPage() {
   }, []);
 
   const loadRef = useRef(load);
-  loadRef.current = load;
-
-  // A new web order arrives: the list updates immediately, not at the next poll.
-  useRealtimeRefresh(['web-order', 'stream-open'], () => {
-    if (canView) void loadRef.current();
+  useEffect(() => {
+    loadRef.current = load;
   });
+
+  // A new web order arrives or a comanda changes prep state: the list updates immediately, not at the next poll.
+  useRealtimeRefresh(
+    ['web-order', 'caja-items-ready', 'caja-orders-changed', 'kds-changed', 'stream-open'],
+    () => {
+      if (canView) void loadRef.current();
+    },
+  );
 
   useEffect(() => {
     if (!canView) return;
@@ -331,6 +336,7 @@ export default function IncomingOrdersPage() {
                         <WebOrderRow
                           key={order.id}
                           order={order}
+                          onPrepChanged={() => void load()}
                           actions={
                             <div className="flex flex-wrap gap-2">
                               <WhatsAppButton order={order} />

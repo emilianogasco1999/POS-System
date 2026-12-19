@@ -34,8 +34,16 @@ export const FULFILLMENT_TYPE = ['pickup', 'delivery'] as const;
 export type FulfillmentType = (typeof FULFILLMENT_TYPE)[number];
 
 /** draft = taken by the waiter but not confirmed yet (invisible to the kitchen/bar). */
-export const PREP_STATUS = ['draft', 'pending', 'ready', 'delivered'] as const;
+export const PREP_STATUS = ['draft', 'pending', 'ready', 'picked_up', 'delivered'] as const;
 export type PrepStatus = (typeof PREP_STATUS)[number];
+
+export const PREP_STATUS_LABELS: Record<PrepStatus, string> = {
+  draft: 'Sin enviar',
+  pending: 'En preparación',
+  ready: 'Listo',
+  picked_up: 'Retirado',
+  delivered: 'Entregado',
+};
 
 export const SPLIT_STATUS = ['pending', 'paid'] as const;
 export type SplitStatus = (typeof SPLIT_STATUS)[number];

@@ -346,7 +346,7 @@ export function PosShell({
     useNotificationsStore.getState().add({
       key: `shift:${message.data.shiftId}`,
       kind: 'shift',
-      title: `Turno #${message.data.shiftId} cerrado`,
+      title: `Turno #${message.data.shiftNumber ?? message.data.shiftId} cerrado`,
       body: 'Lo cerraron desde otro dispositivo. Abrí un turno para seguir vendiendo.',
       href: '/cash-registers',
       createdAt: new Date().toISOString(),
@@ -479,7 +479,7 @@ export function PosShell({
               <Badge variant="success" className="hidden sm:inline-flex">
                 <span className="size-1.5 rounded-full bg-success" aria-hidden />
                 <span>
-                  {shift.cashRegisterName} · Turno <span className="font-mono">#{shift.id}</span>
+                  {shift.cashRegisterName} · Turno <span className="font-mono">#{shift.shiftNumber}</span>
                 </span>
               </Badge>
             )}

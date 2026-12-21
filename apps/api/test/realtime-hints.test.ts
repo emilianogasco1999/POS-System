@@ -142,8 +142,8 @@ describe('S7f shift-closed', () => {
 
     const text = await caja.read((t) => t.includes('event: shift-closed'));
     const data = dataOf(text, 'shift-closed');
-    expect(data).toMatchObject({ shiftId, actorId: a.profileId });
-    expect(Object.keys(data).sort()).toEqual(['actorId', 'shiftId']);
+    expect(data).toMatchObject({ shiftId, shiftNumber: 1, actorId: a.profileId });
+    expect(Object.keys(data).sort()).toEqual(['actorId', 'shiftId', 'shiftNumber']);
     await barra.expectNo('shift-closed');
   });
 });

@@ -1,3 +1,4 @@
+import { nextShiftNumber } from '../src/application/cash-shift-number.js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
@@ -38,7 +39,7 @@ async function seed(tenant: TenantFixture, opts: Seed) {
   const shift = opts.withShift
     ? await prisma.cashShift.create({
         data: {
-          tenantId: tenant.tenantId,
+          tenantId: tenant.tenantId, shiftNumber: await nextShiftNumber(prisma, tenant.tenantId),
           cashRegisterId: tenant.cashRegisterId,
           openedById: tenant.profileId,
           openingCash: 0,

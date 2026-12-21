@@ -207,7 +207,7 @@ export default function CashShiftsPage() {
                             onClick={() => setSelected(row)}
                             className="text-left font-semibold underline-offset-2 hover:underline focus-visible:underline"
                           >
-                            #{row.id} · {row.cashRegisterName}
+                            #{row.shiftNumber} · {row.cashRegisterName}
                           </button>
                         </td>
                         <td className="px-4 py-2.5 text-xs text-muted-foreground">

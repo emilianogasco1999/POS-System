@@ -9,6 +9,7 @@ import {
   listCashShiftsQuerySchema,
   openCashShiftSchema,
 } from '@tano/shared';
+import { isShiftNumberConflict, nextShiftNumber } from '../../application/cash-shift-number.js';
 import { businessDayRange } from '../../domain/business-day.js';
 import { computeCashDifference, computeExpectedCash } from '../../domain/cash-shift.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
@@ -187,6 +188,7 @@ cashShiftsRouter.get(
         const sales = totals.get(shift.id) ?? { ordersCount: 0, salesTotal: 0 };
         return {
           id: shift.id,
+          shiftNumber: shift.shiftNumber,
           cashRegisterId: shift.cashRegisterId,
           cashRegisterName: shift.cashRegister.name,
           status: shift.status,
@@ -364,17 +366,29 @@ cashShiftsRouter.post(
       throw new AppError(409, 'This cash register already has an open cash shift');
     }
 
-    const shift = await prisma.cashShift.create({
-      data: {
-        tenantId: req.tenantId,
-        cashRegisterId,
-        openedById: req.profileId!,
-        openingCash,
-        notes: notes ?? null,
-        plannedEndAt: plannedEnd,
-        status: 'open',
-      },
-    });
+    // The number is the tenant's last + 1; two simultaneous openings collide on the unique index, so retry.
+    let shift;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        shift = await prisma.$transaction(async (tx) =>
+          tx.cashShift.create({
+            data: {
+              tenantId: req.tenantId,
+              shiftNumber: await nextShiftNumber(tx, req.tenantId),
+              cashRegisterId,
+              openedById: req.profileId!,
+              openingCash,
+              notes: notes ?? null,
+              plannedEndAt: plannedEnd,
+              status: 'open',
+            },
+          }),
+        );
+        break;
+      } catch (err) {
+        if (!isShiftNumberConflict(err) || attempt >= 5) throw err;
+      }
+    }
 
     res.status(201).json({ data: shift });
   },
@@ -476,6 +490,7 @@ cashShiftsRouter.get(
       res.json({
         data: {
           id: shift.id,
+          shiftNumber: shift.shiftNumber,
           cashRegisterId: shift.cashRegisterId,
           cashRegister: shift.cashRegister,
           status: shift.status,
@@ -510,6 +525,7 @@ cashShiftsRouter.get(
     res.json({
       data: {
         id: shift.id,
+        shiftNumber: shift.shiftNumber,
         cashRegisterId: shift.cashRegisterId,
         cashRegister: shift.cashRegister,
         status: shift.status,
@@ -600,7 +616,7 @@ cashShiftsRouter.post(
       type: 'shift-closed',
       audience: SHIFT_AUDIENCE,
       actorId: req.profileId,
-      data: { shiftId: id },
+      data: { shiftId: id, shiftNumber: closed.shiftNumber },
     });
     res.json({ data: closed });
   },

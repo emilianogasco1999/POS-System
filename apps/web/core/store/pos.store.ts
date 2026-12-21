@@ -31,6 +31,8 @@ export function hasPermission(profile: ActiveProfile | null, permission: Permiss
 
 export interface ActiveShift {
   id: number;
+  /** Per-tenant number shown as "Turno #N"; `id` is the global row id. */
+  shiftNumber: number;
   cashRegisterId: number;
   cashRegisterName: string;
   openingCash: number;
@@ -111,7 +113,7 @@ export const usePosStore = create<PosState>()(
     }),
     {
       name: 'tano-session',
-      version: 2,
+      version: 3,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as {
           tenant?: ActiveTenant | null;
@@ -119,7 +121,9 @@ export const usePosStore = create<PosState>()(
           shift?: Partial<ActiveShift> | null;
         };
         const validShift =
-          state.shift && typeof state.shift.cashRegisterId === 'number'
+          state.shift &&
+          typeof state.shift.cashRegisterId === 'number' &&
+          typeof state.shift.shiftNumber === 'number'
             ? (state.shift as ActiveShift)
             : null;
         const validProfile =

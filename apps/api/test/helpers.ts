@@ -1,3 +1,4 @@
+import { nextShiftNumber } from '../src/application/cash-shift-number.js';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import type { Express } from 'express';
@@ -101,7 +102,7 @@ export async function makePremium(tenantId: number): Promise<void> {
 /** Opens a cash shift on the fixture's register and returns its id. */
 export async function openShiftFor(fixture: TenantFixture, cashRegisterId = fixture.cashRegisterId): Promise<number> {
   const shift = await prisma.cashShift.create({
-    data: { tenantId: fixture.tenantId, cashRegisterId, openedById: fixture.profileId, openingCash: 0 },
+    data: { tenantId: fixture.tenantId, shiftNumber: await nextShiftNumber(prisma, fixture.tenantId), cashRegisterId, openedById: fixture.profileId, openingCash: 0 },
   });
   return shift.id;
 }

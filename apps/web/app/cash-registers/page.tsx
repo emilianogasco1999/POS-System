@@ -44,6 +44,7 @@ interface CashRegisterItem {
   isActive: boolean
   openShift: {
     id: number
+    shiftNumber: number
     openedAt: string
     openedById: number
     openingCash: string | number
@@ -182,6 +183,7 @@ export default function CashRegistersPage() {
     if (cashRegister.openShift) {
       setShift({
         id: cashRegister.openShift.id,
+        shiftNumber: cashRegister.openShift.shiftNumber,
         cashRegisterId: cashRegister.id,
         cashRegisterName: cashRegister.name,
         openingCash: Number(cashRegister.openShift.openingCash),
@@ -202,6 +204,7 @@ export default function CashRegistersPage() {
       const res = await apiClient.post<{
         data: {
           id: number
+          shiftNumber: number
           cashRegisterId: number
           openingCash: string | number
           openedAt: string
@@ -214,6 +217,7 @@ export default function CashRegistersPage() {
       })
       setShift({
         id: res.data.data.id,
+        shiftNumber: res.data.data.shiftNumber,
         cashRegisterId: shiftRegister.id,
         cashRegisterName: shiftRegister.name,
         openingCash: Number(res.data.data.openingCash),
@@ -221,7 +225,7 @@ export default function CashRegistersPage() {
         plannedEndAt: res.data.data.plannedEndAt,
       })
       toast.success(
-        `Turno #${res.data.data.id} abierto en ${shiftRegister.name}`
+        `Turno #${res.data.data.shiftNumber} abierto en ${shiftRegister.name}`
       )
       setShiftRegister(null)
       router.push("/pos")
@@ -323,7 +327,7 @@ export default function CashRegistersPage() {
       if (shift?.id === closeTarget.openShift.id) {
         setShift(null)
       }
-      toast.success(`Turno #${closeTarget.openShift.id} cerrado`)
+      toast.success(`Turno #${closeTarget.openShift.shiftNumber} cerrado`)
       await loadCashRegisters()
     } catch (err: unknown) {
       const resp = (
@@ -440,7 +444,7 @@ export default function CashRegistersPage() {
                     <div className="flex items-center gap-1">
                       <Badge variant={isOpen ? "success" : "secondary"}>
                         {isOpen
-                          ? `Turno #${cashRegister.openShift?.id}`
+                          ? `Turno #${cashRegister.openShift?.shiftNumber}`
                           : "Disponible"}
                       </Badge>
                       {canManageRegisters && (

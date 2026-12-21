@@ -412,7 +412,7 @@ export function ShiftDetailDialog({
     <ResponsiveDialog
       open={Boolean(shift)}
       onOpenChange={(o) => !o && onClose()}
-      title={shift ? `Turno #${shift.id} — ${shift.cashRegisterName}` : "Turno"}
+      title={shift ? `Turno #${shift.shiftNumber} — ${shift.cashRegisterName}` : "Turno"}
       description={
         shift
           ? `${formatDateTime(shift.openedAt)} a ${shift.closedAt ? formatDateTime(shift.closedAt) : "En curso"}`

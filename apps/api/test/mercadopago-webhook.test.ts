@@ -1,3 +1,4 @@
+import { nextShiftNumber } from '../src/application/cash-shift-number.js';
 import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -65,7 +66,7 @@ beforeEach(async () => {
   setPaymentGatewayForTests(gateway);
   const shift = await prisma.cashShift.create({
     data: {
-      tenantId: a.tenantId,
+      tenantId: a.tenantId, shiftNumber: await nextShiftNumber(prisma, a.tenantId),
       cashRegisterId: a.cashRegisterId,
       openedById: a.profileId,
       openingCash: 1000,

@@ -26,7 +26,7 @@ cashRegistersRouter.get('/', async (req, res) => {
         cashShifts: {
           where: { status: 'open' },
           take: 1,
-          select: { id: true, openedAt: true, openedById: true, openingCash: true, plannedEndAt: true },
+          select: { id: true, shiftNumber: true, openedAt: true, openedById: true, openingCash: true, plannedEndAt: true },
         },
       },
       orderBy: { id: 'asc' },

@@ -1,3 +1,4 @@
+import { nextShiftNumber } from '../src/application/cash-shift-number.js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
@@ -30,7 +31,7 @@ async function closedShift(
 ) {
   return prisma.cashShift.create({
     data: {
-      tenantId: f.tenantId,
+      tenantId: f.tenantId, shiftNumber: await nextShiftNumber(prisma, f.tenantId),
       cashRegisterId: data.cashRegisterId ?? f.cashRegisterId,
       openedById: f.profileId,
       closedById: f.profileId,
@@ -50,7 +51,7 @@ describe('closed cash shifts history', () => {
     const older = await closedShift(a, { closedAt: new Date('2026-12-01T20:00:00Z'), expected: 5000, declared: 4800 });
     const newer = await closedShift(a, { closedAt: new Date('2026-12-05T20:00:00Z'), expected: 7000, declared: 7200 });
     await prisma.cashShift.create({
-      data: { tenantId: a.tenantId, cashRegisterId: a.cashRegisterId, openedById: a.profileId, openingCash: 0 },
+      data: { tenantId: a.tenantId, shiftNumber: await nextShiftNumber(prisma, a.tenantId), cashRegisterId: a.cashRegisterId, openedById: a.profileId, openingCash: 0 },
     });
 
     const agent = await loginOperator(app, a);

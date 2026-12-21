@@ -781,7 +781,7 @@ export default function PosPage() {
               <div>
                 <h2 className="text-base font-semibold">Orden actual</h2>
                 <p className="text-xs text-muted-foreground">
-                  {shift ? `${shift.cashRegisterName} · Turno #${shift.id}` : 'Sin turno abierto'}
+                  {shift ? `${shift.cashRegisterName} · Turno #${shift.shiftNumber}` : 'Sin turno abierto'}
                 </p>
               </div>
               {cart.length > 0 && (
@@ -881,7 +881,7 @@ export default function PosPage() {
         open={payOpen}
         onOpenChange={setPayOpen}
         title="Cobrar orden"
-        description={`${shift?.cashRegisterName ?? ''} · Turno #${shift?.id ?? ''} · ${totalQty} ítems`}
+        description={`${shift?.cashRegisterName ?? ''} · Turno #${shift?.shiftNumber ?? ''} · ${totalQty} ítems`}
         className="sm:max-w-lg"
       >
         <div className="space-y-4">

@@ -304,6 +304,8 @@ model Product {
 model CashShift {
   id             Int         @id @default(autoincrement())
   tenantId       Int         @map("tenant_id")
+  /// Correlative number of the shift within its tenant (what people see as "Turno #N"); `id` is global.
+  shiftNumber    Int         @map("shift_number")
   cashRegisterId Int         @map("cash_register_id")
   openedById     Int         @map("opened_by")
   closedById     Int?        @map("closed_by")
@@ -326,6 +328,7 @@ model CashShift {
   orders       Order[]
   orderSplits  OrderSplit[]
 
+  @@unique([tenantId, shiftNumber])
   @@index([tenantId, cashRegisterId, status])
   @@map("cash_shifts")
 }

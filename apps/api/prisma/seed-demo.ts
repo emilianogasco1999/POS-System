@@ -1,3 +1,4 @@
+import { nextShiftNumber } from '../src/application/cash-shift-number.js';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import bcrypt from 'bcryptjs';
@@ -191,6 +192,7 @@ async function seedTenant(
         const row = await tx.cashShift.create({
           data: {
             tenantId,
+            shiftNumber: await nextShiftNumber(tx, tenantId),
             cashRegisterId: registerIds.get(shift.registerName)!,
             openedById: profileIds.get(shift.openedBy)!,
             closedById: shift.closedBy && closed ? profileIds.get(shift.closedBy)! : null,

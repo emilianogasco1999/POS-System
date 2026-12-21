@@ -3,6 +3,8 @@ import { apiClient } from '@/core/api/api.client';
 
 export interface ShiftRow {
   id: number;
+  /** Per-tenant number shown as "Turno #N". */
+  shiftNumber: number;
   cashRegisterId: number;
   cashRegisterName: string;
   status: 'open' | 'closed';
@@ -49,6 +51,7 @@ export interface ShiftOrder {
 
 export interface ClosedShiftDetail {
   id: number;
+  shiftNumber: number;
   cashRegister: { id: number; name: string };
   status: 'open' | 'closed';
   openingCash: number;

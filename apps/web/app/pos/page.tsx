@@ -9,6 +9,7 @@ import {
   Ban,
   Banknote,
   CheckCircle2,
+  ClipboardList,
   CreditCard,
   HandPlatter,
   History,
@@ -23,6 +24,7 @@ import { toast } from 'sonner';
 import { PosShell } from '@/components/layout/pos-shell';
 import { fetchCajaTracking } from '@/components/kds/kds-api';
 import { CajaComandasDialog } from '@/components/pos/caja-comandas-dialog';
+import { OpenComandasDialog } from '@/components/pos/open-comandas-dialog';
 import { MpQrDialog, type MpQrPaidInfo } from '@/components/pos/mp-qr-dialog';
 import { PinOverrideDialog } from '@/components/pos/pin-override-dialog';
 import { ComandaItemActions } from '@/components/tables/deliver-item-button';
@@ -113,6 +115,10 @@ export default function PosPage() {
   const [submitting, setSubmitting] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<PrintableOrder | null>(null);
   const [lastCashReceived, setLastCashReceived] = useState<number | undefined>(undefined);
+  // Standard plan: comandas kept open until they are charged (Premium tracks tables and items instead).
+  const [openComandasOpen, setOpenComandasOpen] = useState(false);
+  const [openComandas, setOpenComandas] = useState<PrintableOrder[]>([]);
+  const [loadingComandas, setLoadingComandas] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
   const [recentOrders, setRecentOrders] = useState<PrintableOrder[]>([]);
   const [loadingRecent, setLoadingRecent] = useState(false);
@@ -386,6 +392,80 @@ export default function PosPage() {
     return () => clearInterval(timer);
   }, [isPremium, shiftId]);
 
+  const loadOpenComandas = useCallback(async () => {
+    setLoadingComandas(true);
+    try {
+      const res = await apiClient.get<{ data: PrintableOrder[] }>('/api/orders?status=open');
+      setOpenComandas(res.data.data);
+    } catch {
+      toast.error('No se pudieron cargar las comandas abiertas');
+    } finally {
+      setLoadingComandas(false);
+    }
+  }, []);
+
+  const loadOpenComandasRef = useRef(loadOpenComandas);
+  useEffect(() => {
+    loadOpenComandasRef.current = loadOpenComandas;
+  });
+  const hasShift = Boolean(shift);
+  useEffect(() => {
+    if (isPremium || !hasShift) return;
+    void loadOpenComandasRef.current();
+  }, [isPremium, hasShift]);
+
+  const handleSaveComanda = useCallback(async () => {
+    if (!shift || cart.length === 0 || submitting) return;
+    const name = customerName.trim();
+    if (!name) {
+      toast.error('Poné un nombre para la comanda, por ejemplo "Mesa 4"');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await apiClient.post<{ data: PrintableOrder }>('/api/orders', {
+        cashRegisterId: shift.cashRegisterId,
+        cashShiftId: shift.id,
+        deferPayment: true,
+        customerName: name,
+        items: cart.map((c) => ({
+          productId: c.productId,
+          quantity: c.quantity,
+          ...(c.note?.trim() ? { note: c.note.trim() } : {}),
+        })),
+      });
+      clearCart();
+      setCustomerName('');
+      toast.success(`Comanda guardada · ${name} · Ticket #${res.data.data.ticketNumber}`);
+      await loadOpenComandas();
+    } catch (err: unknown) {
+      toast.error(errorText(err, 'No se pudo guardar la comanda'));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [cart, clearCart, customerName, loadOpenComandas, shift, submitting]);
+
+  const addCartToComanda = useCallback(
+    async (order: PrintableOrder) => {
+      if (cart.length === 0) return;
+      try {
+        await apiClient.post(`/api/orders/${order.id}/items`, {
+          items: cart.map((c) => ({
+            productId: c.productId,
+            quantity: c.quantity,
+            ...(c.note?.trim() ? { note: c.note.trim() } : {}),
+          })),
+        });
+        clearCart();
+        toast.success(`Agregado a ${order.customerName ?? `ticket #${order.ticketNumber}`}`);
+        await loadOpenComandas();
+      } catch (err: unknown) {
+        toast.error(errorText(err, 'No se pudo agregar a la comanda'));
+      }
+    },
+    [cart, clearCart, loadOpenComandas],
+  );
+
   const submitVoidOrder = async (authorization?: PinAuthorizationInput) => {
     if (!voidTarget) return;
     setVoidSubmitting(true);
@@ -398,6 +478,7 @@ export default function PosPage() {
       setVoidTarget(null);
       setVoidReason('');
       await loadRecentOrders();
+      if (!isPremium) await loadOpenComandas();
     } catch (err: unknown) {
       const errData = (err as { response?: { status?: number; data?: { code?: string; error?: string } } })
         ?.response;
@@ -634,6 +715,26 @@ export default function PosPage() {
               ) : null}
             </Button>
           )}
+          {!isPremium && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setOpenComandasOpen(true);
+                void loadOpenComandas();
+              }}
+              className="gap-1.5"
+            >
+              <ClipboardList className="h-4 w-4" />
+              <span className="hidden sm:inline">Comandas</span>
+              {openComandas.length > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-secondary px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+                  {openComandas.length}
+                </span>
+              )}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -856,6 +957,18 @@ export default function PosPage() {
               Cobrar {formatARS(total)}
               <Kbd className="border-primary-foreground/30 bg-transparent text-primary-foreground/80">Ctrl+Enter</Kbd>
             </Button>
+            {!isPremium && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void handleSaveComanda()}
+                disabled={cart.length === 0 || !shift || submitting}
+                className="w-full gap-1.5"
+              >
+                <ClipboardList className="h-4 w-4" />
+                Guardar comanda
+              </Button>
+            )}
           </div>
         </aside>
       </div>
@@ -1011,6 +1124,22 @@ export default function PosPage() {
               </>
             )}
           </Button>
+          {!isPremium && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={submitting || !customerName.trim()}
+              onClick={async () => {
+                await handleSaveComanda();
+                setPayOpen(false);
+              }}
+              title={customerName.trim() ? undefined : 'Escribí un nombre arriba, por ejemplo "Mesa 4"'}
+              className="w-full gap-1.5"
+            >
+              <ClipboardList className="h-4 w-4" />
+              Guardar como comanda (cobrar después)
+            </Button>
+          )}
         </div>
       </ResponsiveDialog>
 
@@ -1188,6 +1317,28 @@ export default function PosPage() {
           )}
         </div>
       </ResponsiveDialog>
+
+      {!isPremium && (
+        <OpenComandasDialog
+          open={openComandasOpen}
+          onOpenChange={setOpenComandasOpen}
+          orders={openComandas}
+          loading={loadingComandas}
+          cartCount={cart.length}
+          onAddCart={addCartToComanda}
+          onCharged={(paid) => {
+            setOpenComandasOpen(false);
+            setLastCashReceived(undefined);
+            setCompletedOrder(paid);
+            toast.success(`Comanda cobrada · Ticket #${paid.ticketNumber}`);
+            void loadOpenComandas();
+          }}
+          onVoid={(order) => {
+            setOpenComandasOpen(false);
+            setVoidTarget(order);
+          }}
+        />
+      )}
 
       {/* Modal: Confirmar Anulación de Venta */}
       <ResponsiveDialog

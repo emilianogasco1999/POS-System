@@ -58,18 +58,27 @@ const orderInclude = {
  * /api/orders:
  *   get:
  *     tags: [Orders]
- *     summary: List recent orders with ticket items
+ *     summary: List recent orders with ticket items (?status=open lists the comandas waiting to be charged)
  *     responses:
  *       200:
  *         description: Orders list
  */
 ordersRouter.get('/', requirePermission('orders.create', 'orders.reprint', 'orders.void'), async (req, res) => {
+  // ?status=open lists the comandas waiting to be charged, oldest first, without the recent-sales cut.
+  const onlyOpen = req.query.status === 'open';
   const orders = await prisma.order.findMany({
     // Pending web orders live in the inbox, not in the POS sales list.
-    where: { tenantId: req.tenantId, NOT: { channel: 'web', status: 'pending' } },
+    where: {
+      tenantId: req.tenantId,
+      NOT: { channel: 'web', status: 'pending' },
+      // A QR sale waiting for its payment is also `open`, but it is not a comanda.
+      ...(onlyOpen
+        ? { status: 'open', channel: 'pos', tableId: null, accountName: null, paymentMethod: { not: 'mp_qr' } }
+        : {}),
+    },
     include: orderInclude,
-    orderBy: { createdAt: 'desc' },
-    take: 50,
+    orderBy: { createdAt: onlyOpen ? 'asc' : 'desc' },
+    take: onlyOpen ? 200 : 50,
   });
 
   res.json({ data: orders });
@@ -80,7 +89,7 @@ ordersRouter.get('/', requirePermission('orders.create', 'orders.reprint', 'orde
  * /api/orders:
  *   post:
  *     tags: [Orders]
- *     summary: Create a counter sale with a correlative ticket number (paid on the spot, or open when paymentMethod is mp_qr)
+ *     summary: Create a counter sale with a correlative ticket number (paid on the spot, or open when paymentMethod is mp_qr or deferPayment is true)
  *     requestBody:
  *       required: true
  *       content:
@@ -92,6 +101,8 @@ ordersRouter.get('/', requirePermission('orders.create', 'orders.reprint', 'orde
  *               cashRegisterId: { type: integer, example: 1 }
  *               cashShiftId: { type: integer, example: 1 }
  *               paymentMethod: { type: string, enum: [cash, transfer, card, qr, mp_qr], example: "cash" }
+ *               deferPayment: { type: boolean, description: "Keeps the sale open as a comanda charged later; customerName (e.g. Mesa 4) is then required", example: false }
+ *               customerName: { type: string, example: "Mesa 4" }
  *               items:
  *                 type: array
  *                 items:
@@ -110,11 +121,12 @@ ordersRouter.post(
   requireCajaAccess,
   validateRequest(createOrderSchema),
   async (req, res) => {
-  const { cashRegisterId, cashShiftId, paymentMethod, customerName, items } = req.body as {
+  const { cashRegisterId, cashShiftId, paymentMethod, customerName, deferPayment, items } = req.body as {
     cashRegisterId: number;
     cashShiftId: number;
     paymentMethod: PaymentMethod;
     customerName?: string | null;
+    deferPayment: boolean;
     items: Array<{ productId: number; quantity: number; note?: string | null }>;
   };
   const normalizedCustomerName = customerName?.trim() ? customerName.trim() : null;
@@ -143,8 +155,8 @@ ordersRouter.post(
         paymentMethod,
         customerName: normalizedCustomerName,
         totalAmount,
-        // A Mercado Pago QR sale is only paid once the buyer's payment is approved.
-        status: paymentMethod === 'mp_qr' ? 'open' : 'paid',
+        // A Mercado Pago QR sale is only paid once the buyer's payment is approved; a comanda, once charged.
+        status: paymentMethod === 'mp_qr' || deferPayment ? 'open' : 'paid',
         items: { create: orderItemsData },
       },
       include: orderInclude,

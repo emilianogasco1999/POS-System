@@ -9,6 +9,7 @@ import {
   Minus,
   MoveRight,
   Plus,
+  Printer,
   QrCode,
   Search,
   Send,
@@ -37,6 +38,9 @@ import { MoveItemsDialog } from "./move-items-dialog"
 import { PrepBadge, PrepOperatorNote } from "./prep-badge"
 import { useRealtimeRefresh } from "@/core/realtime/realtime-bus"
 import { SplitBillDialog } from "./split-bill-dialog"
+import { PaperWidthToggle, ReceiptDialog, ReceiptPrinter } from "./receipt-print"
+import { accountReceipt, partReceipt, type ReceiptJob } from "./table-receipts"
+import { usePaperWidth } from "@/core/print/paper-width"
 import {
   addItems,
   assignRegister,
@@ -44,6 +48,7 @@ import {
   fetchTableOrder,
   minutesSince,
   openTable,
+  recordPreAccountPrint,
   removeDraftItem,
   sendOrder,
   updateDraftQuantity,
@@ -121,6 +126,12 @@ export function TableOrderPanel({
   const [moveOpen, setMoveOpen] = useState(false)
   const [splitOpen, setSplitOpen] = useState(false)
   const [voidOpen, setVoidOpen] = useState(false)
+  // Ticket being sent to the printer, and the ticket offered right after a charge.
+  const [printJob, setPrintJob] = useState<ReceiptJob | null>(null)
+  const [receiptJob, setReceiptJob] = useState<ReceiptJob | null>(null)
+  // The panel closes when the post-charge ticket is dismissed, not before: the cashier may want to print it.
+  const closeAfterReceipt = useRef(false)
+  const paperWidthMm = usePaperWidth((s) => s.paperWidthMm)
   const [voidReason, setVoidReason] = useState("")
   const [pinOverrideOpen, setPinOverrideOpen] = useState(false)
   const [leaveOpen, setLeaveOpen] = useState(false)
@@ -312,12 +323,54 @@ export function TableOrderPanel({
     }
   }
 
-  const finishCharged = async () => {
+  const finishCharged = async (paidWith: ManualChargeMethod | "mp_qr", received?: number) => {
     toast.success("Cuenta cobrada")
     setChargeOpen(false)
     setMpOpen(false)
     onChanged()
+    if (order) {
+      closeAfterReceipt.current = true
+      setReceiptJob(
+        accountReceipt(order, {
+          kind: "receipt",
+          method: paidWith,
+          cashReceived: received,
+          cashierName: profile?.name,
+        })
+      )
+      return
+    }
     onClose()
+  }
+
+  /** Logs the print (audit) and only then sends the pre-account to the printer. */
+  const printPreAccount = async (partNumber?: number) => {
+    if (!order || busy) return
+    const job =
+      partNumber === undefined
+        ? accountReceipt(order, { kind: "pre_account", cashierName: profile?.name })
+        : partReceipt(order, partNumber, { kind: "pre_account", cashierName: profile?.name })
+    if (!job) return
+    setBusy(true)
+    try {
+      await recordPreAccountPrint(order.id, {
+        paperWidthMm,
+        ...(partNumber !== undefined ? { partNumber } : {}),
+      })
+      setPrintJob(job)
+    } catch (err) {
+      toast.error(errorText(err, "No se pudo registrar la impresión"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const dismissReceipt = () => {
+    setReceiptJob(null)
+    if (closeAfterReceipt.current) {
+      closeAfterReceipt.current = false
+      onClose()
+    }
   }
 
   const confirmCharge = async () => {
@@ -341,7 +394,7 @@ export function TableOrderPanel({
         paymentMethod: method,
         ...(method === "cash" ? { cashReceived: received } : {}),
       })
-      await finishCharged()
+      await finishCharged(method, method === "cash" ? received : undefined)
     } catch (err) {
       toast.error(errorText(err, "No se pudo cobrar la cuenta"))
       await load()
@@ -514,6 +567,19 @@ export function TableOrderPanel({
                 Los ítems sin enviar no llegan a la cocina ni a la barra hasta que
                 confirmes el pedido. No se puede cobrar con ítems sin enviar.
               </p>
+            )}
+            {isOpen && !hasSplit && total > 0 && !hasDrafts && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => void printPreAccount()}
+                  disabled={busy}
+                  className="gap-1.5"
+                >
+                  <Printer className="h-4 w-4" aria-hidden /> Imprimir pre-cuenta
+                </Button>
+                <PaperWidthToggle />
+              </div>
             )}
             <div className="flex flex-wrap gap-2">
               {isOpen &&
@@ -801,16 +867,38 @@ export function TableOrderPanel({
           open={splitOpen}
           canCharge={canCharge}
           onClose={() => setSplitOpen(false)}
+          onPrintPart={(partNumber) => void printPreAccount(partNumber)}
+          onPartCharged={({ partNumber, method: paidWith, cashReceived: received, updated }) => {
+            // The ticket is built from the order as it was before the charge flipped the part to paid.
+            const job = partReceipt(order, partNumber, {
+              kind: "receipt",
+              method: paidWith,
+              cashReceived: received,
+              cashierName: profile?.name,
+            })
+            if (job) {
+              closeAfterReceipt.current = updated.status === "paid"
+              setReceiptJob(job)
+            }
+          }}
           onOrderChange={(updated) => {
             setOrder(updated)
             onChanged()
             if (updated.status === "paid") {
               setSplitOpen(false)
-              onClose()
+              if (!receiptJob && !closeAfterReceipt.current) onClose()
             }
           }}
         />
       )}
+
+      <ReceiptPrinter job={printJob} onDone={() => setPrintJob(null)} />
+      <ReceiptDialog
+        job={receiptJob}
+        title={receiptJob?.part ? `${receiptJob.part.label} cobrada` : "Cuenta cobrada"}
+        onPrint={() => receiptJob && setPrintJob(receiptJob)}
+        onClose={dismissReceipt}
+      />
 
       {mpOpen && order && (
         <MpQrDialog
@@ -819,7 +907,7 @@ export function TableOrderPanel({
           amount={total}
           payment={null}
           onPaymentChange={() => undefined}
-          onPaid={() => void finishCharged()}
+          onPaid={() => void finishCharged("mp_qr")}
           onClose={() => {
             setMpOpen(false)
             void load()

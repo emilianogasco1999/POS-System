@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Minus, Plus, Share2, Users, X } from 'lucide-react';
+import { Minus, Plus, Printer, Share2, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { SplitPersonInput } from '@tano/shared';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { apiClient } from '@/core/api/api.client';
 import { errorText, type ManualChargeMethod } from '@/core/api/payments';
 import { formatARS } from '@/core/store/pos.store';
 import { cn } from '@/lib/utils';
+import { PaperWidthToggle } from './receipt-print';
 import {
   chargeSplitPart,
   splitOrder,
@@ -53,7 +54,7 @@ function subFrac(a: Fraction, b: Fraction): Fraction {
   return normFrac(a.num * b.den - b.num * a.den, a.den * b.den);
 }
 
-function formatFrac(num: number, den: number): string {
+export function formatFrac(num: number, den: number): string {
   if (den <= 1) return `${num}x`;
   return `${num}/${den}`;
 }
@@ -92,10 +93,27 @@ interface SplitBillDialogProps {
   onClose: () => void;
   /** The order changed: use the returned one. `paid` means the last part was charged. */
   onOrderChange: (order: TableOrder) => void;
+  /** Print the pre-account of one part (the parent records and prints it). */
+  onPrintPart?: (partNumber: number) => void;
+  /** A part was charged: the parent shows its ticket. Called before `onOrderChange`. */
+  onPartCharged?: (info: {
+    partNumber: number;
+    method: ManualChargeMethod;
+    cashReceived?: number;
+    updated: TableOrder;
+  }) => void;
 }
 
 /** Split the bill in equal parts or by person (assigning specific items or shared fractions), then charge each part. */
-export function SplitBillDialog({ order, open, canCharge, onClose, onOrderChange }: SplitBillDialogProps) {
+export function SplitBillDialog({
+  order,
+  open,
+  canCharge,
+  onClose,
+  onOrderChange,
+  onPrintPart,
+  onPartCharged,
+}: SplitBillDialogProps) {
   const total = Number(order.totalAmount);
   const [mode, setMode] = useState<SplitMode>('equal');
   const [parts, setParts] = useState('2');
@@ -341,6 +359,12 @@ export function SplitBillDialog({ order, open, canCharge, onClose, onOrderChange
       });
       setChargingPart(null);
       toast.success(updated.status === 'paid' ? 'Cuenta cobrada' : `${label} cobrada`);
+      onPartCharged?.({
+        partNumber,
+        method,
+        ...(method === 'cash' && cashReceived.trim() !== '' ? { cashReceived: received } : {}),
+        updated,
+      });
       onOrderChange(updated);
     } catch (err) {
       toast.error(errorText(err, 'No se pudo cobrar la parte'));
@@ -734,6 +758,7 @@ export function SplitBillDialog({ order, open, canCharge, onClose, onOrderChange
           </>
         ) : (
           <>
+            {onPrintPart && <PaperWidthToggle className="justify-end" />}
             <ul className="max-h-80 space-y-2 overflow-y-auto" aria-label="Partes de la cuenta">
               {order.splits.map((part) => {
                 const amount = Number(part.amount);
@@ -749,16 +774,29 @@ export function SplitBillDialog({ order, open, canCharge, onClose, onOrderChange
                           Cobrada · {part.paymentMethod ? (METHOD_LABEL[part.paymentMethod] ?? part.paymentMethod) : ''}
                         </span>
                       ) : (
-                        canCharge && (
-                          <Button
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => void startCharge(part.partNumber)}
-                            aria-label={`Cobrar ${partLabel}`}
-                          >
-                            Cobrar
-                          </Button>
-                        )
+                        <div className="flex items-center gap-1.5">
+                          {onPrintPart && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => onPrintPart(part.partNumber)}
+                              aria-label={`Imprimir pre-cuenta de ${partLabel}`}
+                            >
+                              <Printer className="size-3.5" aria-hidden /> Pre-cuenta
+                            </Button>
+                          )}
+                          {canCharge && (
+                            <Button
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => void startCharge(part.partNumber)}
+                              aria-label={`Cobrar ${partLabel}`}
+                            >
+                              Cobrar
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
                     {part.items && part.items.length > 0 && (

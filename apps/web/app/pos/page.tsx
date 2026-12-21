@@ -52,6 +52,7 @@ import {
   ThermalReceipt,
   type PrintableOrder,
 } from '@/features/orders/presentation/components/thermal-receipt';
+import { PaperWidthToggle } from '@/components/tables/receipt-print';
 import { cn } from '@/lib/utils';
 
 interface ProductOption {
@@ -1048,6 +1049,7 @@ export default function PosPage() {
             <ThermalReceipt order={completedOrder} cashReceived={lastCashReceived} />
           </div>
         )}
+        <PaperWidthToggle className="justify-center" />
 
         <div className="grid grid-cols-2 gap-2.5 pt-3">
           <Button

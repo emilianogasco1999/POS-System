@@ -211,13 +211,20 @@
   }
 
   #thermal-receipt-print {
-    width: 80mm !important;
-    max-width: 80mm !important;
-    margin: 0 !important;
-    padding: 4mm !important;
+    /* The receipt sizes itself in mm (58 or 80 paper); only the screen chrome is removed here. */
+    margin: 0 auto !important;
+    padding: 3mm 0 !important;
     border: none !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
     background: #ffffff !important;
     color: #000000 !important;
+  }
+
+  /* Thermal heads print pure black: greys and tinted boxes come out washed out or not at all. */
+  #thermal-receipt-print * {
+    color: #000000 !important;
+    background: transparent !important;
+    border-color: #000000 !important;
   }
 }

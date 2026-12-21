@@ -38,7 +38,11 @@ import { MoveItemsDialog } from "./move-items-dialog"
 import { PrepBadge, PrepOperatorNote } from "./prep-badge"
 import { useRealtimeRefresh } from "@/core/realtime/realtime-bus"
 import { SplitBillDialog } from "./split-bill-dialog"
-import { PaperWidthToggle, ReceiptDialog, ReceiptPrinter } from "./receipt-print"
+import {
+  PaperWidthToggle,
+  ReceiptDialog,
+  ReceiptPrinter,
+} from "./receipt-print"
 import { accountReceipt, partReceipt, type ReceiptJob } from "./table-receipts"
 import { usePaperWidth } from "@/core/print/paper-width"
 import {
@@ -323,7 +327,10 @@ export function TableOrderPanel({
     }
   }
 
-  const finishCharged = async (paidWith: ManualChargeMethod | "mp_qr", received?: number) => {
+  const finishCharged = async (
+    paidWith: ManualChargeMethod | "mp_qr",
+    received?: number
+  ) => {
     toast.success("Cuenta cobrada")
     setChargeOpen(false)
     setMpOpen(false)
@@ -348,8 +355,14 @@ export function TableOrderPanel({
     if (!order || busy) return
     const job =
       partNumber === undefined
-        ? accountReceipt(order, { kind: "pre_account", cashierName: profile?.name })
-        : partReceipt(order, partNumber, { kind: "pre_account", cashierName: profile?.name })
+        ? accountReceipt(order, {
+            kind: "pre_account",
+            cashierName: profile?.name,
+          })
+        : partReceipt(order, partNumber, {
+            kind: "pre_account",
+            cashierName: profile?.name,
+          })
     if (!job) return
     setBusy(true)
     try {
@@ -470,7 +483,7 @@ export function TableOrderPanel({
                 Todavía no hay consumos.
               </p>
             )}
-            <ul className="max-h-72 space-y-2 overflow-y-auto">
+            <ul className="max-h-72 space-y-2 overflow-y-auto pr-2">
               {order?.items.map((item) => (
                 <li
                   key={item.id}
@@ -564,8 +577,9 @@ export function TableOrderPanel({
             )}
             {hasDrafts && (
               <p className="text-xs text-muted-foreground">
-                Los ítems sin enviar no llegan a la cocina ni a la barra hasta que
-                confirmes el pedido. No se puede cobrar con ítems sin enviar.
+                Los ítems sin enviar no llegan a la cocina ni a la barra hasta
+                que confirmes el pedido. No se puede cobrar con ítems sin
+                enviar.
               </p>
             )}
             {isOpen && !hasSplit && total > 0 && !hasDrafts && (
@@ -681,7 +695,7 @@ export function TableOrderPanel({
                   ))}
                 </div>
               )}
-              <ul className="grid max-h-64 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
+              <ul className="grid max-h-64 grid-cols-1 gap-1.5 overflow-y-auto pr-2 sm:grid-cols-2">
                 {visibleProducts.map((p) => (
                   <li key={p.id}>
                     <button
@@ -868,7 +882,12 @@ export function TableOrderPanel({
           canCharge={canCharge}
           onClose={() => setSplitOpen(false)}
           onPrintPart={(partNumber) => void printPreAccount(partNumber)}
-          onPartCharged={({ partNumber, method: paidWith, cashReceived: received, updated }) => {
+          onPartCharged={({
+            partNumber,
+            method: paidWith,
+            cashReceived: received,
+            updated,
+          }) => {
             // The ticket is built from the order as it was before the charge flipped the part to paid.
             const job = partReceipt(order, partNumber, {
               kind: "receipt",
@@ -895,7 +914,11 @@ export function TableOrderPanel({
       <ReceiptPrinter job={printJob} onDone={() => setPrintJob(null)} />
       <ReceiptDialog
         job={receiptJob}
-        title={receiptJob?.part ? `${receiptJob.part.label} cobrada` : "Cuenta cobrada"}
+        title={
+          receiptJob?.part
+            ? `${receiptJob.part.label} cobrada`
+            : "Cuenta cobrada"
+        }
         onPrint={() => receiptJob && setPrintJob(receiptJob)}
         onClose={dismissReceipt}
       />

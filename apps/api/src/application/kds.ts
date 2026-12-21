@@ -149,24 +149,30 @@ async function notifyCajaReadyIfNonTable(
   itemIds: number[],
 ): Promise<void> {
   if (count <= 0 || itemIds.length === 0) return;
-  const order = await prisma.order.findFirst({
-    where: { id: orderId, tenantId },
-    select: orderLabelSelect,
-  });
-  if (!order || order.tableId !== null || order.accountName !== null) return;
-  publishHint({
-    tenantId,
-    type: 'caja-items-ready',
-    audience: CAJA_AUDIENCE,
-    data: {
-      orderId: order.id,
-      ticketNumber: order.ticketNumber,
-      channel: order.channel,
-      label: orderLabel(order),
-      count,
-      itemsKey: [...itemIds].sort((a, b) => a - b).join('-'),
-    },
-  });
+  // Best effort: the item is already ready, so a failed lookup must not turn the kitchen's tap into a 500
+  // (a retry would then hit 409 ITEM_NOT_PENDING).
+  try {
+    const order = await prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: orderLabelSelect,
+    });
+    if (!order || order.tableId !== null || order.accountName !== null) return;
+    publishHint({
+      tenantId,
+      type: 'caja-items-ready',
+      audience: CAJA_AUDIENCE,
+      data: {
+        orderId: order.id,
+        ticketNumber: order.ticketNumber,
+        channel: order.channel,
+        label: orderLabel(order),
+        count,
+        itemsKey: [...itemIds].sort((a, b) => a - b).join('-'),
+      },
+    });
+  } catch (err) {
+    console.error('[kds] could not announce ready items to Caja:', err);
+  }
 }
 
 /** Conditional pending -> ready: only one of two concurrent taps wins, the other gets 409. */
@@ -201,7 +207,7 @@ export async function markOrderStationReady(tenantId: number, orderId: number, s
 /** Conditional ready -> picked_up, recording which operator took the item from kitchen/bar. */
 export async function markItemPickedUp(tenantId: number, itemId: number, profileId: number | null): Promise<void> {
   const { count } = await prisma.orderItem.updateMany({
-    where: { id: itemId, tenantId, prepStatus: 'ready' },
+    where: { id: itemId, tenantId, prepStatus: 'ready', order: preparableOrder },
     data: { prepStatus: 'picked_up', pickedUpAt: new Date(), pickedUpById: profileId },
   });
   if (count === 0) throw new AppError(409, 'El ítem no está listo para retirar', 'ITEM_NOT_READY');
@@ -216,13 +222,13 @@ export async function markItemDelivered(tenantId: number, itemId: number, profil
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     const fromPicked = await tx.orderItem.updateMany({
-      where: { id: itemId, tenantId, prepStatus: 'picked_up' },
+      where: { id: itemId, tenantId, prepStatus: 'picked_up', order: preparableOrder },
       data: { prepStatus: 'delivered', deliveredAt: now, deliveredById: profileId },
     });
     if (fromPicked.count > 0) return;
 
     const fromReady = await tx.orderItem.updateMany({
-      where: { id: itemId, tenantId, prepStatus: 'ready' },
+      where: { id: itemId, tenantId, prepStatus: 'ready', order: preparableOrder },
       data: {
         prepStatus: 'delivered',
         pickedUpAt: now,
@@ -242,7 +248,7 @@ export async function markOrderPickedUp(tenantId: number, orderId: number, profi
   const order = await prisma.order.findFirst({ where: { id: orderId, tenantId }, select: { id: true } });
   if (!order) throw new AppError(404, 'Order not found');
   const { count } = await prisma.orderItem.updateMany({
-    where: { tenantId, orderId, prepStatus: 'ready' },
+    where: { tenantId, orderId, prepStatus: 'ready', order: preparableOrder },
     data: { prepStatus: 'picked_up', pickedUpAt: new Date(), pickedUpById: profileId },
   });
   if (count === 0) throw new AppError(409, 'No hay ítems listos para retirar en este pedido', 'ITEM_NOT_READY');
@@ -256,11 +262,11 @@ export async function markOrderDelivered(tenantId: number, orderId: number, prof
   const now = new Date();
   const count = await prisma.$transaction(async (tx) => {
     const picked = await tx.orderItem.updateMany({
-      where: { tenantId, orderId, prepStatus: 'picked_up' },
+      where: { tenantId, orderId, prepStatus: 'picked_up', order: preparableOrder },
       data: { prepStatus: 'delivered', deliveredAt: now, deliveredById: profileId },
     });
     const ready = await tx.orderItem.updateMany({
-      where: { tenantId, orderId, prepStatus: 'ready' },
+      where: { tenantId, orderId, prepStatus: 'ready', order: preparableOrder },
       data: {
         prepStatus: 'delivered',
         pickedUpAt: now,
@@ -294,29 +300,37 @@ export async function getCajaTrackingBoard(
     ? { OR: [{ cashShiftId: opts.cashShiftId }, activeItemsFilter] }
     : { createdAt: { gte: since } };
 
-  const rows = await prisma.order.findMany({
-    where: {
-      tenantId,
-      tableId: null,
-      accountName: null,
-      ...preparableOrder,
-      ...scopeFilter,
-    },
-    include: {
-      cashRegister: { select: { name: true } },
-      createdBy: { select: { id: true, name: true } },
-      table: { select: { name: true } },
-      items: {
-        orderBy: { id: 'asc' },
-        include: {
-          pickedUpBy: { select: { id: true, name: true } },
-          deliveredBy: { select: { id: true, name: true } },
-        },
+  const include = {
+    cashRegister: { select: { name: true } },
+    createdBy: { select: { id: true, name: true } },
+    table: { select: { name: true } },
+    items: {
+      orderBy: { id: 'asc' },
+      include: {
+        pickedUpBy: { select: { id: true, name: true } },
+        deliveredBy: { select: { id: true, name: true } },
       },
     },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  } satisfies Prisma.OrderInclude;
+  const base: Prisma.OrderWhereInput = { tenantId, tableId: null, accountName: null, ...preparableOrder };
+  const newestFirst = [{ createdAt: 'desc' }, { id: 'desc' }] satisfies Prisma.OrderOrderByWithRelationInput[];
+
+  // Undelivered orders are what the counters and the "Activas" tab exist for: they are never cut by the cap,
+  // however busy the shift was. Only the already-delivered history is limited.
+  const activeRows = await prisma.order.findMany({
+    where: { ...base, ...activeItemsFilter },
+    include,
+    orderBy: newestFirst,
+  });
+  const historyRows = await prisma.order.findMany({
+    where: { AND: [base, scopeFilter, { id: { notIn: activeRows.map((o) => o.id) } }] },
+    include,
+    orderBy: newestFirst,
     take: TRACKING_ORDERS_LIMIT,
   });
+  const rows = [...activeRows, ...historyRows].sort(
+    (x, y) => y.createdAt.getTime() - x.createdAt.getTime() || y.id - x.id,
+  );
 
   let readyItemsCount = 0;
   let activeOrdersCount = 0;

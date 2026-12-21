@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/infrastructure/database/prisma.client.js';
 import {
@@ -286,5 +286,68 @@ describe('POW-250: real-time SSE caja-items-ready notifications', () => {
     });
     await mozoStream.read((t) => t.includes('event: items-ready'));
     await cajaStream2.expectNo('caja-items-ready');
+  });
+
+  describe('review fixes', () => {
+    async function counterSale(cashier: Awaited<ReturnType<typeof loginAs>>['agent'], shiftId: number, quantity = 1) {
+      const sale = await cashier.post('/api/orders').send({
+        cashRegisterId: a.cashRegisterId,
+        cashShiftId: shiftId,
+        paymentMethod: 'cash',
+        items: [{ productId: burgerId, quantity }],
+      });
+      expect(sale.status).toBe(201);
+      return { orderId: sale.body.data.id as number, itemId: sale.body.data.items[0].id as number };
+    }
+
+    it('does not pick up or deliver the ready items of a cancelled order', async () => {
+      const { agent: cashier } = await loginAs('Cajero', 'Sofi');
+      const { agent: cook } = await loginAs('Cocina', 'Rami');
+      const admin = await loginOperator(app, a);
+      const shiftId = await openShiftFor(a);
+      const { orderId, itemId } = await counterSale(cashier, shiftId);
+      expect((await cook.post(`/api/kds/items/${itemId}/ready`)).status).toBe(204);
+      expect((await admin.post(`/api/orders/${orderId}/void`).send({ reason: 'error' })).status).toBe(200);
+
+      expect((await cashier.post(`/api/kds/items/${itemId}/pickup`)).status).toBe(409);
+      expect((await cashier.post(`/api/kds/items/${itemId}/delivered`)).status).toBe(409);
+      expect((await cashier.post(`/api/kds/orders/${orderId}/pickup`)).status).toBe(409);
+      expect((await cashier.post(`/api/kds/orders/${orderId}/delivered`)).status).toBe(409);
+      const item = await prisma.orderItem.findUniqueOrThrow({ where: { id: itemId } });
+      expect(item).toMatchObject({ prepStatus: 'ready', pickedUpById: null, deliveredById: null });
+    });
+
+    it('keeps an older undelivered order in tracking even when the shift has more than 100 newer orders', async () => {
+      const { agent: cashier } = await loginAs('Cajero', 'Sofi');
+      const { agent: cook } = await loginAs('Cocina', 'Rami');
+      const shiftId = await openShiftFor(a);
+      const oldest = await counterSale(cashier, shiftId);
+      for (let i = 0; i < 100; i++) await counterSale(cashier, shiftId);
+      expect((await cook.post(`/api/kds/items/${oldest.itemId}/ready`)).status).toBe(204);
+      await prisma.order.update({ where: { id: oldest.orderId }, data: { createdAt: new Date(Date.now() - 3 * 3600_000) } });
+
+      const tracking = await cashier.get(`/api/kds/tracking?cashShiftId=${shiftId}`);
+      const ids = (tracking.body.data.orders as { id: number }[]).map((o) => o.id);
+      expect(ids).toContain(oldest.orderId);
+      expect(tracking.body.data.readyItemsCount).toBe(1);
+      expect(tracking.body.data.activeOrdersCount).toBe(101);
+    }, 60_000);
+
+    it('still answers 204 when the Caja hint lookup fails after the item is ready', async () => {
+      const { agent: cashier } = await loginAs('Cajero', 'Sofi');
+      const { agent: cook } = await loginAs('Cocina', 'Rami');
+      const shiftId = await openShiftFor(a);
+      const { itemId } = await counterSale(cashier, shiftId);
+      const spy = vi.spyOn(prisma.order, 'findFirst').mockRejectedValueOnce(new Error('db hiccup'));
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        expect((await cook.post(`/api/kds/items/${itemId}/ready`)).status).toBe(204);
+      } finally {
+        spy.mockRestore();
+        errors.mockRestore();
+      }
+      const item = await prisma.orderItem.findUniqueOrThrow({ where: { id: itemId } });
+      expect(item.prepStatus).toBe('ready');
+    });
   });
 });

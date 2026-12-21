@@ -1326,9 +1326,9 @@ export default function PosPage() {
           loading={loadingComandas}
           cartCount={cart.length}
           onAddCart={addCartToComanda}
-          onCharged={(paid) => {
+          onCharged={(paid, cashReceived) => {
             setOpenComandasOpen(false);
-            setLastCashReceived(undefined);
+            setLastCashReceived(cashReceived);
             setCompletedOrder(paid);
             toast.success(`Comanda cobrada · Ticket #${paid.ticketNumber}`);
             void loadOpenComandas();

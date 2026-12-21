@@ -127,6 +127,10 @@ describe('S2.1 move items between tables', () => {
     expect(rest.body.data.target.items).toHaveLength(2);
     const map = await agent.get('/api/tables');
     expect(map.body.data.accounts).toEqual([]);
+    // The web panel reloads the order it shows after every `tables-changed` hint and relies on this 404 to
+    // tell that the order is gone (it closes instead of reporting an error).
+    const gone = await agent.get(`/api/tables/orders/${accountId}`);
+    expect(gone.status).toBe(404);
   });
 
   it('validates the request: quantity, foreign items, same target, both targets', async () => {

@@ -19,6 +19,11 @@ export function errorCode(err: unknown): string | undefined {
   return (err as { response?: { data?: { code?: string } } })?.response?.data?.code;
 }
 
+/** True when the API answered 404: the resource is gone (e.g. an order emptied by a move, or voided). */
+export function isNotFound(err: unknown): boolean {
+  return (err as { response?: { status?: number } })?.response?.status === 404;
+}
+
 export function errorText(err: unknown, fallback: string): string {
   return (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? fallback;
 }

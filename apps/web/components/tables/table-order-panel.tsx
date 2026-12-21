@@ -27,6 +27,7 @@ import { ResponsiveDialog } from "@/components/ui/responsive-dialog"
 import { apiClient } from "@/core/api/api.client"
 import {
   errorText,
+  isNotFound,
   fetchMpEnabled,
   type ManualChargeMethod,
 } from "@/core/api/payments"
@@ -145,9 +146,16 @@ export function TableOrderPanel({
     try {
       setOrder(await fetchTableOrder(activeId))
     } catch (err) {
+      // The order no longer exists (every item was moved out, or it was voided elsewhere): this is not an
+      // error, just close the panel and refresh the map. Realtime hints can arrive right after our own write.
+      if (isNotFound(err)) {
+        onChanged()
+        onClose()
+        return
+      }
       toast.error(errorText(err, "No se pudo cargar la cuenta"))
     }
-  }, [activeId])
+  }, [activeId, onChanged, onClose])
 
   const loadRef = useRef(load)
   useEffect(() => {

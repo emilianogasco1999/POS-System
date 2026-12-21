@@ -31,10 +31,11 @@ import {
 } from "@/core/api/payments"
 import { formatARS, hasPermission, usePosStore } from "@/core/store/pos.store"
 import { cn } from "@/lib/utils"
-import { DeliverItemButton } from "./deliver-item-button"
+import { ComandaItemActions } from "./deliver-item-button"
 import { refreshWaiterAlerts } from "@/core/store/waiter-alerts.store"
 import { MoveItemsDialog } from "./move-items-dialog"
-import { PrepBadge } from "./prep-badge"
+import { PrepBadge, PrepOperatorNote } from "./prep-badge"
+import { useRealtimeRefresh } from "@/core/realtime/realtime-bus"
 import { SplitBillDialog } from "./split-bill-dialog"
 import {
   addItems,
@@ -136,6 +137,10 @@ export function TableOrderPanel({
   const loadRef = useRef(load)
   useEffect(() => {
     loadRef.current = load
+  })
+
+  useRealtimeRefresh(["tables-changed", "items-ready", "kds-changed"], () => {
+    if (activeId !== null) void loadRef.current()
   })
 
   // The parent remounts the panel per order (key), so state starts fresh for each one.
@@ -431,8 +436,14 @@ export function TableOrderPanel({
                       “{item.note}”
                     </p>
                   )}
-                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <PrepBadge status={item.prepStatus} />
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <PrepBadge status={item.prepStatus} />
+                      <PrepOperatorNote
+                        pickedUpBy={item.pickedUpBy}
+                        deliveredBy={item.deliveredBy}
+                      />
+                    </div>
                     {item.prepStatus === "draft" && canAdd && (
                       <div className="flex items-center gap-1">
                         <Button
@@ -468,12 +479,15 @@ export function TableOrderPanel({
                         </Button>
                       </div>
                     )}
-                    {item.prepStatus === "ready" && (
-                      <DeliverItemButton
+                    {(item.prepStatus === "ready" ||
+                      item.prepStatus === "picked_up") && (
+                      <ComandaItemActions
                         itemId={item.id}
+                        status={item.prepStatus}
                         onDone={() => {
                           void load()
                           void refreshWaiterAlerts()
+                          onChanged()
                         }}
                       />
                     )}

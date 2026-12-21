@@ -6,6 +6,8 @@ import { useEffect, useRef } from 'react';
 export type RealtimeType =
   | 'web-order'
   | 'items-ready'
+  | 'caja-items-ready'
+  | 'caja-orders-changed'
   | 'kds-changed'
   | 'tables-changed'
   | 'payment-confirmed'
@@ -18,6 +20,8 @@ export type RealtimeType =
 export const SERVER_EVENT_TYPES: readonly RealtimeType[] = [
   'web-order',
   'items-ready',
+  'caja-items-ready',
+  'caja-orders-changed',
   'kds-changed',
   'tables-changed',
   'payment-confirmed',

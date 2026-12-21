@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Ban, Bell, Inbox, Lock, QrCode } from 'lucide-react';
+import { Ban, Bell, HandPlatter, Inbox, Lock, QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { selectUnreadCount, useNotificationsStore, type AppNotification } from '@/core/store/notifications.store';
 import { cn } from '@/lib/utils';
 
-const KIND_ICON = { web_order: Inbox, payment: QrCode, void: Ban, shift: Lock } as const;
+const KIND_ICON = { web_order: Inbox, ready: HandPlatter, payment: QrCode, void: Ban, shift: Lock } as const;
 
 function KindIcon({ kind }: { kind: AppNotification['kind'] }) {
   const Icon = KIND_ICON[kind];

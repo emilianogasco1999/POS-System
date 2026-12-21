@@ -12,7 +12,8 @@ import {
   type ShiftOrders,
   type ShiftRow,
 } from "@/core/api/cash-shifts"
-import { formatARS } from "@/core/store/pos.store"
+import { formatARS, usePosStore } from "@/core/store/pos.store"
+import { PrepBadge, PrepOperatorNote } from "@/components/tables/prep-badge"
 import { DifferenceBadge } from "./difference-badge"
 import { METHOD_LABELS, SalesByMethodGrid } from "./sales-by-method"
 
@@ -63,14 +64,22 @@ function formatTime(iso: string): string {
 }
 
 /** One sale of the shift: who and where, what was sold, how it was paid and its state. */
-function ShiftOrderRow({ order }: { order: ShiftOrder }) {
+function ShiftOrderRow({
+  order,
+  showPrep,
+}: {
+  order: ShiftOrder
+  showPrep: boolean
+}) {
   const cancelled = order.status === "cancelled"
   const place =
     order.origin === "table"
       ? [order.tableName, order.tableArea].filter(Boolean).join(" · ")
       : order.origin === "account"
         ? order.accountName
-        : null
+        : order.customerName
+          ? `${ORDER_ORIGIN_LABELS[order.origin]} · ${order.customerName}`
+          : null
   const method =
     order.splits.length > 0
       ? `Dividida: ${
@@ -102,9 +111,31 @@ function ShiftOrderRow({ order }: { order: ShiftOrder }) {
           {formatARS(order.totalAmount)}
         </span>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {order.items.map((i) => `${i.quantity} × ${i.productName}`).join(", ")}
-      </p>
+      {showPrep && !cancelled ? (
+        <ul className="space-y-1 pt-0.5 text-xs">
+          {order.items.map((i) => (
+            <li
+              key={i.id}
+              className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground"
+            >
+              <span>
+                {i.quantity} × {i.productName}
+              </span>
+              <span className="flex flex-wrap items-center gap-2">
+                <PrepOperatorNote
+                  pickedUpBy={i.pickedUpBy}
+                  deliveredBy={i.deliveredBy}
+                />
+                {i.prepStatus && <PrepBadge status={i.prepStatus} />}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {order.items.map((i) => `${i.quantity} × ${i.productName}`).join(", ")}
+        </p>
+      )}
       <p className="text-xs">
         <span
           className={
@@ -119,12 +150,12 @@ function ShiftOrderRow({ order }: { order: ShiftOrder }) {
   )
 }
 
-export function ShiftDetailDialog({
+function ShiftDetailBody({
   shift,
-  onClose,
+  isPremium,
 }: {
-  shift: ShiftRow | null
-  onClose: () => void
+  shift: ShiftRow
+  isPremium: boolean
 }) {
   const [detail, setDetail] = useState<ClosedShiftDetail | null>(null)
   const [sales, setSales] = useState<ShiftOrders | null>(null)
@@ -133,12 +164,6 @@ export function ShiftDetailDialog({
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    setDetail(null)
-    setSales(null)
-    setSalesFailed(false)
-    setOriginFilter("all")
-    setFailed(false)
-    if (!shift) return
     let cancelled = false
     // Independent loads: if the sales list fails, the arqueo and totals still show.
     fetchShiftDetail(shift.id)
@@ -150,36 +175,31 @@ export function ShiftDetailDialog({
     return () => {
       cancelled = true
     }
-  }, [shift])
+  }, [shift.id])
 
   const visibleOrders = (sales?.orders ?? []).filter(
     (o) => originFilter === "all" || o.origin === originFilter
   )
 
+  if (failed) {
+    return (
+      <p className="py-6 text-center text-sm text-destructive">
+        No se pudo cargar el detalle del turno.
+      </p>
+    )
+  }
+  if (!detail) {
+    return (
+      <div className="flex justify-center py-8">
+        <Loader2
+          className="h-5 w-5 animate-spin text-muted-foreground"
+          aria-label="Cargando"
+        />
+      </div>
+    )
+  }
+
   return (
-    <ResponsiveDialog
-      open={Boolean(shift)}
-      onOpenChange={(o) => !o && onClose()}
-      title={shift ? `Turno #${shift.id} — ${shift.cashRegisterName}` : "Turno"}
-      description={
-        shift
-          ? `${formatDateTime(shift.openedAt)} a ${shift.closedAt ? formatDateTime(shift.closedAt) : "En curso"}`
-          : undefined
-      }
-      className="sm:max-w-4xl"
-    >
-      {failed ? (
-        <p className="py-6 text-center text-sm text-destructive">
-          No se pudo cargar el detalle del turno.
-        </p>
-      ) : !detail || !shift ? (
-        <div className="flex justify-center py-8">
-          <Loader2
-            className="h-5 w-5 animate-spin text-muted-foreground"
-            aria-label="Cargando"
-          />
-        </div>
-      ) : (
         <div className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
           <p className="text-xs text-muted-foreground">
             Abrió {shift.openedBy.name} ·{" "}
@@ -328,7 +348,11 @@ export function ShiftDetailDialog({
                 ) : (
                   <ul className="divide-y divide-border rounded-xl border border-border">
                     {visibleOrders.map((order) => (
-                      <ShiftOrderRow key={order.id} order={order} />
+                      <ShiftOrderRow
+                        key={order.id}
+                        order={order}
+                        showPrep={isPremium}
+                      />
                     ))}
                   </ul>
                 )}
@@ -371,6 +395,33 @@ export function ShiftDetailDialog({
             )}
           </section>
         </div>
+  )
+}
+
+export function ShiftDetailDialog({
+  shift,
+  onClose,
+}: {
+  shift: ShiftRow | null
+  onClose: () => void
+}) {
+  const tenant = usePosStore((s) => s.tenant)
+  const isPremium = tenant?.plan === "premium"
+
+  return (
+    <ResponsiveDialog
+      open={Boolean(shift)}
+      onOpenChange={(o) => !o && onClose()}
+      title={shift ? `Turno #${shift.id} — ${shift.cashRegisterName}` : "Turno"}
+      description={
+        shift
+          ? `${formatDateTime(shift.openedAt)} a ${shift.closedAt ? formatDateTime(shift.closedAt) : "En curso"}`
+          : undefined
+      }
+      className="sm:max-w-4xl"
+    >
+      {shift && (
+        <ShiftDetailBody key={shift.id} shift={shift} isPremium={isPremium} />
       )}
     </ResponsiveDialog>
   )

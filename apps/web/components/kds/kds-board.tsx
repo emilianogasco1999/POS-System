@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { KdsBoard as KdsBoardData, KdsTicket, ProductStation } from '@tano/shared';
-import { AlertTriangle, CheckCheck, Clock, Lock } from 'lucide-react';
+import { ORDER_ORIGIN_LABELS, type KdsBoard as KdsBoardData, type KdsTicket, type ProductStation } from '@tano/shared';
+import { AlertTriangle, CheckCheck, Clock, HandPlatter, Lock, PackageCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { errorText } from '@/core/api/payments';
@@ -67,12 +67,15 @@ function TicketCard({
       className={cn('flex flex-col gap-3 rounded-xl border bg-card p-4', style.card)}
     >
       <header className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-0.5">
           <h2 className="truncate text-xl font-semibold">{ticket.label}</h2>
-          <p className="text-xs text-muted-foreground">
-            Ticket #{ticket.ticketNumber}
-            {ticket.channel === 'web' ? ' · Pedido web' : ''}
-          </p>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="inline-flex items-center rounded bg-secondary px-1.5 py-0.5 font-medium text-foreground">
+              {ORDER_ORIGIN_LABELS[ticket.origin]}
+            </span>
+            <span>· Ticket #{ticket.ticketNumber}</span>
+            {ticket.channel === 'web' && <span>· Pedido web</span>}
+          </div>
         </div>
         <div className={cn('flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-sm font-medium tabular-nums', style.chip)}>
           {urgency === 'normal' ? (
@@ -220,13 +223,32 @@ export function KdsBoard({ station }: { station: ProductStation }) {
 
       {board && board.recentlyReady.length > 0 && (
         <section className="space-y-2">
-          <h3 className="text-sm font-medium text-muted-foreground">Listos recientemente</h3>
+          <h3 className="text-sm font-medium text-muted-foreground">Listos y retirados recientemente</h3>
           <ul className="flex flex-wrap gap-2">
-            {board.recentlyReady.map((r) => (
-              <li key={r.id} className="rounded-md bg-success-bg px-3 py-1 text-xs font-medium text-success-ink">
-                {r.quantity}× {r.productName} · {r.label}
-              </li>
-            ))}
+            {board.recentlyReady.map((r) => {
+              const isPicked = r.prepStatus === 'picked_up';
+              return (
+                <li
+                  key={r.id}
+                  className={cn(
+                    'inline-flex flex-wrap items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium',
+                    isPicked ? 'bg-info-bg text-info-ink' : 'bg-success-bg text-success-ink',
+                  )}
+                >
+                  {isPicked ? (
+                    <PackageCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  ) : (
+                    <HandPlatter className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  )}
+                  <span>
+                    {r.quantity}× {r.productName} · {r.label} ({ORDER_ORIGIN_LABELS[r.origin]} · #{r.ticketNumber})
+                  </span>
+                  <span className="opacity-85">
+                    · {isPicked ? `Retirado${r.pickedUpByName ? ` por ${r.pickedUpByName}` : ''}` : 'Listo para retirar'}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

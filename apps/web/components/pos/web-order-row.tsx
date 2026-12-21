@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import type { PaymentMethod, WebOrderHistoryStatus } from '@tano/shared';
+import type { PaymentMethod, PrepStatus, WebOrderHistoryStatus } from '@tano/shared';
 import {
   ArrowLeftRight,
   Banknote,
@@ -15,9 +15,11 @@ import {
   QrCode,
   ShoppingBag,
 } from 'lucide-react';
+import { ComandaItemActions } from '@/components/tables/deliver-item-button';
+import { PrepBadge, PrepOperatorNote } from '@/components/tables/prep-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatARS } from '@/core/store/pos.store';
+import { formatARS, hasPermission, usePosStore } from '@/core/store/pos.store';
 import { buildContactUrl } from '@/lib/whatsapp';
 import { cn } from '@/lib/utils';
 
@@ -43,6 +45,9 @@ export interface WebOrder {
     quantity: number;
     subtotal: string | number;
     note: string | null;
+    prepStatus?: PrepStatus;
+    pickedUpBy?: { id: number; name: string } | null;
+    deliveredBy?: { id: number; name: string } | null;
   }>;
 }
 
@@ -95,6 +100,19 @@ interface WebOrderRowProps {
   showDate?: boolean;
   /** Show the payment method badge (used in history). */
   showPaymentMethod?: boolean;
+  /** Called after an item's prep status changes (pickup / delivery). */
+  onPrepChanged?: () => void;
+}
+
+function overallWebPrepStatus(order: WebOrder): PrepStatus | null {
+  if (order.status !== 'open' && order.status !== 'paid') return null;
+  const statuses = order.items.map((i) => i.prepStatus).filter((s): s is PrepStatus => Boolean(s));
+  if (statuses.length === 0) return null;
+  if (statuses.some((s) => s === 'ready')) return 'ready';
+  if (statuses.some((s) => s === 'picked_up')) return 'picked_up';
+  if (statuses.some((s) => s === 'pending')) return 'pending';
+  if (statuses.every((s) => s === 'delivered')) return 'delivered';
+  return null;
 }
 
 function summarize(order: WebOrder): string {
@@ -102,8 +120,23 @@ function summarize(order: WebOrder): string {
 }
 
 /** One order per line; the detail (contact, address, notes, items) opens on click. */
-export function WebOrderRow({ order, actions, showDate = false, showPaymentMethod = false }: WebOrderRowProps) {
+export function WebOrderRow({
+  order,
+  actions,
+  showDate = false,
+  showPaymentMethod = false,
+  onPrepChanged,
+}: WebOrderRowProps) {
   const [expanded, setExpanded] = useState(false);
+  const tenant = usePosStore((s) => s.tenant);
+  const profile = usePosStore((s) => s.profile);
+  const isPremium = tenant?.plan === 'premium';
+  const canCarry =
+    hasPermission(profile, 'orders.create') ||
+    hasPermission(profile, 'web_orders.decide') ||
+    hasPermission(profile, 'tables.open');
+  const showPrep = isPremium && (order.status === 'open' || order.status === 'paid');
+  const rowPrepStatus = showPrep ? overallWebPrepStatus(order) : null;
   const created = new Date(order.createdAt);
   const time = created.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
   const date = created.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
@@ -146,6 +179,7 @@ export function WebOrderRow({ order, actions, showDate = false, showPaymentMetho
               {WEB_STATUS_LABEL[order.webStatus]}
             </Badge>
           )}
+          {rowPrepStatus && <PrepBadge status={rowPrepStatus} />}
           {showPaymentMethod && (
             hasPaidMethod && order.paymentMethod ? (
               <Badge variant="outline" className="gap-1">
@@ -178,16 +212,29 @@ export function WebOrderRow({ order, actions, showDate = false, showPaymentMetho
             )}
             {order.cashRegister && <span>Caja: {order.cashRegister.name}</span>}
           </div>
-          <ul className="space-y-1">
+          <ul className="space-y-1.5">
             {order.items.map((item) => (
-              <li key={item.id}>
-                <div className="flex justify-between gap-2">
+              <li key={item.id} className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     {item.quantity} × {item.productNameSnapshot}
                   </span>
-                  <span className="text-muted-foreground">{formatARS(Number(item.subtotal))}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {showPrep && item.prepStatus && (
+                      <>
+                        <PrepBadge status={item.prepStatus} />
+                        {canCarry && onPrepChanged && (
+                          <ComandaItemActions itemId={item.id} status={item.prepStatus} onDone={onPrepChanged} />
+                        )}
+                      </>
+                    )}
+                    <span className="text-muted-foreground">{formatARS(Number(item.subtotal))}</span>
+                  </div>
                 </div>
-                {item.note && <p className="text-xs text-muted-foreground">Nota: {item.note}</p>}
+                <div className="flex flex-wrap items-center gap-3">
+                  {item.note && <p className="text-xs text-muted-foreground">Nota: {item.note}</p>}
+                  {showPrep && <PrepOperatorNote pickedUpBy={item.pickedUpBy} deliveredBy={item.deliveredBy} />}
+                </div>
               </li>
             ))}
           </ul>

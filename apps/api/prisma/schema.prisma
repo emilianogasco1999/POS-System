@@ -73,11 +73,12 @@ enum FulfillmentType {
 }
 
 /// Preparation state of an order item: draft (taken by the waiter, not confirmed yet, invisible to the
-/// kitchen/bar) -> pending (in the kitchen/bar) -> ready (to carry) -> delivered.
+/// kitchen/bar) -> pending (in the kitchen/bar) -> ready (to carry) -> picked_up (taken by an operator) -> delivered.
 enum PrepStatus {
   draft
   pending
   ready
+  picked_up
   delivered
 }
 
@@ -189,6 +190,8 @@ model Profile {
   authorizedMovements CashMovement[] @relation("AuthorizedMovements")
   orders              Order[]        @relation("CreatedOrders")
   addedItems          OrderItem[]    @relation("AddedItems")
+  pickedUpItems       OrderItem[]    @relation("PickedUpItems")
+  deliveredItems      OrderItem[]    @relation("DeliveredItems")
   cancelledOrders     Order[]        @relation("CancelledOrders")
   authorizedOrders    Order[]        @relation("AuthorizedOrders")
   paidSplits          OrderSplit[]
@@ -406,15 +409,22 @@ model OrderItem {
   prepStatus          PrepStatus     @default(pending) @map("prep_status")
   sentAt              DateTime       @default(now()) @map("sent_at")
   readyAt             DateTime?      @map("ready_at")
+  pickedUpAt          DateTime?      @map("picked_up_at")
   deliveredAt         DateTime?      @map("delivered_at")
   /// The profile that loaded the item (null for web orders and rows from before it was recorded).
   addedById           Int?           @map("added_by")
+  /// The profile that took the ready item from the kitchen/bar to deliver it.
+  pickedUpById        Int?           @map("picked_up_by")
+  /// The profile that delivered the item to the customer or table.
+  deliveredById       Int?           @map("delivered_by")
 
-  tenant     Tenant           @relation(fields: [tenantId], references: [id])
-  order      Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product    Product          @relation(fields: [productId], references: [id])
-  addedBy    Profile?         @relation("AddedItems", fields: [addedById], references: [id], onDelete: SetNull)
-  splitItems OrderSplitItem[]
+  tenant      Tenant           @relation(fields: [tenantId], references: [id])
+  order       Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product          @relation(fields: [productId], references: [id])
+  addedBy     Profile?         @relation("AddedItems", fields: [addedById], references: [id], onDelete: SetNull)
+  pickedUpBy  Profile?         @relation("PickedUpItems", fields: [pickedUpById], references: [id], onDelete: SetNull)
+  deliveredBy Profile?         @relation("DeliveredItems", fields: [deliveredById], references: [id], onDelete: SetNull)
+  splitItems  OrderSplitItem[]
 
   @@index([tenantId, addedById, prepStatus])
   @@index([tenantId, orderId])

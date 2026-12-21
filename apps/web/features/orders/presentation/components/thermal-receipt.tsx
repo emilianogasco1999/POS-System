@@ -1,6 +1,6 @@
 'use client';
 
-import type { PaymentMethod } from '@tano/shared';
+import type { PaymentMethod, PrepStatus } from '@tano/shared';
 import { format } from 'date-fns';
 import { formatARS, usePosStore } from '@/core/store/pos.store';
 
@@ -18,6 +18,7 @@ export interface PrintableOrder {
   fulfillment?: 'pickup' | 'delivery' | null;
   tableId?: number | null;
   accountName?: string | null;
+  customerName?: string | null;
   table?: { name: string } | null;
   items: Array<{
     id: number;
@@ -26,6 +27,9 @@ export interface PrintableOrder {
     quantity: number;
     subtotal: string | number;
     note?: string | null;
+    prepStatus?: PrepStatus;
+    pickedUpBy?: { id: number; name: string } | null;
+    deliveredBy?: { id: number; name: string } | null;
   }>;
 }
 
@@ -89,6 +93,12 @@ export function ThermalReceipt({
           <span>Cajero:</span>
           <span>{order.createdBy?.name ?? 'Cajero'}</span>
         </div>
+        {order.customerName && (
+          <div className="flex justify-between text-zinc-600">
+            <span>Cliente:</span>
+            <span className="truncate pl-2 font-medium text-zinc-900">{order.customerName}</span>
+          </div>
+        )}
       </div>
 
       <p className="my-2 text-center text-[10px] text-zinc-400">

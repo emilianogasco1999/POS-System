@@ -781,9 +781,9 @@ export function SplitBillDialog({
                               variant="outline"
                               disabled={busy}
                               onClick={() => onPrintPart(part.partNumber)}
-                              aria-label={`Imprimir pre-cuenta de ${partLabel}`}
+                              aria-label={`Imprimir cuenta de ${partLabel}`}
                             >
-                              <Printer className="size-3.5" aria-hidden /> Pre-cuenta
+                              <Printer className="size-3.5" aria-hidden /> Imprimir cuenta
                             </Button>
                           )}
                           {canCharge && (

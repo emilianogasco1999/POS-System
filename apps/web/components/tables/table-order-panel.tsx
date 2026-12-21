@@ -576,7 +576,7 @@ export function TableOrderPanel({
                   disabled={busy}
                   className="gap-1.5"
                 >
-                  <Printer className="h-4 w-4" aria-hidden /> Imprimir pre-cuenta
+                  <Printer className="h-4 w-4" aria-hidden /> Imprimir cuenta
                 </Button>
                 <PaperWidthToggle />
               </div>

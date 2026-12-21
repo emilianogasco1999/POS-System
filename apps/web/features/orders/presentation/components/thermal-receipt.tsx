@@ -121,7 +121,7 @@ export function ThermalReceipt({
       <div className="flex flex-col items-center text-center">
         <p className="break-words text-[1.25em] font-bold tracking-tight uppercase">{tenant?.businessName ?? 'TANO BAR'}</p>
         <p className="font-bold uppercase">
-          {order.status === 'cancelled' ? 'Comprobante anulado' : isPreAccount ? 'Pre-cuenta' : 'Comprobante de consumo'}
+          {order.status === 'cancelled' ? 'Comprobante anulado' : isPreAccount ? 'Cuenta a pagar' : 'Comprobante de consumo'}
         </p>
       </div>
 

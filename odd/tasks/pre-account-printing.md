@@ -12,6 +12,8 @@ Branch: `feat/pre-account-printing` (from `develop`) · Delivery: ask-on-risk ·
 - **S5 Registro de impresiones.** "Si debería registrarlas": cada impresión de pre-cuenta queda guardada (orden, parte si aplica, quién, cuándo, total e ítems del momento, ancho). Reimprimir crea otra fila.
 - **Fuera de alcance (acordado):** propina sugerida, datos del cliente, pre-cuenta del carrito de mostrador.
 
+- **S6 Nombre en la interfaz (decidido).** "Pre-cuenta" se reemplaza por "cuenta": botón "Imprimir cuenta" (por parte en cuentas divididas) y título impreso "CUENTA A PAGAR". El ticket posterior al cobro sigue llamándose "ticket". Los nombres internos (`pre_account`, `PreAccountPrint`, endpoint `pre-account-prints`) no cambian. El criterio de Linear dice literalmente "Imprimir pre-cuenta": se avisa en el PR.
+
 ## Tasks
 
 - T1 S5 API: modelo `PreAccountPrint` + migración aditiva + `POST /api/tables/orders/:orderId/pre-account-prints` + tests — inline — done (API 453/453, commit 4c26e56)
@@ -32,3 +34,4 @@ Branch: `feat/pre-account-printing` (from `develop`) · Delivery: ask-on-risk ·
 - Bug hallado por la prueba y corregido: `window.print` se disparaba varias veces por render (dependencia inestable del efecto).
 - NO verificado (sin impresora térmica): márgenes reales del driver, corte automático, nitidez a 203 dpi, que el sistema ofrezca 58 mm como tamaño de papel, y que el `@page size` dinámico sea respetado por cada navegador/driver.
 - Dato aparte: el rol Cajero por defecto no trae `tables.*`.
+- L3 (2026-12-21) user: "Antes de realziar un push necesito que refinemos el nombre 'pre-cuenta', siento que es demasiado tecnico ... Sí, aplicá ese nombre y hacé el push"

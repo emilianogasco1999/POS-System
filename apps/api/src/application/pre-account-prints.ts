@@ -33,7 +33,7 @@ export async function recordPreAccountPrint(params: {
   let total = Number(order.totalAmount);
   if (order.splits.length > 0) {
     if (partNumber === undefined) {
-      throw new AppError(409, 'La cuenta está dividida: imprimí la pre-cuenta de cada parte', 'SPLIT_PART_REQUIRED');
+      throw new AppError(409, 'La cuenta está dividida: imprimí la cuenta de cada parte', 'SPLIT_PART_REQUIRED');
     }
     const part = order.splits.find((s) => s.partNumber === partNumber);
     if (!part) throw new AppError(404, 'Part not found');

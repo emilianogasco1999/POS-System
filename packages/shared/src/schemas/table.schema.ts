@@ -88,6 +88,17 @@ export const splitOrderSchema = z.union([
   }),
 ]);
 
+/** Thermal paper widths the receipts are laid out for. */
+export const PAPER_WIDTHS_MM = [58, 80] as const;
+export type PaperWidthMm = (typeof PAPER_WIDTHS_MM)[number];
+
+/** Records that a pre-account (bill preview) ticket was printed; `partNumber` is required when the bill is split. */
+export const preAccountPrintSchema = z.object({
+  partNumber: z.number().int().positive().optional(),
+  paperWidthMm: z.union([z.literal(58), z.literal(80)]),
+});
+export type PreAccountPrintInput = z.infer<typeof preAccountPrintSchema>;
+
 /** Charge one part of a split bill with a manual method (Mercado Pago QR is not available per part). */
 export const chargeSplitPartSchema = chargeTableOrderSchema;
 

@@ -1,4 +1,4 @@
-import { PREP_STATUS_LABELS, type PrepStatus, type SplitPersonInput, type TableMap, type WaiterAlert } from '@tano/shared';
+import { PREP_STATUS_LABELS, type PaperWidthMm, type PrepStatus, type SplitPersonInput, type TableMap, type WaiterAlert } from '@tano/shared';
 import { apiClient } from '@/core/api/api.client';
 
 export interface TableOrderItem {
@@ -178,3 +178,11 @@ export function minutesSince(iso: string, now = Date.now()): number {
 }
 
 export const PREP_LABELS: Record<PrepStatus, string> = PREP_STATUS_LABELS;
+
+/** Records that a pre-account ticket is about to be printed; the print only goes ahead when this succeeds. */
+export async function recordPreAccountPrint(
+  orderId: number,
+  body: { paperWidthMm: PaperWidthMm; partNumber?: number },
+): Promise<void> {
+  await apiClient.post(`/api/tables/orders/${orderId}/pre-account-prints`, body);
+}

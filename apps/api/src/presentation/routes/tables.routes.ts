@@ -9,9 +9,11 @@ import {
   moveItemsSchema,
   openAccountSchema,
   openTableSchema,
+  preAccountPrintSchema,
   splitOrderSchema,
   updateDraftItemSchema,
   updateTableSchema,
+  type PreAccountPrintInput,
   type SplitOrderInput,
   type TableConfigEntry,
   type TableMap,
@@ -35,6 +37,7 @@ import {
   splitTableOrderByPerson,
   undoTableSplit,
 } from '../../application/table-splits.js';
+import { recordPreAccountPrint } from '../../application/pre-account-prints.js';
 import { PaymentAlreadyApprovedError, toPaymentView } from '../../application/qr-payments.js';
 import { prisma } from '../../infrastructure/database/prisma.client.js';
 import { AppError } from '../middlewares/error-handler.js';
@@ -387,6 +390,34 @@ tablesRouter.post(
       }
       throw err;
     }
+  },
+);
+
+/**
+ * @openapi
+ * /api/tables/orders/{orderId}/pre-account-prints:
+ *   post:
+ *     tags: [Tables]
+ *     summary: Records the print of a pre-account ticket (bill preview, not valid as an invoice)
+ *     description: One per part when the bill is split. A reprint is another record.
+ *     responses:
+ *       201: { description: Print recorded; the client then prints the ticket }
+ *       409: { description: Account not open, unsent items, split part required, or part already paid }
+ */
+tablesRouter.post(
+  '/orders/:orderId/pre-account-prints',
+  canSeeTables,
+  validateRequest(preAccountPrintSchema),
+  async (req, res) => {
+    const { partNumber, paperWidthMm } = req.body as PreAccountPrintInput;
+    const print = await recordPreAccountPrint({
+      tenantId: req.tenantId,
+      orderId: parseId(req.params.orderId, 'order ID'),
+      profileId: req.profileId ?? null,
+      paperWidthMm,
+      partNumber,
+    });
+    res.status(201).json({ data: print });
   },
 );
 

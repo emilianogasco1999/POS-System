@@ -127,19 +127,20 @@ model Tenant {
   mpWebhookSecretEnc String?   @map("mp_webhook_secret_enc")
   mpLinkedAt         DateTime? @map("mp_linked_at")
 
-  profiles      Profile[]
-  roles         Role[]
-  sessions      Session[]
-  cashRegisters CashRegister[]
-  categories    Category[]
-  products      Product[]
-  cashShifts    CashShift[]
-  cashMovements CashMovement[]
-  orders        Order[]
-  orderItems    OrderItem[]
-  payments      Payment[]
-  tables        Table[]
-  orderSplits   OrderSplit[]
+  profiles         Profile[]
+  roles            Role[]
+  sessions         Session[]
+  cashRegisters    CashRegister[]
+  categories       Category[]
+  products         Product[]
+  cashShifts       CashShift[]
+  cashMovements    CashMovement[]
+  orders           Order[]
+  orderItems       OrderItem[]
+  payments         Payment[]
+  tables           Table[]
+  orderSplits      OrderSplit[]
+  preAccountPrints PreAccountPrint[]
 
   @@map("tenants")
 }
@@ -181,20 +182,21 @@ model Profile {
   failedPinAttempts Int       @default(0) @map("failed_pin_attempts")
   lockedUntil       DateTime? @map("locked_until")
 
-  tenant              Tenant         @relation(fields: [tenantId], references: [id])
-  role                Role           @relation(fields: [roleId], references: [id])
+  tenant              Tenant            @relation(fields: [tenantId], references: [id])
+  role                Role              @relation(fields: [roleId], references: [id])
   sessions            Session[]
-  openedShifts        CashShift[]    @relation("OpenedBy")
-  closedShifts        CashShift[]    @relation("ClosedBy")
-  createdMovements    CashMovement[] @relation("CreatedMovements")
-  authorizedMovements CashMovement[] @relation("AuthorizedMovements")
-  orders              Order[]        @relation("CreatedOrders")
-  addedItems          OrderItem[]    @relation("AddedItems")
-  pickedUpItems       OrderItem[]    @relation("PickedUpItems")
-  deliveredItems      OrderItem[]    @relation("DeliveredItems")
-  cancelledOrders     Order[]        @relation("CancelledOrders")
-  authorizedOrders    Order[]        @relation("AuthorizedOrders")
+  openedShifts        CashShift[]       @relation("OpenedBy")
+  closedShifts        CashShift[]       @relation("ClosedBy")
+  createdMovements    CashMovement[]    @relation("CreatedMovements")
+  authorizedMovements CashMovement[]    @relation("AuthorizedMovements")
+  orders              Order[]           @relation("CreatedOrders")
+  addedItems          OrderItem[]       @relation("AddedItems")
+  pickedUpItems       OrderItem[]       @relation("PickedUpItems")
+  deliveredItems      OrderItem[]       @relation("DeliveredItems")
+  cancelledOrders     Order[]           @relation("CancelledOrders")
+  authorizedOrders    Order[]           @relation("AuthorizedOrders")
   paidSplits          OrderSplit[]
+  preAccountPrints    PreAccountPrint[]
 
   @@index([tenantId, roleId])
   @@map("profiles")
@@ -376,16 +378,17 @@ model Order {
   accountName     String?          @map("account_name") @db.VarChar(60)
   createdAt       DateTime         @default(now()) @map("created_at")
 
-  tenant       Tenant        @relation(fields: [tenantId], references: [id])
-  cashRegister CashRegister? @relation(fields: [cashRegisterId], references: [id])
-  cashShift    CashShift?    @relation(fields: [cashShiftId], references: [id])
-  createdBy    Profile?      @relation("CreatedOrders", fields: [createdById], references: [id])
-  cancelledBy  Profile?      @relation("CancelledOrders", fields: [cancelledById], references: [id])
-  authorizedBy Profile?      @relation("AuthorizedOrders", fields: [authorizedById], references: [id])
-  table        Table?        @relation(fields: [tableId], references: [id])
-  items        OrderItem[]
-  payments     Payment[]
-  splits       OrderSplit[]
+  tenant           Tenant            @relation(fields: [tenantId], references: [id])
+  cashRegister     CashRegister?     @relation(fields: [cashRegisterId], references: [id])
+  cashShift        CashShift?        @relation(fields: [cashShiftId], references: [id])
+  createdBy        Profile?          @relation("CreatedOrders", fields: [createdById], references: [id])
+  cancelledBy      Profile?          @relation("CancelledOrders", fields: [cancelledById], references: [id])
+  authorizedBy     Profile?          @relation("AuthorizedOrders", fields: [authorizedById], references: [id])
+  table            Table?            @relation(fields: [tableId], references: [id])
+  items            OrderItem[]
+  payments         Payment[]
+  splits           OrderSplit[]
+  preAccountPrints PreAccountPrint[]
 
   @@unique([tenantId, ticketNumber])
   @@index([tenantId, cashShiftId, status])
@@ -490,11 +493,12 @@ model OrderSplit {
   cashShiftId   Int?           @map("cash_shift_id")
   paidById      Int?           @map("paid_by")
 
-  tenant    Tenant           @relation(fields: [tenantId], references: [id])
-  order     Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  cashShift CashShift?       @relation(fields: [cashShiftId], references: [id])
-  paidBy    Profile?         @relation(fields: [paidById], references: [id])
-  items     OrderSplitItem[]
+  tenant           Tenant            @relation(fields: [tenantId], references: [id])
+  order            Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  cashShift        CashShift?        @relation(fields: [cashShiftId], references: [id])
+  paidBy           Profile?          @relation(fields: [paidById], references: [id])
+  items            OrderSplitItem[]
+  preAccountPrints PreAccountPrint[]
 
   @@unique([orderId, partNumber])
   @@index([tenantId, cashShiftId])
@@ -503,15 +507,39 @@ model OrderSplit {
 
 /// Items (and partial quantities / shared fractions) assigned to one person's sub-bill when splitting by person.
 model OrderSplitItem {
-  id          Int        @id @default(autoincrement())
-  splitId     Int        @map("split_id")
-  orderItemId Int        @map("order_item_id")
+  id          Int @id @default(autoincrement())
+  splitId     Int @map("split_id")
+  orderItemId Int @map("order_item_id")
   quantity    Int
-  shareDen    Int        @default(1) @map("share_den")
+  shareDen    Int @default(1) @map("share_den")
 
   split     OrderSplit @relation(fields: [splitId], references: [id], onDelete: Cascade)
   orderItem OrderItem  @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
 
   @@unique([splitId, orderItemId])
   @@map("order_split_items")
+}
+
+/// Premium: audit trail of the pre-account (bill preview) tickets printed for an open table/account order.
+/// Totals are a snapshot of the moment of printing; a reprint is another row.
+model PreAccountPrint {
+  id           Int      @id @default(autoincrement())
+  tenantId     Int      @map("tenant_id")
+  orderId      Int      @map("order_id")
+  /// Set when the ticket is for one part of a split bill.
+  splitId      Int?     @map("split_id")
+  printedById  Int?     @map("printed_by")
+  totalAmount  Decimal  @map("total_amount") @db.Decimal(12, 2)
+  itemsCount   Int      @map("items_count")
+  /// Paper width chosen on the device: 58 or 80 mm.
+  paperWidthMm Int      @map("paper_width_mm") @db.SmallInt
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant    Tenant      @relation(fields: [tenantId], references: [id])
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  split     OrderSplit? @relation(fields: [splitId], references: [id], onDelete: SetNull)
+  printedBy Profile?    @relation(fields: [printedById], references: [id])
+
+  @@index([tenantId, orderId])
+  @@map("pre_account_prints")
 }
